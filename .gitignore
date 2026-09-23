@@ -1,0 +1,27 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.swp
+.vscode/
+.idea/
+
+# Security & Secrets
+*.env
+*.env.*
+*.secret.yaml
+*.secret.yml
+*.key
+*.pem
+*.crt
+kubeconfig
+*kubeconfig*
+secrets/
+
+# Helm & Artifacts
+charts/*/charts/
+charts/*.tgz
+
+# Logs
+*.log
