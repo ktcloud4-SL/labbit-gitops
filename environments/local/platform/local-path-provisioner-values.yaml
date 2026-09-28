@@ -1,0 +1,42 @@
+# Local single-replica storage provisioner.
+replicaCount: 1
+
+commonLabels:
+  app.kubernetes.io/part-of: labbit-platform
+
+storageClass:
+  create: true
+  name: local-path
+  defaultClass: false
+  defaultVolumeType: hostPath
+  reclaimPolicy: Delete
+  volumeBindingMode: WaitForFirstConsumer
+
+nodePathMap:
+  - node: DEFAULT_PATH_FOR_NON_LISTED_NODES
+    paths:
+      - /var/lib/labbit/local-path-provisioner
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+helperPod:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# Run the controller on a platform node. Temporary helper Pods are scheduled on
+# the node selected for each PVC consumer.
+nodeSelector:
+  labbit.io/environment: local
+  labbit.io/node-role: platform
+
+podDisruptionBudget:
+  enabled: false
