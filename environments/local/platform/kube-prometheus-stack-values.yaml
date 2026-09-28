@@ -1,0 +1,151 @@
+# Shared discovery contract for ServiceMonitor, PodMonitor, and PrometheusRule.
+commonLabels:
+  monitoring.labbit.io/enabled: "true"
+
+# The current kubeadm endpoints listen on loopback and are not reachable from
+# Prometheus. Disable their monitors until secure exposure is configured.
+kubeControllerManager:
+  enabled: false
+
+kubeScheduler:
+  enabled: false
+
+kubeEtcd:
+  enabled: false
+
+kubeProxy:
+  enabled: false
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    replicas: 1
+    nodeSelector:
+      labbit.io/environment: local
+      labbit.io/node-role: observability
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 256Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 1Gi
+
+grafana:
+  enabled: true
+  defaultDashboardsTimezone: Asia/Seoul
+  serviceMonitor:
+    labels:
+      monitoring.labbit.io/enabled: "true"
+  deploymentStrategy:
+    type: Recreate
+  nodeSelector:
+    labbit.io/environment: local
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+
+kube-state-metrics:
+  replicas: 1
+  prometheus:
+    monitor:
+      additionalLabels:
+        monitoring.labbit.io/enabled: "true"
+  nodeSelector:
+    labbit.io/environment: local
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# Keep the default Linux node selector and NoSchedule toleration so that the
+# DaemonSet covers every node, including the kubeadm control-plane node.
+prometheus-node-exporter:
+  prometheus:
+    monitor:
+      additionalLabels:
+        monitoring.labbit.io/enabled: "true"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+prometheusOperator:
+  enabled: true
+  nodeSelector:
+    labbit.io/environment: local
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+prometheus:
+  enabled: true
+  prometheusSpec:
+    replicas: 1
+    retention: 15d
+    retentionSize: 8GB
+    nodeSelector:
+      labbit.io/environment: local
+      labbit.io/node-role: observability
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+
+    # Select only monitoring objects that explicitly opt in to Labbit's
+    # discovery contract, independent of the Helm release name.
+    ruleSelectorNilUsesHelmValues: false
+    ruleSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    podMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+
+    ruleNamespaceSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    podMonitorNamespaceSelector: {}
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 10Gi
