@@ -20,4 +20,5 @@
 - [ ] Jira가 없는 소규모 maintenance라면 `없음`으로 표시했습니다.
 - [ ] 변경 범위에 필요한 검증 결과를 기록했습니다.
 - [ ] Secret / Credential / Token 원문을 추가하지 않았습니다.
+- [ ] Application Secret 관련 변경이면 Local/AWS에서 동일한 key/file contract를 유지하고, Secret source를 특정 환경 방식에 고정하지 않았습니다.
 - [ ] 타 담당 영역 또는 고영향 변경이면 필요한 리뷰를 요청했습니다.
