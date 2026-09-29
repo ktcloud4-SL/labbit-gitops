@@ -39,6 +39,15 @@ PR 제목은 다음 기준을 사용합니다.
 - Argo CD bootstrap, cluster-wide networking/security/observability처럼 여러 워크로드에 영향을 주는 변경은 관련 담당자 리뷰를 요청합니다.
 - Secret, Credential, Token, kubeconfig, 실제 `.env`, 평문 Secret은 Git에 추가하지 않습니다.
 
+## Secret / 환경 이식성
+
+- Application Secret의 실제 값은 Git에 저장하지 않습니다.
+- Application이 읽는 Secret key와 file path는 환경에 따라 변경하지 않고 `labbit-app`의 Runtime Contract를 기준으로 유지합니다.
+- Local에서는 Kubernetes Secret을 read-only volume으로 주입하고, AWS EKS에서는 AWS Secrets Manager + EKS Pod Identity + Secrets Store CSI/ASCP로 교체합니다.
+- Helm/Manifest는 Local의 Kubernetes Secret 방식을 공통 구현에 고정하지 않고, Local/AWS의 Secret source 차이를 환경별 values에서 처리할 수 있게 구성합니다.
+- AWS에서는 별도 요구가 없는 한 외부 Secret 값을 Kubernetes Secret 객체로 다시 복제하지 않습니다.
+- ArgoCD·Grafana 등 플랫폼 제품이 자체 생성·관리하는 bootstrap/admin Secret은 해당 제품의 lifecycle을 따르며, Local credential을 AWS 환경으로 복사하지 않습니다.
+
 ## Merge
 
 - `main` 반영은 **Squash Merge만 사용**합니다.
