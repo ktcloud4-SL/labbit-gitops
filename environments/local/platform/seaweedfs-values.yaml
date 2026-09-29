@@ -1,0 +1,32 @@
+global:
+  seaweedfs:
+    createClusterRole: false
+
+master:
+  enabled: false
+volume:
+  enabled: false
+filer:
+  enabled: false
+s3:
+  enabled: false
+
+allInOne:
+  enabled: true
+  replicas: 1
+
+  nodeSelector: |
+    labbit.io/node-role: observability
+
+  service:
+    type: ClusterIP
+
+  data:
+    type: persistentVolumeClaim
+    storageClass: local-path
+    size: 10Gi
+
+  s3:
+    enabled: true
+    enableAuth: true
+    existingConfigSecret: seaweedfs-s3-config
