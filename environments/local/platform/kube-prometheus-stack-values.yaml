@@ -42,6 +42,9 @@ alertmanager:
 grafana:
   enabled: true
   defaultDashboardsTimezone: Asia/Seoul
+  service:
+    type: NodePort
+    nodePort: 30300
   serviceMonitor:
     labels:
       monitoring.labbit.io/enabled: "true"
