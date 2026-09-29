@@ -42,6 +42,10 @@ alertmanager:
 grafana:
   enabled: true
   defaultDashboardsTimezone: Asia/Seoul
+  admin:
+    existingSecret: grafana-admin-credentials
+    userKey: admin-user
+    passwordKey: admin-password
   service:
     type: NodePort
     nodePort: 30300
