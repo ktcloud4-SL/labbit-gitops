@@ -27,6 +27,9 @@ nodeSelector:
   labbit.io/environment: local
   labbit.io/node-role: observability
 
-# Do not add --kubelet-insecure-tls by default. Kubelet certificate failures
-# must be diagnosed before weakening TLS verification.
-args: []
+# Local kubeadm kubelet serving certificates do not contain the node
+# InternalIP addresses in their Subject Alternative Names (SANs). Allow the
+# Local metrics-server to scrape kubelets until the serving certificates are
+# reissued with the required IP SANs. Do not reuse this setting in EKS.
+args:
+  - --kubelet-insecure-tls
