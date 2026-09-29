@@ -1,0 +1,54 @@
+# 기본 레플리카 수
+replicaCount: 1
+
+# 컨테이너 이미지 설정
+image:
+  repository: nginx
+  pullPolicy: IfNotPresent
+  tag: "alpine"
+
+# 서비스 계정 (ServiceAccount)
+serviceAccount:
+  create: true
+  name: ""
+
+# 환경변수 리스트
+env: []
+
+# 일반 설정 파일 주입 (ConfigMap)
+config:
+  enabled: false
+  mountPath: /etc/config
+  data: {}
+
+# K8s Service 설정
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+# 리소스 요청/제한 기본값
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# 헬스체크 프로브
+probes:
+  liveness:
+    enabled: true
+    path: /
+    port: 8080
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /
+    port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+# Secret 파일 마운트 (Local K8s Secret / AWS CSI 겸용)
+secretFileMounts: []
