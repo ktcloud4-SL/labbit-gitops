@@ -31,6 +31,33 @@ These volumes are node-local and are not replicated. The current components
 are pinned to the Observability node, so Pod restart persistence is supported
 on that node, but node or disk loss remains a data-loss boundary.
 
+## Local 로그 저장과 AWS 이전 경계
+
+Local 로그는 Loki(단일 인스턴스, TSDB)에서 S3 호환 SeaweedFS의 `loki` 버킷으로
+저장된다. 배포 설정은 [`loki-values.yaml`](../../environments/local/platform/loki-values.yaml)과
+[`seaweedfs-values.yaml`](../../environments/local/platform/seaweedfs-values.yaml)에 있다.
+Loki의 5 GiB PVC는 로컬 작업 데이터에, SeaweedFS의 10 GiB PVC는 Local S3 객체에
+사용된다. 둘 다 `local-path`를 사용하므로 Observability 노드나 디스크가 손실되면
+데이터도 손실될 수 있다.
+
+Local에서 SeaweedFS는 `seaweedfs-s3-config` Secret을 읽고, Loki는
+`loki-s3-credentials` Secret을 `/etc/loki/aws/credentials`에 읽기 전용으로
+마운트한다. Git에는 Secret 이름과 마운트 설정만 있으며 자격 증명 값은 없다.
+S3 저장·조회, 로그 수집·조회, 객체 생성, 재시작 후 확인 결과는
+[SeaweedFS 이슈](https://samsunglions.atlassian.net/browse/LBT-88)와
+[Loki 이슈](https://samsunglions.atlassian.net/browse/LBT-89)에 기록되어 있다.
+
+AWS로 이전할 때는 Loki의 TSDB 스키마와 S3 객체 저장 방식은 유지하고,
+SeaweedFS 엔드포인트와 Local 버킷을 Amazon S3 설정으로 바꾼다. 정적 S3 자격 증명
+Secret, `AWS_SHARED_CREDENTIALS_FILE` 환경 변수, 해당 볼륨 마운트는 제거하고
+EKS Pod Identity와 IAM으로 Loki ServiceAccount에 버킷 접근 권한을 부여한다.
+이 플랫폼 저장소 자격 증명은 애플리케이션 Secret과 별개다. 애플리케이션의
+Secret 파일 경로는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)의 Runtime Contract를
+따라 환경이 바뀌어도 유지한다.
+
+현재의 소량 테스트 로그만으로 장기 보관 기간은 정하지 않는다. 실제 로그량과
+대상 환경의 저장 용량을 확인한 뒤 설정한다.
+
 ## Grafana administrator credentials
 
 Grafana references the pre-created `grafana-admin-credentials` Secret in the
