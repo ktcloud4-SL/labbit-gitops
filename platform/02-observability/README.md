@@ -90,6 +90,11 @@ endpoint 및 Local Secret 파일 마운트를 제거한다. Amazon S3 버킷과 
 Application JSON 로그는 Workload와 Namespace가 준비된 뒤 같은 Alloy 설정에
 수집 대상을 추가한다. 앱 로그와 실제 요청 Trace의 E2E 완료는 별도로 검증한다.
 
+Grafana에는 Loki(`loki`)와 Tempo(`tempo`) 데이터소스를
+[`kube-prometheus-stack-values.yaml`](../../environments/local/platform/kube-prometheus-stack-values.yaml)에
+선언한다. Grafana Explore에서 Event 로그와 Trace ID를 조회할 수 있다. 실제 앱
+로그에 `trace_id`가 들어온 뒤 Log↔Trace 링크를 구성한다.
+
 ## Grafana administrator credentials
 
 Grafana references the pre-created `grafana-admin-credentials` Secret in the

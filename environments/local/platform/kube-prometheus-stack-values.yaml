@@ -42,6 +42,17 @@ alertmanager:
 grafana:
   enabled: true
   defaultDashboardsTimezone: Asia/Seoul
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
   admin:
     existingSecret: grafana-admin-credentials
     userKey: admin-user
