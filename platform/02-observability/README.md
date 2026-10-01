@@ -58,6 +58,25 @@ Secret 파일 경로는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)의 Runtime Co
 현재의 소량 테스트 로그만으로 장기 보관 기간은 정하지 않는다. 실제 로그량과
 대상 환경의 저장 용량을 확인한 뒤 설정한다.
 
+## Local Trace 저장과 AWS 이전 경계
+
+Local Tempo는 단일 인스턴스로 실행하고 SeaweedFS의 별도 `tempo` 버킷에 Trace를
+저장한다. [`tempo-values.yaml`](../../environments/local/platform/tempo-values.yaml)은
+SeaweedFS S3 endpoint와 버킷을 지정한다. Tempo의 5 GiB `local-path` PVC는 WAL
+작업 공간이다. SeaweedFS의 10 GiB PVC와 마찬가지로 Observability 노드 또는
+디스크 손실 시 데이터가 사라질 수 있다.
+
+배포 전에 `tempo` 버킷과 `observability/tempo-s3-credentials` Secret을 준비한다.
+Secret의 `credentials` 키는 AWS shared credentials 파일이며, Tempo는 이를
+`/etc/tempo/aws/credentials`에 읽기 전용으로 마운트한다. 실제 자격 증명 값은 Git에
+저장하지 않는다. 테스트 Trace의 입력·조회, 버킷 객체 확인, Tempo 재시작 후
+재조회 결과는 [LBT-103](https://samsunglions.atlassian.net/browse/LBT-103)에 기록한다.
+
+AWS로 이전할 때는 Tempo의 S3 backend와 `tempo` 버킷 계약을 유지하고 SeaweedFS
+endpoint 및 Local Secret 파일 마운트를 제거한다. Amazon S3 버킷과 IAM 권한을
+준비하고 EKS Pod Identity로 Tempo ServiceAccount에 접근 권한을 준다. 애플리케이션은
+저장소 설정을 알 필요 없이 후속 Alloy의 OTLP endpoint 계약만 사용한다.
+
 ## Grafana administrator credentials
 
 Grafana references the pre-created `grafana-admin-credentials` Secret in the
