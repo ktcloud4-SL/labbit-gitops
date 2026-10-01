@@ -58,6 +58,47 @@ Secret 파일 경로는 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)의 Runtime Co
 현재의 소량 테스트 로그만으로 장기 보관 기간은 정하지 않는다. 실제 로그량과
 대상 환경의 저장 용량을 확인한 뒤 설정한다.
 
+## Local Tempo 저장 경계 (LBT-103)
+
+[`platform-tempo`](../applications/tempo.yaml)는 단일 Tempo Pod를 Observability
+노드에 배치한다. Trace backend는 SeaweedFS의 별도 `tempo` 버킷이며,
+[`tempo-values.yaml`](../../environments/local/platform/tempo-values.yaml)에 S3
+endpoint와 5 GiB `local-path` WAL PVC를 설정한다. Alloy와 실제 Application
+연동은 후속 작업 LBT-104/105에서 진행한다.
+
+Argo CD 동기화 전에 `tempo` 버킷을 생성하고, 버킷에 접근할 수 있는 AWS shared
+credentials 형식의 파일을 Kubernetes Secret으로 등록한다. 파일에는 `[default]`
+프로필과 `aws_access_key_id`, `aws_secret_access_key`가 필요하다. 실제 값은
+Git, Helm values, 이 문서에 넣지 않는다. 다음 명령은 Secret 내용을 출력하지 않는다.
+
+```bash
+# 별도 터미널에서 SeaweedFS S3 API를 로컬로 전달한다.
+kubectl -n observability port-forward svc/seaweedfs-all-in-one 8333:8333
+
+# 이미 안전하게 보관 중인 Tempo용 credential 파일 경로를 지정한다.
+export AWS_SHARED_CREDENTIALS_FILE=/secure/path/tempo-credentials
+aws --endpoint-url http://127.0.0.1:8333 s3 mb s3://tempo
+kubectl -n observability create secret generic tempo-s3-credentials \
+  --from-file=credentials="$AWS_SHARED_CREDENTIALS_FILE" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset AWS_SHARED_CREDENTIALS_FILE
+```
+
+Argo CD에서 `platform-tempo`가 Synced/Healthy인지 확인하고,
+`kubectl -n observability rollout status statefulset/tempo`로 Pod 기동을 확인한다.
+Tempo의 조회 API는 ClusterIP `tempo.observability.svc.cluster.local:3200`, 테스트용
+OTLP HTTP 입력은 같은 Service의 `4318` 포트다. 최소 Trace를 OTLP로 전송한 뒤
+`/api/traces/<trace_id>` 조회, `tempo` 버킷 객체 생성, Tempo Pod 재시작 후 같은
+Trace 재조회를 차례로 기록한다. 버킷 객체가 생성되기 전에 재시작하면 WAL에만
+남아 있을 수 있으므로 먼저 객체를 확인한다. 이 단계의 테스트 Trace는 실제
+Application Trace 완료 증거로 사용하지 않는다.
+
+AWS로 전환할 때 S3 backend와 OTLP/조회 API 계약은 유지한다. SeaweedFS endpoint,
+`insecure`, `forcepathstyle`, Local 버킷과 정적 credential Secret/마운트는 제거하고
+Amazon S3 버킷·Region 및 EKS Pod Identity/IAM 접근으로 교체한다. Tempo 1 replica
+구성은 유지하며, 실제 요구가 확인되기 전에는 분산/HA 또는 장기 보관 설정을 추가하지
+않는다.
+
 ## Grafana administrator credentials
 
 Grafana references the pre-created `grafana-admin-credentials` Secret in the

@@ -1,0 +1,40 @@
+replicas: 1
+
+tempo:
+  reportingEnabled: false
+  metricsGenerator:
+    enabled: false
+  storage:
+    trace:
+      backend: s3
+      s3:
+        bucket: tempo
+        endpoint: seaweedfs-all-in-one.observability.svc.cluster.local:8333
+        region: us-east-1
+        insecure: true
+        forcepathstyle: true
+      wal:
+        path: /var/tempo/wal
+  extraEnv:
+    - name: AWS_SHARED_CREDENTIALS_FILE
+      value: /etc/tempo/aws/credentials
+  extraVolumeMounts:
+    - name: tempo-s3-credentials
+      mountPath: /etc/tempo/aws
+      readOnly: true
+
+extraVolumes:
+  - name: tempo-s3-credentials
+    secret:
+      secretName: tempo-s3-credentials
+
+serviceAccount:
+  automountServiceAccountToken: false
+
+nodeSelector:
+  labbit.io/node-role: observability
+
+persistence:
+  enabled: true
+  storageClassName: local-path
+  size: 5Gi
