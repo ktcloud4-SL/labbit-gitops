@@ -1,0 +1,59 @@
+crds:
+  create: false
+
+controller:
+  type: deployment
+  replicas: 1
+  nodeSelector:
+    labbit.io/node-role: observability
+
+alloy:
+  extraPorts:
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      protocol: TCP
+  configMap:
+    content: |
+      otelcol.receiver.otlp "saas" {
+        http {
+          endpoint = "0.0.0.0:4318"
+        }
+
+        output {
+          traces = [otelcol.exporter.otlphttp.tempo.input]
+        }
+      }
+
+      otelcol.exporter.otlphttp "tempo" {
+        client {
+          endpoint = "http://tempo.observability.svc.cluster.local:4318"
+        }
+      }
+
+      loki.source.kubernetes_events "observability" {
+        namespaces = ["observability"]
+        log_format = "json"
+        forward_to = [loki.write.local.receiver]
+      }
+
+      loki.write "local" {
+        external_labels = {
+          cluster = "local",
+          environment = "local",
+        }
+
+        endpoint {
+          url = "http://loki.observability.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+
+rbac:
+  create: true
+  namespaces:
+    - observability
+  rules:
+    - apiGroups: [""]
+      resources: ["events"]
+      verbs: ["get", "list", "watch"]
+  clusterRules: []

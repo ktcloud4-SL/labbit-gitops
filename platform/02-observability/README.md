@@ -10,6 +10,7 @@ charts are not vendored into this repository.
 | --- | --- | --- | --- |
 | Metrics API | `https://kubernetes-sigs.github.io/metrics-server/` | `metrics-server` | `3.14.0` |
 | Cluster monitoring | `https://prometheus-community.github.io/helm-charts` | `kube-prometheus-stack` | `91.8.0` |
+| Telemetry collector | `https://grafana.github.io/helm-charts` | `alloy` | `1.13.0` |
 
 The values target Kubernetes `1.36.x` and the Local node label contract:
 
@@ -76,6 +77,18 @@ AWS로 이전할 때는 Tempo의 S3 backend와 `tempo` 버킷 계약을 유지�
 endpoint 및 Local Secret 파일 마운트를 제거한다. Amazon S3 버킷과 IAM 권한을
 준비하고 EKS Pod Identity로 Tempo ServiceAccount에 접근 권한을 준다. 애플리케이션은
 저장소 설정을 알 필요 없이 후속 Alloy의 OTLP endpoint 계약만 사용한다.
+
+## Local Alloy 수집 경로
+
+[`alloy-values.yaml`](../../environments/local/platform/alloy-values.yaml)은 관측 노드에
+단일 Alloy Deployment를 실행한다. SaaS Trace는 OTLP HTTP/protobuf
+`http://alloy.observability.svc.cluster.local:4318/v1/traces`로 수신해 Tempo로
+전달한다. 애플리케이션은 Tempo와 SeaweedFS 주소를 사용하지 않는다.
+
+같은 Alloy가 `observability` Namespace의 Kubernetes Event를 API에서 읽어 Loki로
+보낸다. 현재 RBAC는 이 Namespace의 Event 읽기 권한만 가진다. 실제 Labbit
+Application JSON 로그는 Workload와 Namespace가 준비된 뒤 같은 Alloy 설정에
+수집 대상을 추가한다. 앱 로그와 실제 요청 Trace의 E2E 완료는 별도로 검증한다.
 
 ## Grafana administrator credentials
 
