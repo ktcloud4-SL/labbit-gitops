@@ -37,6 +37,46 @@ alloy:
         forward_to = [loki.write.local.receiver]
       }
 
+      // LBT-90: collect only the SaaS application Pods in the labbit namespace.
+      discovery.kubernetes "labbit_server" {
+        role = "pod"
+
+        namespaces {
+          names = ["labbit"]
+        }
+
+        selectors {
+          role  = "pod"
+          label = "app.kubernetes.io/name=labbit-server"
+        }
+      }
+
+      discovery.relabel "labbit_server_logs" {
+        targets = discovery.kubernetes.labbit_server.targets
+
+        // common-app is the application container name in the current Helm chart.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          action        = "keep"
+          regex         = "common-app"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+
+        rule {
+          target_label = "service"
+          replacement  = "labbit-server"
+        }
+      }
+
+      loki.source.kubernetes "labbit_server" {
+        targets    = discovery.relabel.labbit_server_logs.output
+        forward_to = [loki.write.local.receiver]
+      }
+
       loki.write "local" {
         external_labels = {
           cluster = "local",
@@ -57,3 +97,29 @@ rbac:
       resources: ["events"]
       verbs: ["get", "list", "watch"]
   clusterRules: []
+
+# The chart's own Role remains limited to observability Events. Bind the
+# application Pod/log read permissions only in the labbit namespace.
+extraObjects:
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: alloy-labbit-logs
+      namespace: labbit
+    rules:
+      - apiGroups: [""]
+        resources: ["pods", "pods/log"]
+        verbs: ["get", "list", "watch"]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: alloy-labbit-logs
+      namespace: labbit
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: alloy-labbit-logs
+    subjects:
+      - kind: ServiceAccount
+        name: alloy
+        namespace: observability
