@@ -85,10 +85,12 @@ endpoint 및 Local Secret 파일 마운트를 제거한다. Amazon S3 버킷과 
 `http://alloy.observability.svc.cluster.local:4318/v1/traces`로 수신해 Tempo로
 전달한다. 애플리케이션은 Tempo와 SeaweedFS 주소를 사용하지 않는다.
 
-같은 Alloy가 `observability` Namespace의 Kubernetes Event를 API에서 읽어 Loki로
-보낸다. 현재 RBAC는 이 Namespace의 Event 읽기 권한만 가진다. 실제 Labbit
-Application JSON 로그는 Workload와 Namespace가 준비된 뒤 같은 Alloy 설정에
-수집 대상을 추가한다. 앱 로그와 실제 요청 Trace의 E2E 완료는 별도로 검증한다.
+같은 Alloy가 `observability`와 `labbit` Namespace의 Kubernetes Event를 API에서
+읽어 Loki로 보낸다. RBAC는 두 Namespace의 Event 읽기 권한만 가진다. `labbit`
+Event 수집은 앱 배포 시 Scheduling, ImagePull, Probe 장애 확인을 준비한 것이며,
+실제 이벤트의 Loki 조회는 앱 배포 과정에서 검증한다. 실제 Labbit Application
+JSON 로그는 Workload가 준비된 뒤 같은 Alloy 설정에 수집 대상을 추가한다.
+앱 로그와 실제 요청 Trace의 E2E 완료는 별도로 검증한다.
 
 Grafana에는 Loki(`loki`)와 Tempo(`tempo`) 데이터소스를
 [`kube-prometheus-stack-values.yaml`](../../environments/local/platform/kube-prometheus-stack-values.yaml)에
