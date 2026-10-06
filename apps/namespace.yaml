@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: labbit
+  labels:
+    name: labbit
+    istio-injection: enabled
