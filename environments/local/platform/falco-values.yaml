@@ -1,0 +1,29 @@
+driver:
+  kind: modern_ebpf
+  loader:
+    enabled: false
+  modernEbpf:
+    leastPrivileged: true
+
+# Run one sensor on each labeled worker node, including application nodes.
+# The unlabeled control-plane node is excluded.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: labbit.io/node-role
+              operator: Exists
+
+# Use the rules shipped with the pinned Falco image. Change rules via GitOps review.
+falcoctl:
+  artifact:
+    install:
+      enabled: false
+    follow:
+      enabled: false
+
+falco:
+  json_output: true
+  syslog_output:
+    enabled: false
