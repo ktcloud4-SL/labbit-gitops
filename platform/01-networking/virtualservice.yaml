@@ -24,6 +24,6 @@ spec:
             prefix: /
       route:
         - destination:
-            host: web.labbit.svc.cluster.local
+            host: web.default.svc.cluster.local
             port:
               number: 80
