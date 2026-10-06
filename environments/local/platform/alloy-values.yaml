@@ -32,7 +32,7 @@ alloy:
       }
 
       loki.source.kubernetes_events "observability" {
-        namespaces = ["observability"]
+        namespaces = ["observability", "labbit"]
         log_format = "json"
         forward_to = [loki.write.local.receiver]
       }
@@ -52,6 +52,7 @@ rbac:
   create: true
   namespaces:
     - observability
+    - labbit
   rules:
     - apiGroups: [""]
       resources: ["events"]
