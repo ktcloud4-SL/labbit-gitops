@@ -5,6 +5,27 @@ driver:
   modernEbpf:
     leastPrivileged: true
 
+# Local nodes use containerd through CRI; avoid mounting unused runtime sockets.
+collectors:
+  containerEngine:
+    engines:
+      docker:
+        enabled: false
+      podman:
+        enabled: false
+      containerd:
+        enabled: false
+      cri:
+        enabled: true
+        sockets:
+          - /run/containerd/containerd.sock
+      lxc:
+        enabled: false
+      libvirt_lxc:
+        enabled: false
+      bpm:
+        enabled: false
+
 # Run one sensor on each labeled worker node, including application nodes.
 # The unlabeled control-plane node is excluded.
 affinity:
