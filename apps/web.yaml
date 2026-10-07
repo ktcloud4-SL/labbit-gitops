@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-web
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
+    targetRevision: main
+    path: charts/common-app
+    helm:
+      valueFiles:
+        - ../../environments/local/apps/web-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: labbit
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
