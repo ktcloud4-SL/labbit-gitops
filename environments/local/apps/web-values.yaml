@@ -42,3 +42,6 @@ config:
   data: {}
 
 secretFileMounts: []
+
+imagePullSecrets:
+  - name: ghcr-secret
