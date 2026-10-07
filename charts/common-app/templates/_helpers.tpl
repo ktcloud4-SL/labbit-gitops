@@ -6,19 +6,11 @@
 {{- end }}
 
 {{/*
-앱의 전체 이름 (릴리즈 이름 + 차트 이름)
+앱의 전체 이름 (fullname)
+불필요하게 차트 이름(common-app)을 붙이지 않고, 릴리즈 이름이나 지정된 이름을 그대로 사용
 */}}
 {{- define "common-app.fullname" -}}
-{{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
-{{- end }}
-{{- end }}
+{{- default .Release.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
