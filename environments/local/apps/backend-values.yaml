@@ -26,13 +26,13 @@ probes:
   liveness:
     enabled: true
     path: /livez
-    port: 8080
+    port: 9090
     initialDelaySeconds: 5
     periodSeconds: 10
   readiness:
     enabled: true
     path: /readyz
-    port: 8080
+    port: 9090
     initialDelaySeconds: 3
     periodSeconds: 5
 
