@@ -5,7 +5,7 @@ metadata:
   labels:
     name: labbit
     istio-injection: enabled
-    # Report Pod Security gaps without rejecting the current Istio-injected Pods.
+    # 현재 Istio 주입 Pod를 차단하지 않고 보안 설정 위반을 경고·감사 기록으로 확인한다.
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/warn-version: v1.36
     pod-security.kubernetes.io/audit: restricted
