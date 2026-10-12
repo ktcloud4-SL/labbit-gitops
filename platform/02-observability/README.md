@@ -37,6 +37,11 @@ The Backend local environment exposes its admin listener on port `9090` and
 serves `/metrics`. This port is cluster-internal only and must not be added to
 the Istio Gateway or public VirtualService.
 
+## Application dashboard
+
+Application dashboard 구성과 배포 방법은
+[`dashboards/README.md`](dashboards/README.md)를 참고한다.
+
 ## Current storage boundary
 
 Prometheus, Grafana, and Alertmanager explicitly request the `local-path`
