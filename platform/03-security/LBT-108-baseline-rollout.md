@@ -20,14 +20,17 @@
 
 사용자 사전 검사 대상은 Baseline 적용 범위가 `labbit`에만 한정되는지, Restricted는 경고·감사로 유지되는지, CNI 준비 이전에는 정책을 병합하지 않는지, 실제 완료 시험과 미검증 항목이 구분되는지다.
 
-진욱에게 요청할 리뷰는 다음 항목으로 한정한다.
+기존 설정을 확인해 달라는 질문은 사전 조사로 해소했다. Istiod 사용자 지정 Helm values는 없고, 두 주요 ConfigMap은 Helm 설치 기록과 일치한다. 여섯 노드의 실제 CNI 설정 경로는 `/etc/cni/net.d/05-cilium.conflist`, binary 경로는 `/opt/cni/bin`이며 새 CNI chart의 hostPath와 맞는다. 현재 Istio 버전은 `1.30.5`, Cilium의 `cni.exclusive=false`도 이미 적용되어 있다. `root-app`은 Gateway/VirtualService를 관리하고 Istiod values 파일은 자동 적용하지 않는다.
 
-- 현재 Istio Helm release의 버전·values·소유 경계를 유지하면서 CNI 전환값을 추가하는지. `root-app`은 현재 Gateway/VirtualService를 관리하고 Istiod values 파일은 자동 적용하지 않는다.
-- 노드의 CNI binary/config 디렉터리, 기본 CNI와의 체인 연결, 여섯 노드의 DaemonSet 배치, CNI agent의 시스템 권한·Namespace가 실제 설치와 맞는지.
-- `common-app` 주석 확장이 기존 앱 정의를 유지하는지, Backend/Web 재배포 시 사용할 이미지 digest와 소스가 확인되어 있는지.
-- CNI 준비 → Istiod 변경 → 격리 허용/거부 시험 → GitOps PSA 병합 순서와 복구 순서가 기존 배포 작업에 맞는지.
+진욱에게 요청할 리뷰는 공유 플랫폼 변경의 다음 세 가지 승인으로 좁힌다.
+
+- 공식 Istio CNI agent와 7개 시스템 리소스를 추가하는 변경: 노드 시스템 권한, Pod/Node/Namespace 조회 및 Event 기록 RBAC, 기존 Istio 운영 계획과의 충돌 여부.
+- `common-app`의 선택적 Pod 주석 지원과 두 앱의 현재 이미지 고정: 기존 차트·이미지 전달 흐름에서 이 변경을 수용할지. 현재 실행 소스 SHA와 registry SHA 태그·digest는 확인되어 있다.
+- CNI 준비 → Istiod 변경 → 격리 허용/거부 시험 → GitOps PSA 병합의 적용 시점과 복구 순서: 다른 팀원의 테스트·배포 작업과 함께 조정할지.
 
 공통 차트는 `podAnnotations`를 지정하지 않은 기본 렌더링을 기존 `origin/main`과 비교해 동일함을 확인했다. Backend/Web만 배포 표식을 지정하므로 두 앱은 의도적으로 새 Pod를 만든다.
+
+Web의 registry `latest`가 현재 실행 이미지와 달라지는 것이 확인되어, 두 앱의 기존 SHA 태그와 실행 중인 digest를 함께 지정했다. 차트의 기존 이미지 템플릿으로 `repository:sha-tag@sha256:digest`가 생성되며 Kubernetes는 digest를 기준으로 이미지를 가져온다. 이 방식은 별도의 공통 차트 이미지 필드를 추가하지 않는다. 이번 보안 전환에서 앱 버전도 함께 갱신되는 것을 방지한다.
 
 ## 왜 Istio CNI가 먼저 필요한가
 
@@ -58,7 +61,7 @@ kubectl -n argocd get applications.argoproj.io backend web platform-networking
 
 ## 2. Istio CNI 설치와 Istiod 설정
 
-현재 Istio와 같은 `1.30.5` chart를 사용한다. 먼저 CNI가 여섯 노드에 준비됐는지 확인하고, 그다음 Istiod의 init container 주입을 끈다.
+현재 Istio와 같은 `1.30.5` chart를 사용한다. 실행 직전 설치 버전이 달라졌다면 이 버전으로 자동 되돌리지 않고 변경안을 다시 대조한다. 먼저 CNI가 여섯 노드에 준비됐는지 확인하고, 그다음 Istiod의 init container 주입을 끈다.
 
 ```bash
 helm repo update istio

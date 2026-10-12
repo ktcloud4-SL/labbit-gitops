@@ -8,7 +8,8 @@ podAnnotations:
 image:
   repository: ghcr.io/jinwook2416/backend
   pullPolicy: IfNotPresent
-  tag: "latest"
+  # 현재 실행 중인 이미지로 고정해 CNI 전환 재배포와 앱 버전 변경이 함께 일어나지 않도록 한다.
+  tag: "sha-c8fc943@sha256:2b32e27964e7e69674288d01327f578d01bf7c40017bf6839066b46d4b84775b"
 
 serviceAccount:
   create: true
