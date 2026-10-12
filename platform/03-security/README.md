@@ -1,41 +1,20 @@
-# 애플리케이션의 Kubernetes 접근 보안 (LBT-108)
+# Local 애플리케이션 접근 보안
 
-## 지금 적용된 것
+- [`common-app`](../../charts/common-app/values.yaml)은 ServiceAccount와 Pod의 자동 API 토큰 마운트를 끈다. 명시적으로 마운트하는 DB Secret과 Istio 토큰은 별도다.
+- [`labbit` Namespace](../../apps/namespace.yaml)는 PSA Baseline 차단과 Restricted 경고·감사를 선언한다. **Baseline은 Istio CNI 준비 후에만 적용한다.**
+- [`Istiod CNI values`](../../environments/local/platform/istiod-cni-values.yaml)는 기존 Helm release에 수동으로 추가할 값이며 Argo CD가 자동 적용하지 않는다.
 
-`labbit` 네임스페이스의 Backend와 Web은 각각 `backend`, `web` ServiceAccount를 사용한다. 두 애플리케이션은 현재 Kubernetes API를 직접 호출할 필요가 없다. 따라서 공통 Helm 차트에서 ServiceAccount와 Pod 양쪽의 `automountServiceAccountToken`을 `false`로 설정했다. 이 설정은 Kubernetes API 인증 토큰이 애플리케이션 Pod에 자동으로 들어가는 것을 막는다.
+## 적용 순서
 
-```text
-Backend Pod ── ServiceAccount: backend ── 자동 API 토큰 없음
-Web Pod     ── ServiceAccount: web     ── 자동 API 토큰 없음
-```
+1. [협업 규칙](../../CONTRIBUTING.md)에 따라 기존 Istio 담당자 리뷰를 받고, 현재 설치 버전과 같은 CNI chart를 준비한다. 이 변경안의 기준 버전은 `1.30.5`다.
+2. 모든 대상 노드의 CNI DaemonSet이 Ready인 뒤 기존 Istiod에 `pilot.cni.enabled=true`를 적용한다. 기존 values를 보존한다.
+3. 임시 Baseline Namespace에서 정상 Istio Pod 허용과 `hostNetwork=true` Pod 거부를 시험한다.
+4. 통과한 뒤 PSA 매니페스트를 병합한다. Backend/Web 재배포, 이미지 digest, readiness, 외부 접속과 로그·Trace 수집을 확인한다.
 
-이미지 다운로드에 쓰는 GHCR Secret, Backend의 DB Secret, Istio가 명시적으로 주입하는 `istio-token`은 이 자동 API 토큰과 용도가 다르다. 현재 Pod에는 `kube-api-access-*` 볼륨이 없고 `istio-token`은 있다. 토큰 자동 마운트를 껐다는 사실만으로 모든 Secret이나 인증 정보가 사라졌다는 뜻은 아니다.
+CNI 선행 시험 전에는 이 변경안을 병합하면 안 된다. Argo CD가 Namespace 차단 정책을 자동 적용하므로 새 앱 Pod가 거부될 수 있다.
 
-Backend와 Web ServiceAccount에 필요한 Kubernetes API 작업이 확인되기 전에는 Role이나 RoleBinding을 추가하지 않는다. 현재 확인한 `list pods`와 `get secrets` 요청은 두 계정 모두 `no`다. 이는 **이 두 요청의 권한 검사 결과**이며, 모든 API 권한을 전수 검사했다는 뜻은 아니다.
+Local은 Cilium, AWS는 VPC CNI를 사용한다. PSA와 후속 NetworkPolicy는 Kubernetes 표준 API를 유지하며 설치 환경값과 실제 허용·차단 결과는 AWS에서 재검증한다.
 
-## Pod 보안 정책과 적용 순서
+## 복구
 
-2026-10-12 사전 확인 시점에는 `labbit` 네임스페이스에 `restricted:v1.36`의 `warn`과 `audit`만 적용되어 있었다. 이 변경안은 **Istio CNI 준비와 격리된 Baseline 입장 시험을 통과한 뒤** `baseline:v1.36`의 `enforce`를 추가한다. `restricted` 위반은 계속 경고·감사 기록으로 확인한다. 실제 적용 순서와 되돌리는 방법은 [`LBT-108 Baseline 적용 절차`](LBT-108-baseline-rollout.md)에 있다.
-
-사전 확인 시점에 Istio가 주입한 `istio-init` 컨테이너에는 `NET_ADMIN`, `NET_RAW` 권한이 있었다. 서버 측 `enforce=baseline` 사전 점검에서 기존 Backend/Web Pod에 `non-default capabilities` 경고가 나왔고 Istio CNI DaemonSet은 없었다. CNI 구성과 새 Pod 입장 시험 전에는 이 변경안을 병합하면 안 된다.
-
-## 설정 위치와 재확인 방법
-
-- 기본값: [`charts/common-app/values.yaml`](../../charts/common-app/values.yaml)
-- ServiceAccount 설정: [`charts/common-app/templates/serviceaccount.yaml`](../../charts/common-app/templates/serviceaccount.yaml)
-- Pod 설정: [`charts/common-app/templates/deployment.yaml`](../../charts/common-app/templates/deployment.yaml)
-- 네임스페이스 보안 라벨: [`apps/namespace.yaml`](../../apps/namespace.yaml)
-- 실제 클러스터 확인 결과: [`evidence/2026-10-12-LBT-108.md`](evidence/2026-10-12-LBT-108.md)
-- Baseline 적용 절차: [`LBT-108-baseline-rollout.md`](LBT-108-baseline-rollout.md)
-
-```bash
-kubectl -n labbit get deploy backend web -o jsonpath='{range .items[*]}{.metadata.name}{" sa="}{.spec.template.spec.serviceAccountName}{" automount="}{.spec.template.spec.automountServiceAccountToken}{"\n"}{end}'
-kubectl -n labbit get sa backend web -o jsonpath='{range .items[*]}{.metadata.name}{" automount="}{.automountServiceAccountToken}{"\n"}{end}'
-for sa in backend web; do
-  kubectl auth can-i list pods -n labbit --as="system:serviceaccount:labbit:$sa"
-  kubectl auth can-i get secrets -n labbit --as="system:serviceaccount:labbit:$sa"
-done
-kubectl label namespace labbit pod-security.kubernetes.io/enforce=baseline --overwrite --dry-run=server -o name
-```
-
-마지막 명령은 서버 측 사전 점검이며 실제 네임스페이스 라벨을 변경하지 않는다.
+문제 발생 시 PSA 차단 변경부터 Git으로 되돌린 뒤 Istiod를 이전 Helm revision으로 복구한다. 필요하면 그 이후 Istio CNI를 제거하고 앱 정상 동작을 확인한다.
