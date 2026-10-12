@@ -14,6 +14,21 @@
 
 담당 합의와 사전 검증 전에는 아래 설치·업그레이드 명령을 실행하지 않는다.
 
+## AWS 이식성과 리뷰 범위
+
+공통 [Local/AWS 설계](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/14385279)에 따라 기본 네트워크 CNI는 Local Cilium, AWS Amazon VPC CNI다. Istio CNI는 기본 CNI 뒤에 붙어 메시 트래픽 경로를 설정한다. 이 변경안은 Cilium 전용 정책이나 Cilium API를 사용하지 않으며 PSA는 Kubernetes 표준 Namespace 라벨로 적용한다. 후속 NetworkPolicy도 `networking.k8s.io/v1`만 사용한다. Local의 `cni.exclusive=false`는 현재 Cilium 연동값이며 AWS에 복사할 앱 계약이 아니다. EKS에서는 설치 환경값과 VPC CNI의 NetworkPolicy 활성화·정상/차단 결과를 따로 확인한다.
+
+사용자 사전 검사 대상은 Baseline 적용 범위가 `labbit`에만 한정되는지, Restricted는 경고·감사로 유지되는지, CNI 준비 이전에는 정책을 병합하지 않는지, 실제 완료 시험과 미검증 항목이 구분되는지다.
+
+진욱에게 요청할 리뷰는 다음 항목으로 한정한다.
+
+- 현재 Istio Helm release의 버전·values·소유 경계를 유지하면서 CNI 전환값을 추가하는지. `root-app`은 현재 Gateway/VirtualService를 관리하고 Istiod values 파일은 자동 적용하지 않는다.
+- 노드의 CNI binary/config 디렉터리, 기본 CNI와의 체인 연결, 여섯 노드의 DaemonSet 배치, CNI agent의 시스템 권한·Namespace가 실제 설치와 맞는지.
+- `common-app` 주석 확장이 기존 앱 정의를 유지하는지, Backend/Web 재배포 시 사용할 이미지 digest와 소스가 확인되어 있는지.
+- CNI 준비 → Istiod 변경 → 격리 허용/거부 시험 → GitOps PSA 병합 순서와 복구 순서가 기존 배포 작업에 맞는지.
+
+공통 차트는 `podAnnotations`를 지정하지 않은 기본 렌더링을 기존 `origin/main`과 비교해 동일함을 확인했다. Backend/Web만 배포 표식을 지정하므로 두 앱은 의도적으로 새 Pod를 만든다.
+
 ## 왜 Istio CNI가 먼저 필요한가
 
 ```text
