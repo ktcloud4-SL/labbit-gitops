@@ -20,6 +20,9 @@ spec:
     - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
+      targetRevision: main
+      path: platform/02-observability/dashboards
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
