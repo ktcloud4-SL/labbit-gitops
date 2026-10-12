@@ -50,6 +50,15 @@ env:
     value: "https://labbit.jinwook.store"
   - name: LABBIT_DATABASE_DSN_FILE
     value: "/var/secrets/labbit/db-dsn"
+  # Local 앱 요청의 Trace를 기존 Alloy OTLP 수신기로 보낸다. Tempo 주소는 앱에 주입하지 않는다.
+  - name: OTEL_SERVICE_NAME
+    value: "labbit-server"
+  - name: OTEL_TRACES_EXPORTER
+    value: "otlp"
+  - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
+    value: "http/protobuf"
+  - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+    value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
 
 config:
   enabled: false
