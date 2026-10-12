@@ -131,8 +131,10 @@ correlation 값이 존재할 때만 `trace_id` 등의 조회를 검증한다. �
 
 Grafana에는 Loki(`loki`)와 Tempo(`tempo`) 데이터소스를
 [`kube-prometheus-stack-values.yaml`](../../environments/local/platform/kube-prometheus-stack-values.yaml)에
-선언한다. Grafana Explore에서 Event 로그와 Trace ID를 조회할 수 있다. 실제 앱
-로그에 `trace_id`가 들어온 뒤 Log↔Trace 링크를 구성한다.
+선언한다. Grafana Explore에서 Event 로그와 Trace ID를 조회할 수 있다. Local Backend의
+OTLP export는 활성화되었고, 실제 HTTP 요청 Span을 Tempo에서 조회한 결과는
+[`2026-10-12 LBT-105 검증 기록`](evidence/2026-10-12-LBT-105.md)에 남겼다.
+업무 로그에 `trace_id`가 들어온 뒤 Log↔Trace 링크를 구성한다.
 
 ## Grafana administrator credentials
 
