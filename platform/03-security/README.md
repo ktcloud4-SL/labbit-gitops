@@ -13,11 +13,11 @@ Web Pod     ── ServiceAccount: web     ── 자동 API 토큰 없음
 
 Backend와 Web ServiceAccount에 필요한 Kubernetes API 작업이 확인되기 전에는 Role이나 RoleBinding을 추가하지 않는다. 현재 확인한 `list pods`와 `get secrets` 요청은 두 계정 모두 `no`다. 이는 **이 두 요청의 권한 검사 결과**이며, 모든 API 권한을 전수 검사했다는 뜻은 아니다.
 
-## Pod 보안 정책의 현재 단계
+## Pod 보안 정책과 적용 순서
 
-`labbit` 네임스페이스의 Pod Security Admission에는 `restricted:v1.36`의 `warn`과 `audit`만 설정했다. 위반을 알리고 기록하지만 Pod 생성을 차단하는 `enforce`는 설정하지 않았다.
+2026-10-12 사전 확인 시점에는 `labbit` 네임스페이스에 `restricted:v1.36`의 `warn`과 `audit`만 적용되어 있었다. 이 변경안은 **Istio CNI 준비와 격리된 Baseline 입장 시험을 통과한 뒤** `baseline:v1.36`의 `enforce`를 추가한다. `restricted` 위반은 계속 경고·감사 기록으로 확인한다. 실제 적용 순서와 되돌리는 방법은 [`LBT-108 Baseline 적용 절차`](LBT-108-baseline-rollout.md)에 있다.
 
-현재 Istio가 주입하는 `istio-init` 컨테이너에는 `NET_ADMIN`, `NET_RAW` 권한이 있다. 서버 측 `enforce=baseline` 사전 점검에서 기존 Backend/Web Pod에 `non-default capabilities` 경고가 나왔다. 클러스터 전체 DaemonSet 조회에서 Istio CNI도 확인되지 않았다. 그러므로 지금 `enforce`를 켜기 전에 Istio CNI 구성과 애플리케이션 보안 설정을 정리하고, 새 Pod가 실제로 허용되고 정상 동작하는지 검증해야 한다.
+사전 확인 시점에 Istio가 주입한 `istio-init` 컨테이너에는 `NET_ADMIN`, `NET_RAW` 권한이 있었다. 서버 측 `enforce=baseline` 사전 점검에서 기존 Backend/Web Pod에 `non-default capabilities` 경고가 나왔고 Istio CNI DaemonSet은 없었다. CNI 구성과 새 Pod 입장 시험 전에는 이 변경안을 병합하면 안 된다.
 
 ## 설정 위치와 재확인 방법
 
@@ -26,6 +26,7 @@ Backend와 Web ServiceAccount에 필요한 Kubernetes API 작업이 확인되기
 - Pod 설정: [`charts/common-app/templates/deployment.yaml`](../../charts/common-app/templates/deployment.yaml)
 - 네임스페이스 보안 라벨: [`apps/namespace.yaml`](../../apps/namespace.yaml)
 - 실제 클러스터 확인 결과: [`evidence/2026-10-12-LBT-108.md`](evidence/2026-10-12-LBT-108.md)
+- Baseline 적용 절차: [`LBT-108-baseline-rollout.md`](LBT-108-baseline-rollout.md)
 
 ```bash
 kubectl -n labbit get deploy backend web -o jsonpath='{range .items[*]}{.metadata.name}{" sa="}{.spec.template.spec.serviceAccountName}{" automount="}{.spec.template.spec.automountServiceAccountToken}{"\n"}{end}'

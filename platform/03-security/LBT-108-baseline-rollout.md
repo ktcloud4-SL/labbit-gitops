@@ -1,0 +1,104 @@
+# LBT-108: Local PSA Baseline 적용 절차 (검토안)
+
+**이 문서와 함께 준비한 `enforce=baseline` 매니페스트는 아직 클러스터에 적용하지 않는다.** `labbit` 네임스페이스는 현재 `restricted:v1.36`의 `warn`·`audit`만 사용한다. 이 절차는 사용자 검토와 클러스터 공통 네트워크·보안 담당자 리뷰를 거친 뒤 실행한다. 저장소의 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)는 cluster-wide networking/security 변경에 관련 담당자 리뷰를 요구한다.
+
+## 왜 Istio CNI가 먼저 필요한가
+
+```text
+현재:  앱 Pod 안의 istio-init(NET_ADMIN, NET_RAW) → PSA Baseline 위반
+전환:  노드의 istio-cni-node가 트래픽 경로 설정 → 새 앱 Pod에 istio-init 없음
+그다음: labbit Namespace에 PSA Baseline enforce 적용
+```
+
+Istio CNI는 기존 Cilium을 교체하지 않는다. Cilium이 Pod 네트워크를 만들고, Istio CNI는 그 뒤에 메시 트래픽 경로를 설정한다. [Istio 공식 문서](https://istio.io/latest/docs/setup/additional-setup/cni/)와 [PSA 통합 문서](https://istio.io/latest/docs/setup/additional-setup/pod-security-admission/)가 이 순서를 설명한다.
+
+2026-10-12 확인한 Local 상태: Kubernetes `v1.36.4`, Cilium `1.20.2`의 `cni.exclusive=false` 및 DaemonSet `6/6`, Helm 설치된 Istio `1.30.5` (`istio-base`, `istiod`, `istio-ingressgateway`), Istio CNI DaemonSet 없음. Backend는 `appuser`(UID 100), Web은 root(UID 0)로 실행 중이다. 두 앱의 ServiceAccount 자동 API 토큰은 꺼져 있다.
+
+## 1. 적용 전 기록
+
+Control Plane에서 다음 명령의 결과를 기록한다. Helm revision은 롤백에 사용하므로 실제 값을 확인한다.
+
+```bash
+helm -n istio-system history istiod
+helm -n istio-system get values istiod -o yaml
+helm -n kube-system get values cilium -o yaml
+kubectl -n kube-system rollout status ds/cilium --timeout=120s
+kubectl -n labbit get deploy,pod
+kubectl -n argocd get applications.argoproj.io backend web platform-networking
+```
+
+2026-10-12 조회에서 `istiod`의 설치 revision은 `1`이고 사용자 지정 Helm values는 비어 있었다. 실제 실행 직전에 다시 확인한다.
+
+## 2. Istio CNI 설치와 Istiod 설정
+
+현재 Istio와 같은 `1.30.5` chart를 사용한다. 먼저 CNI가 여섯 노드에 준비됐는지 확인하고, 그다음 Istiod의 init container 주입을 끈다.
+
+```bash
+helm repo update istio
+helm upgrade --install istio-cni istio/cni \
+  -n istio-system --version 1.30.5 --wait --timeout 10m
+kubectl -n istio-system rollout status ds/istio-cni-node --timeout=10m
+kubectl -n istio-system get ds istio-cni-node
+
+helm upgrade istiod istio/istiod \
+  -n istio-system --version 1.30.5 --reuse-values \
+  --set pilot.cni.enabled=true --wait --timeout 10m
+kubectl -n istio-system rollout status deploy/istiod --timeout=5m
+```
+
+Istio CNI chart `1.30.5`를 렌더링해 DaemonSet 이름이 `istio-cni-node`임을 확인했다. 위 명령은 아직 실행하지 않았다. 새 Pod만 변경된 주입 설정을 받으므로, 기존 Backend/Web Pod의 `istio-init`은 이 시점에 남아 있다.
+
+## 3. 격리된 네임스페이스에서 Baseline 입장 시험
+
+실제 `labbit`를 차단하기 전에 임시 네임스페이스에서 Istio 주입 Pod가 Baseline 정책 아래 생성되는지 확인한다. 시험에 쓴 임시 네임스페이스만 삭제한다.
+
+```bash
+kubectl create namespace lbt108-psa-check
+kubectl label namespace lbt108-psa-check \
+  istio-injection=enabled \
+  pod-security.kubernetes.io/enforce=baseline \
+  pod-security.kubernetes.io/enforce-version=v1.36
+kubectl -n lbt108-psa-check run psa-check \
+  --image=busybox:1.36 --restart=Never --command -- sleep 300
+kubectl -n lbt108-psa-check wait --for=condition=Ready pod/psa-check --timeout=120s
+kubectl -n lbt108-psa-check get pod psa-check \
+  -o jsonpath='{range .spec.initContainers[*]}{.name}{" "}{end}{"\n"}'
+kubectl delete namespace lbt108-psa-check
+```
+
+합격 기준은 Pod가 Ready이고 `istio-init`이 없는 것이다. `istio-proxy`는 네이티브 사이드카로 init container 목록에 보일 수 있다. 시험 실패 시 **Baseline 매니페스트를 병합하지 않고** 원인을 해결한다.
+
+## 4. GitOps 변경 병합과 실제 앱 검증
+
+위 단계가 통과한 뒤에만 이 변경안의 PR을 병합한다. GitOps는 `labbit` 네임스페이스에 `enforce=baseline:v1.36`을 설정하고, Backend/Web Pod 템플릿의 `security.labbit.io/psa-baseline-rollout: v1` 주석으로 두 Deployment를 재배포한다. `warn`·`audit`은 계속 `restricted:v1.36`으로 유지한다.
+
+```bash
+kubectl -n argocd get applications.argoproj.io root-app backend web
+kubectl -n labbit rollout status deploy/backend --timeout=180s
+kubectl -n labbit rollout status deploy/web --timeout=180s
+kubectl -n labbit get pods -o wide
+kubectl -n labbit get pods -o jsonpath='{range .items[*]}{.metadata.name}{" init="}{range .spec.initContainers[*]}{.name}{","}{end}{"\n"}{end}'
+kubectl get namespace labbit --show-labels
+for sa in backend web; do
+  kubectl auth can-i list pods -n labbit --as="system:serviceaccount:labbit:$sa"
+  kubectl auth can-i get secrets -n labbit --as="system:serviceaccount:labbit:$sa"
+done
+```
+
+Backend `/readyz`와 Web `/healthz`가 각각 HTTP `200`인지 확인하고, 실제 Labbit 접속 경로도 시험한다. 두 앱 Pod에 `istio-init`이 없고, Ready 상태와 Istio 경유 통신이 유지되어야 한다. 실행 결과를 한국어 Evidence로 남긴 뒤 LBT-108 완료 조건을 판정한다.
+
+## 실패 시 되돌리는 순서
+
+GitOps 변경 병합 전 실패했다면 Baseline을 켜지 않는다. Istiod를 1단계에서 기록한 이전 revision으로 되돌리고 정상화한 뒤, 필요하면 Istio CNI를 제거한다.
+
+```bash
+helm -n istio-system rollback istiod <기록한-이전-revision> --wait
+kubectl -n istio-system rollout status deploy/istiod --timeout=5m
+helm -n istio-system uninstall istio-cni
+```
+
+GitOps 변경 병합 뒤 실패했다면 `enforce=baseline` 변경부터 PR로 되돌려 새 Pod 생성 차단을 해제한다. 실제 Pod와 서비스 정상화를 확인한 뒤 Istiod/CNI를 위 순서로 되돌린다. 기존 Pod의 보안 설정은 생성 시점에 결정되므로 재생성 여부를 함께 확인한다.
+
+## Restricted의 남은 조건
+
+이 단계의 목표는 **Baseline 차단 적용과 Restricted 적합성 평가**다. Restricted 차단까지 완료된다는 뜻은 아니다. 현재 Web 이미지는 root로 실행되고, 공통 차트에는 앱 컨테이너의 `runAsNonRoot`, `allowPrivilegeEscalation: false`, capabilities `drop: [ALL]`, Pod seccomp 설정이 없다. [Kubernetes Restricted 기준](https://kubernetes.io/docs/concepts/security/pod-security-standards/)을 충족하려면 Web 이미지의 비루트 실행과 두 앱의 securityContext를 별도로 수정·검증해야 한다. Istio CNI 전환 뒤 Restricted 경고를 다시 수집해 실제 부족 항목을 확정한다.

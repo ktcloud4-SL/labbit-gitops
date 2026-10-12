@@ -1,6 +1,10 @@
 # Web (Frontend SPA) Local Values
 replicaCount: 1
 
+# Istio CNI 전환 후 새 Pod를 만들기 위한 배포 표식이다. 보안 정책 자체는 Namespace 라벨이 적용한다.
+podAnnotations:
+  security.labbit.io/psa-baseline-rollout: "v1"
+
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
