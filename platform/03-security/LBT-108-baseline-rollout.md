@@ -2,6 +2,18 @@
 
 **이 문서와 함께 준비한 `enforce=baseline` 매니페스트는 아직 클러스터에 적용하지 않는다.** `labbit` 네임스페이스는 현재 `restricted:v1.36`의 `warn`·`audit`만 사용한다. 이 절차는 사용자 검토와 클러스터 공통 네트워크·보안 담당자 리뷰를 거친 뒤 실행한다. 저장소의 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)는 cluster-wide networking/security 변경에 관련 담당자 리뷰를 요구한다.
 
+이 문서는 실행 순서를 검토하기 위한 초안이다. LBT-108은 실제 배포 manifest 기준 Evidence를 요구하지만, 별도의 긴 실행 문서까지 필수로 요구하지는 않는다. 변경 이유·실행 명령·결과는 PR 본문 또는 연결된 기존 검증 기록에 간결하게 남길 수 있다.
+
+## 담당 경계부터 합의한다
+
+기존 Istio base/istiod/ingressgateway와 라우팅 담당은 [LBT-134](https://samsunglions.atlassian.net/browse/LBT-134)의 이진욱이다. `common-app` 차트도 진욱의 기존 배포 작업에 포함된다. 이 초안은 Istio CNI 작업을 지은에게 추가 배정하는 근거가 아니다. CNI 전환의 필요성·일정·실행 담당은 기존 Istio 담당과 먼저 합의한다.
+
+- 지은: SA/API 권한과 PSA 위반 원인 확인, 애플리케이션 보안 설정안, 허용·거부 및 정상 동작 검증.
+- 기존 Istio 담당과 합의할 항목: Istio CNI 설치, 기존 `istiod` Helm release의 주입 설정 변경, 기존 진입·메시 경로 재검증.
+- 공동 검토: 공통 `common-app` 차트 변경과 Backend/Web 재배포 순서.
+
+담당 합의와 사전 검증 전에는 아래 설치·업그레이드 명령을 실행하지 않는다.
+
 ## 왜 Istio CNI가 먼저 필요한가
 
 ```text
@@ -42,11 +54,11 @@ kubectl -n istio-system get ds istio-cni-node
 
 helm upgrade istiod istio/istiod \
   -n istio-system --version 1.30.5 --reuse-values \
-  --set pilot.cni.enabled=true --wait --timeout 10m
+  -f environments/local/platform/istiod-cni-values.yaml --wait --timeout 10m
 kubectl -n istio-system rollout status deploy/istiod --timeout=5m
 ```
 
-Istio CNI chart `1.30.5`를 렌더링해 DaemonSet 이름이 `istio-cni-node`임을 확인했다. 위 명령은 아직 실행하지 않았다. 새 Pod만 변경된 주입 설정을 받으므로, 기존 Backend/Web Pod의 `istio-init`은 이 시점에 남아 있다.
+위 Helm upgrade는 검토된 `labbit-gitops` 저장소 루트에서 실행한다. Istio CNI chart `1.30.5`를 렌더링해 DaemonSet 이름이 `istio-cni-node`임을 확인했다. `istiod-cni-values.yaml`은 기존 `--set pilot.cni.enabled=true`와 같은 설정이며, 현재 root-app에는 이 파일을 자동 적용하는 연결이 없다. 위 설치·업그레이드 명령은 아직 실행하지 않았다. 새 Pod만 변경된 주입 설정을 받으므로, 기존 Backend/Web Pod의 `istio-init`은 이 시점에 남아 있다.
 
 ## 3. 격리된 네임스페이스에서 Baseline 입장 시험
 
@@ -63,10 +75,13 @@ kubectl -n lbt108-psa-check run psa-check \
 kubectl -n lbt108-psa-check wait --for=condition=Ready pod/psa-check --timeout=120s
 kubectl -n lbt108-psa-check get pod psa-check \
   -o jsonpath='{range .spec.initContainers[*]}{.name}{" "}{end}{"\n"}'
+kubectl -n lbt108-psa-check run psa-deny-check \
+  --image=busybox:1.36 --restart=Never \
+  --overrides='{"spec":{"hostNetwork":true}}' --dry-run=server -o name
 kubectl delete namespace lbt108-psa-check
 ```
 
-합격 기준은 Pod가 Ready이고 `istio-init`이 없는 것이다. `istio-proxy`는 네이티브 사이드카로 init container 목록에 보일 수 있다. 시험 실패 시 **Baseline 매니페스트를 병합하지 않고** 원인을 해결한다.
+합격 기준은 정상 Pod가 Ready이고 `istio-init`이 없으며, `hostNetwork=true`인 두 번째 시험이 `Forbidden`과 Baseline 위반 사유로 거부되는 것이다. 두 번째 명령의 실패가 예상 결과이며 위험한 Pod는 생성하지 않는다. 권한 없는 `istio-validation` init container가 생길 수 있고, `istio-proxy`는 네이티브 사이드카로 init container 목록에 보일 수 있다. 시험 실패 시 **Baseline 매니페스트를 병합하지 않고** 원인을 해결한다.
 
 ## 4. GitOps 변경 병합과 실제 앱 검증
 

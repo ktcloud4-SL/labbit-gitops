@@ -1,0 +1,6 @@
+# 기존 Istiod Helm release에 추가로 적용할 CNI 전환값이다.
+# 현재 설치된 Istio 1.30.5 기준으로 검토하며, Istio CNI 준비 후 사용한다.
+# Argo CD가 이 파일을 자동으로 적용하도록 연결한 상태는 아니다.
+pilot:
+  cni:
+    enabled: true
