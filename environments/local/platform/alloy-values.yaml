@@ -37,6 +37,45 @@ alloy:
         forward_to = [loki.write.local.receiver]
       }
 
+      // Read only the deployed Backend application container, not its Istio sidecar.
+      discovery.kubernetes "backend" {
+        role = "pod"
+
+        namespaces {
+          names = ["labbit"]
+        }
+
+        selectors {
+          role  = "pod"
+          label = "app.kubernetes.io/instance=backend"
+        }
+      }
+
+      discovery.relabel "backend_logs" {
+        targets = discovery.kubernetes.backend.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          action        = "keep"
+          regex         = "common-app"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+
+        rule {
+          target_label = "service"
+          replacement  = "backend"
+        }
+      }
+
+      loki.source.kubernetes "backend" {
+        targets    = discovery.relabel.backend_logs.output
+        forward_to = [loki.write.local.receiver]
+      }
+
       loki.write "local" {
         external_labels = {
           cluster = "local",
@@ -58,3 +97,31 @@ rbac:
       resources: ["events"]
       verbs: ["get", "list", "watch"]
   clusterRules: []
+
+# Keep Pod and log access scoped to the application namespace.
+extraObjects:
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: alloy-labbit-logs
+      namespace: labbit
+    rules:
+      - apiGroups: [""]
+        resources: ["pods"]
+        verbs: ["get", "list", "watch"]
+      - apiGroups: [""]
+        resources: ["pods/log"]
+        verbs: ["get"]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: alloy-labbit-logs
+      namespace: labbit
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: alloy-labbit-logs
+    subjects:
+      - kind: ServiceAccount
+        name: alloy
+        namespace: observability
