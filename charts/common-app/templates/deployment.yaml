@@ -28,6 +28,11 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
 
           # 1. 환경변수 주입 (values에 있을 때만 들어감)
           {{- if .Values.env }}

@@ -15,6 +15,18 @@ service:
   port: 8080
   targetPort: 8080
 
+# Admin listener metrics are exposed only through an internal ClusterIP
+# Service. They are not routed by the Istio Gateway or public VirtualService.
+metrics:
+  enabled: true
+  port: 9090
+  path: /metrics
+  interval: 30s
+  serviceMonitor:
+    enabled: true
+    additionalLabels:
+      monitoring.labbit.io/enabled: "true"
+
 resources:
   requests:
     cpu: 100m
