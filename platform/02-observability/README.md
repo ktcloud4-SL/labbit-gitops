@@ -86,11 +86,33 @@ endpoint 및 Local Secret 파일 마운트를 제거한다. Amazon S3 버킷과 
 전달한다. 애플리케이션은 Tempo와 SeaweedFS 주소를 사용하지 않는다.
 
 같은 Alloy가 `observability`와 `labbit` Namespace의 Kubernetes Event를 API에서
-읽어 Loki로 보낸다. RBAC는 두 Namespace의 Event 읽기 권한만 가진다. `labbit`
-Event 수집은 앱 배포 시 Scheduling, ImagePull, Probe 장애 확인을 준비한 것이며,
-실제 이벤트의 Loki 조회는 앱 배포 과정에서 검증한다. 실제 Labbit Application
-JSON 로그는 Workload가 준비된 뒤 같은 Alloy 설정에 수집 대상을 추가한다.
-앱 로그와 실제 요청 Trace의 E2E 완료는 별도로 검증한다.
+읽어 Loki로 보낸다. Event 읽기 권한은 두 Namespace에만 부여한다. `labbit`
+Event 수집은 Scheduling, ImagePull, Probe 장애 확인에 사용한다.
+
+같은 Alloy가 `labbit` Namespace의 `app.kubernetes.io/instance=backend` Pod에서
+`common-app` 컨테이너의 stdout/stderr만 Kubernetes API로 읽어 Loki에 보낸다.
+Istio sidecar와 다른 Namespace 로그는 이 경로의 대상이 아니다. Alloy의 Pod 및
+Pod 로그 읽기 권한은 `labbit` Namespace의 Role/RoleBinding으로 제한한다.
+Loki label은 출처를 구분하는 `cluster`, `environment`, `namespace`, `service`만
+사용하며 `trace_id`와 `operation_id` 같은 요청별 값은 JSON 본문에 남긴다.
+
+실환경에서는 Backend Pod 라벨과 컨테이너 이름을 먼저 확인하고 Alloy 동기화 후
+Pod 발견, 권한, Loki 조회를 순서대로 확인한다.
+
+```bash
+kubectl -n labbit get pods -l app.kubernetes.io/instance=backend --show-labels
+kubectl auth can-i get pods/log -n labbit \
+  --as=system:serviceaccount:observability:alloy
+kubectl auth can-i list pods -n labbit \
+  --as=system:serviceaccount:observability:alloy
+```
+
+실제 Backend 요청 또는 시작 로그를 Loki에서
+`{cluster="local",environment="local",namespace="labbit",service="backend"}`로
+조회하고 `| json`을 붙여 구조화 필드를 확인한다. 대표 JSON 로그에 credential,
+token, Authorization, Terminal/Live 본문이 없는지 확인한다. 실제 요청에
+correlation 값이 존재할 때만 `trace_id` 등의 조회를 검증한다. 앱 로그와 실제
+요청 Trace의 E2E 완료는 별도로 판정한다.
 
 Grafana에는 Loki(`loki`)와 Tempo(`tempo`) 데이터소스를
 [`kube-prometheus-stack-values.yaml`](../../environments/local/platform/kube-prometheus-stack-values.yaml)에
