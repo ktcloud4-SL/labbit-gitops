@@ -22,6 +22,21 @@ labbit.io/node-role=observability
 Central monitoring components are scheduled on the Observability node. The
 node exporter remains a DaemonSet on every Linux node.
 
+## Application metrics discovery
+
+Applications opt in to Prometheus scraping through the `common-app` chart's
+`metrics` values. When enabled, the chart creates a separate internal
+`<release>-metrics` ClusterIP Service and a ServiceMonitor. The ServiceMonitor
+must carry the shared discovery label:
+
+```yaml
+monitoring.labbit.io/enabled: "true"
+```
+
+The Backend local environment exposes its admin listener on port `9090` and
+serves `/metrics`. This port is cluster-internal only and must not be added to
+the Istio Gateway or public VirtualService.
+
 ## Current storage boundary
 
 Prometheus, Grafana, and Alertmanager explicitly request the `local-path`

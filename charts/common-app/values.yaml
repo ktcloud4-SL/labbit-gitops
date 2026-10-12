@@ -29,6 +29,17 @@ service:
   port: 8080
   targetPort: 8080
 
+# Application admin listener metrics. Disabled by default so workloads that do
+# not expose Prometheus metrics are unaffected.
+metrics:
+  enabled: false
+  port: 9090
+  path: /metrics
+  interval: 30s
+  serviceMonitor:
+    enabled: false
+    additionalLabels: {}
+
 # 리소스 요청/제한 기본값
 resources:
   requests:
