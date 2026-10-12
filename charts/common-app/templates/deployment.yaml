@@ -15,6 +15,7 @@ spec:
         {{- include "common-app.selectorLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "common-app.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       {{- if .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
