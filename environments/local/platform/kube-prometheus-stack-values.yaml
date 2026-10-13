@@ -48,11 +48,28 @@ grafana:
       type: loki
       access: proxy
       url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        derivedFields:
+          - name: TraceID
+            datasourceUid: tempo
+            matcherRegex: '"trace_id":"([0-9a-fA-F]{32})"'
+            url: '$${__value.raw}'
+            urlDisplayLabel: View Trace
     - name: Tempo
       uid: tempo
       type: tempo
       access: proxy
       url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: '-1m'
+          spanEndTimeShift: '1m'
+          tags:
+            - key: service.name
+              value: service
+          customQuery: true
+          query: '{cluster="local",environment="local",namespace="labbit",service="backend"} | json | trace_id="$${__trace.traceId}"'
   admin:
     existingSecret: grafana-admin-credentials
     userKey: admin-user
