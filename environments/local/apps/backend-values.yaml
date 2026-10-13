@@ -2,9 +2,9 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/jinwook2416/backend
+  repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
-  tag: "latest"
+  tag: "sha-4501f44"
 
 serviceAccount:
   create: true
