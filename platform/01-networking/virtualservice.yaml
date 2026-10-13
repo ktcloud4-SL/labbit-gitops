@@ -18,6 +18,15 @@ spec:
             host: backend.labbit.svc.cluster.local
             port:
               number: 8080
+    - name: backend-connector
+      match:
+        - uri:
+            prefix: /connector/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
     - name: frontend-web
       match:
         - uri:
