@@ -8,17 +8,30 @@ podAnnotations:
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
-  # 현재 실행 중인 이미지로 고정해 CNI 전환 재배포와 앱 버전 변경이 함께 일어나지 않도록 한다.
+  # 비루트 Web 이미지가 게시되면 새 SHA/digest로 교체한 뒤 이 변경을 배포한다.
   tag: "sha-1e6ee40@sha256:9e8ae55f3f26cf9b3dd1a291243277db85e8d9a316e36de8bf2fcb40df0a6ae8"
 
 serviceAccount:
   create: true
   name: "web"
 
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsUser: 101
+  runAsGroup: 101
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
 service:
   type: ClusterIP
   port: 80
-  targetPort: 80
+  targetPort: 8080
 
 resources:
   requests:
@@ -31,13 +44,13 @@ probes:
   liveness:
     enabled: true
     path: /healthz
-    port: 80
+    port: 8080
     initialDelaySeconds: 5
     periodSeconds: 10
   readiness:
     enabled: true
     path: /healthz
-    port: 80
+    port: 8080
     initialDelaySeconds: 3
     periodSeconds: 5
 
