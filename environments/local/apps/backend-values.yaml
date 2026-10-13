@@ -4,7 +4,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
-  tag: "sha-4501f44"
+  tag: "sha-broken-tag-test"   # <-- 존재하지 않는 가짜 태그!
 
 serviceAccount:
   create: true
