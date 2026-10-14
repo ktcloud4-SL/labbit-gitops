@@ -4,7 +4,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
-  tag: "sha-ebe3f42"
+  tag: "sha-7917531"
 
 serviceAccount:
   create: true
