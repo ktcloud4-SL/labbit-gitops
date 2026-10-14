@@ -1,0 +1,49 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: labbit-ingress
+  namespace: labbit
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/load-balancer-name: labbit-seoul-alb
+
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: '443'
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+
+    # 헬스체크 설정 (Web: 200 OK, Backend API 루트: 404 Not Found 정상 처리)
+    alb.ingress.kubernetes.io/healthcheck-path: '/'
+    alb.ingress.kubernetes.io/success-codes: '200,404'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: labbit.jinnythecloud.cloud
+      http:
+        paths:
+          # 백엔드 REST API 경로 라우팅
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8080
+
+          # 커넥터 웹소켓(WSS) 경로 라우팅
+          - path: /connector
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8080
+
+          # 프론트엔드 Web SPA 경로 라우팅 (기본 진입로)
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80
