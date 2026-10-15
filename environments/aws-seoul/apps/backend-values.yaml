@@ -1,0 +1,78 @@
+# Backend (Go API Server) AWS Seoul Values
+replicaCount: 1
+
+image:
+  repository: ghcr.io/ktcloud4-sl/backend
+  pullPolicy: IfNotPresent
+  tag: "sha-7917531"
+
+serviceAccount:
+  create: true
+  name: "backend"
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+metrics:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+probes:
+  liveness:
+    enabled: true
+    path: /livez
+    port: 9090
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /readyz
+    port: 9090
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+# 백엔드 필수 환경변수 (runtime/contract.yaml 규격)
+env:
+  - name: LABBIT_ENVIRONMENT
+    value: "production"
+  - name: LABBIT_RUNTIME_ROLES
+    value: "api,realtime"
+  - name: LABBIT_HTTP_ADDR
+    value: ":8080"
+  - name: LABBIT_ADMIN_ADDR
+    value: ":9090"
+  # 진희님 AWS Seoul 공식 도메인
+  - name: LABBIT_PUBLIC_ORIGIN
+    value: "https://labbit.jinnythecloud.cloud"
+  - name: LABBIT_DATABASE_DSN_FILE
+    value: "/var/secrets/labbit/db-dsn"
+  # G2 스모크용 Tracing 비활성화
+  - name: OTEL_TRACES_EXPORTER
+    value: "none"
+
+config:
+  enabled: false
+  mountPath: /etc/config
+  data: {}
+
+# DB Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
+secretFileMounts:
+  - name: db-dsn-volume
+    mountPath: /var/secrets/labbit
+    readOnly: true
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: labbit-db-secret-provider
+
+imagePullSecrets:
+  - name: ghcr-secret

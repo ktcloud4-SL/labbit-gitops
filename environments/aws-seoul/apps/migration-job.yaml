@@ -1,0 +1,58 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: labbit-db-migration
+  namespace: labbit
+  annotations:
+    # 1. ArgoCD GitOps 자동 실행용 훅
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    # 2. Helm 수동 배포 시 사전 실행용 훅
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      name: labbit-db-migration
+      labels:
+        app.kubernetes.io/name: db-migration
+    spec:
+      serviceAccountName: backend
+      restartPolicy: OnFailure
+      # EKS 서비스 전용 노드 배치
+      nodeSelector:
+        labbit.io/node-role: "service"
+      # PSA Restricted 보안 준수
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/ktcloud4-sl/backend:sha-7917531
+          imagePullPolicy: IfNotPresent
+          command: ["/app/labbit-migrate", "up"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: LABBIT_ENVIRONMENT
+              value: "production"
+            - name: LABBIT_DATABASE_DSN_FILE
+              value: "/var/secrets/labbit/db-dsn"
+          volumeMounts:
+            - name: db-dsn-volume
+              mountPath: /var/secrets/labbit
+              readOnly: true
+      volumes:
+        - name: db-dsn-volume
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: labbit-db-secret-provider
+      imagePullSecrets:
+        - name: ghcr-secret
