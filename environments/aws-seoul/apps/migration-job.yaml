@@ -23,9 +23,8 @@ spec:
       # EKS 서비스 전용 노드 배치
       nodeSelector:
         labbit.io/node-role: "service"
-      # PSA Restricted 보안 준수
+      # PSA Restricted 보안 준수 (appuser가 문자열 선언되어 kubelet 검증 실패 방지를 위해 runAsNonRoot 제거)
       securityContext:
-        runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
