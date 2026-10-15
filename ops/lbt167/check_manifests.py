@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run with: uv run --with pyyaml --with kubernetes-validate ops/lbt167/check_manifests.py"""
+import copy
 import io
 import pathlib
 import re
@@ -17,6 +18,8 @@ BASE = "environments/local/apps/backend-values.yaml"
 STORAGE = "ops/lbt167/profiles/storage-values.yaml"
 PREPARED = "ops/lbt167/profiles/prepared-values.yaml"
 ARMED = "ops/lbt167/profiles/armed-values.yaml"
+STAGES = ("normal", "storage", "prepared", "armed")
+APPLICATION_FILES = ["../../" + path for path in (BASE, STORAGE, PREPARED, ARMED)]
 
 def render(files, *, cwd=ROOT, release="backend", extra=()):
     cmd = ["helm", "template", release, CHART, "-n", "labbit"]
@@ -34,6 +37,28 @@ def pod(docs):
 
 def retained(docs):
     return [d for d in docs if d["kind"] in ("StorageClass", "PersistentVolumeClaim")]
+
+def application_stage(application, baseline):
+    actual = copy.deepcopy(application)
+    expected = copy.deepcopy(baseline)
+    files = actual["spec"]["source"]["helm"].pop("valueFiles")
+    expected["spec"]["source"]["helm"].pop("valueFiles")
+    assert actual == expected, "Argo Application settings changed outside valueFiles"
+    for size, stage in enumerate(STAGES, 1):
+        if files == APPLICATION_FILES[:size]:
+            return stage, files
+    raise AssertionError("Argo valueFiles must be an exact allowed stage prefix")
+
+def render_application(application, baseline, normal):
+    stage, files = application_stage(application, baseline)
+    docs = render([str((ROOT / CHART / path).resolve()) for path in files])
+    if stage == "normal":
+        assert docs == normal, "normal Argo render differs from the default Backend"
+    else:
+        validate_c1(docs, stage)
+        if stage == "storage":
+            assert deployment(docs) == deployment(normal), "storage stage changed Backend"
+    return stage, docs
 
 def validate_c1(docs, stage, release="backend"):
     # Trial policy belongs here, not in the shared workload chart.
@@ -76,27 +101,59 @@ def validate_c1(docs, stage, release="backend"):
     assert init["image"] == main["image"] and init["securityContext"]["runAsUser"] == 100
 
 def main():
-    # Complete default objects and the existing Argo Helm owner remain unchanged.
+    normal = render([BASE])
+    application = yaml.safe_load((ROOT / "apps/backend.yaml").read_text())
+    # Compare charts using identical CURRENT values, independently of image delivery.
     with tempfile.TemporaryDirectory(prefix="lbt167-render-") as tmp:
         archive = subprocess.check_output(["git", "archive", BASELINE], cwd=ROOT)
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(tmp, filter="data")
         for environment in ("local", "aws-seoul"):
             for name in ("backend", "web"):
-                files = ["environments/" + environment + "/apps/" + name + "-values.yaml"]
+                files = [str(ROOT / "environments" / environment / "apps" / (name + "-values.yaml"))]
                 assert render(files, release=name) == render(files, release=name, cwd=tmp), environment + "/" + name + " default drift"
-        assert (ROOT / "apps/backend.yaml").read_bytes() == (pathlib.Path(tmp) / "apps/backend.yaml").read_bytes()
+        baseline_application = yaml.safe_load((pathlib.Path(tmp) / "apps/backend.yaml").read_text())
+        actual_stage, actual_docs = render_application(application, baseline_application, normal)
+
+        # A later ordinary image tag update must not become chart regression noise.
+        changed_values = yaml.safe_load((ROOT / BASE).read_text())
+        changed_values["image"]["tag"] = "sha-lbt167-regression"
+        changed_file = pathlib.Path(tmp) / "current-image-values.yaml"
+        changed_file.write_text(yaml.safe_dump(changed_values))
+        assert render([str(changed_file)]) == render([str(changed_file)], cwd=tmp)
+
+    # Exercise the exact same Application-to-render path for all allowed stages.
+    staged = {}
+    for size, stage in enumerate(STAGES, 1):
+        candidate = copy.deepcopy(application)
+        candidate["spec"]["source"]["helm"]["valueFiles"] = APPLICATION_FILES[:size]
+        detected, staged[stage] = render_application(candidate, baseline_application, normal)
+        assert detected == stage
+    assert actual_docs == staged[actual_stage]
+    invalid_applications = []
+    for files in ([], APPLICATION_FILES[:1] + [APPLICATION_FILES[2]],
+                  [APPLICATION_FILES[0], APPLICATION_FILES[2], APPLICATION_FILES[1]],
+                  APPLICATION_FILES[:2] + [APPLICATION_FILES[1]],
+                  APPLICATION_FILES + ["../../ops/lbt167/unapproved.yaml"]):
+        candidate = copy.deepcopy(application)
+        candidate["spec"]["source"]["helm"]["valueFiles"] = files
+        invalid_applications.append(candidate)
+    foreign_destination = copy.deepcopy(application)
+    foreign_destination["spec"]["destination"]["namespace"] = "other"
+    invalid_applications.append(foreign_destination)
+    for candidate in invalid_applications:
+        try:
+            application_stage(candidate, baseline_application)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("unauthorized Argo Application accepted")
 
     for path in (ROOT / CHART).rglob("*"):
         if path.is_file():
             assert not re.search(r"backendRouterHarness|LABBIT_C1_|lbt167|c1-ledger|common-app\.c1", path.read_text()), "trial policy leaked into shared chart"
 
-    normal = render([BASE])
-    storage = render([BASE, STORAGE])
-    prepared = render([BASE, STORAGE, PREPARED])
-    armed = render([BASE, STORAGE, PREPARED, ARMED])
-    for docs, stage in ((storage, "storage"), (prepared, "prepared"), (armed, "armed")):
-        validate_c1(docs, stage)
+    storage, prepared, armed = (staged[stage] for stage in STAGES[1:])
     assert deployment(normal) == deployment(storage), "storage preparation changed Backend"
     assert retained(storage) == retained(prepared) == retained(armed), "ledger identity changed across stages"
     assert "strategy" not in deployment(armed)["spec"], "existing RollingUpdate default changed"
@@ -125,7 +182,7 @@ def main():
             pass
         else:
             raise AssertionError("unsafe C1 profile accepted by trial validation")
-    print("PASS: Local/AWS defaults and Argo Helm owner unchanged; shared chart has no C1 policy; strict schemas; empty env; staged trial validation; retained ledger and rollback")
+    print(f"PASS: actual Argo stage={actual_stage}; all allowed prefixes and invalid Applications checked; current-value Local/AWS defaults and image-tag regression; strict schemas; empty env; retained ledger and rollback")
 
 if __name__ == "__main__":
     main()
