@@ -1,0 +1,52 @@
+# Unpublished local artifact. Connect only after approved digest-preserving publication.
+image:
+  repository: ghcr.io/ktcloud4-sl/backend
+  tag: c1-lbt167-c628031@sha256:3c72df9456c9b4e4aabad9d86f20ad92d74eebf8c31e9178918c39aae689bf2f
+extraEnv:
+- name: LABBIT_C1_DIRECTORY
+  value: /var/lib/labbit/c1
+- name: LABBIT_C1_POD_UID
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.uid
+extraVolumes:
+- name: c1-ledger
+  persistentVolumeClaim:
+    claimName: backend-c1-ledger
+extraVolumeMounts:
+- name: c1-ledger
+  mountPath: /var/lib/labbit/c1
+  subPath: c1
+extraInitContainers:
+- name: c1-ledger-permissions
+  image: ghcr.io/ktcloud4-sl/backend:c1-lbt167-c628031@sha256:3c72df9456c9b4e4aabad9d86f20ad92d74eebf8c31e9178918c39aae689bf2f
+  command:
+  - /bin/sh
+  - -ec
+  args:
+  - |
+    umask 077
+    if [ ! -e /ledger/c1 ] && [ ! -L /ledger/c1 ]; then
+      mkdir -m 0700 /ledger/c1
+    fi
+    test -d /ledger/c1 && test ! -L /ledger/c1
+    test "$(stat -c '%u:%a' /ledger/c1)" = "100:700"
+  securityContext:
+    runAsUser: 100
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 32Mi
+  volumeMounts:
+  - name: c1-ledger
+    mountPath: /ledger

@@ -38,10 +38,15 @@ spec:
               protocol: TCP
             {{- end }}
 
-          # 1. 환경변수 주입 (values에 있을 때만 들어감)
-          {{- if .Values.env }}
+          # 1. 기본 환경변수와 선택적 추가 환경변수
+          {{- if or .Values.env .Values.extraEnv }}
           env:
+            {{- if .Values.env }}
             {{- toYaml .Values.env | nindent 12 }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
 
           # 2. 헬스체크 프로브
@@ -68,6 +73,9 @@ spec:
 
           # 4. 볼륨 마운트 (Config 및 Secret 파일 꽂아주기)
           volumeMounts:
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
             {{- if .Values.config.enabled }}
             - name: config-volume
               mountPath: {{ .Values.config.mountPath | default "/etc/config" }}
@@ -83,6 +91,9 @@ spec:
 
       # 5. 실제 볼륨 연결 (Local K8s Secret 또는 AWS CSI 겸용)
       volumes:
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         {{- if .Values.config.enabled }}
         - name: config-volume
           configMap:
@@ -100,3 +111,7 @@ spec:
           {{- end }}
         {{- end }}
         {{- end }}
+      {{- with .Values.extraInitContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
