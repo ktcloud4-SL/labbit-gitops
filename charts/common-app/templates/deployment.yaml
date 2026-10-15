@@ -39,10 +39,12 @@ spec:
               protocol: TCP
             {{- end }}
 
-          # 1. 환경변수 주입 (values에 있을 때만 들어감)
-          {{- if .Values.env }}
+          # 1. 일반 또는 Harness 환경변수가 있을 때 주입
+          {{- if or .Values.env .Values.backendRouterHarness.enabled }}
           env:
+            {{- if .Values.env }}
             {{- toYaml .Values.env | nindent 12 }}
+            {{- end }}
             {{- include "common-app.c1.env" . | nindent 12 }}
           {{- end }}
 

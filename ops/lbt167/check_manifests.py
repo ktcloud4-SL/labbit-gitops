@@ -64,6 +64,12 @@ def main():
     assert env["LABBIT_C1_POD_UID"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.uid"
     assert env["LABBIT_C1_HARNESS"]["value"] == "WAIT_FOR_OPERATOR"
     assert not any(e["name"] == "LABBIT_C1_HARNESS" for e in pod(prepared)["containers"][0]["env"])
+    empty_env_armed = render([BASE, STORAGE, PREPARED, ARMED], extra=("--set-json", "env=[]"))
+    assert pod(empty_env_armed)["containers"][0]["env"] == [
+        {"name": "LABBIT_C1_DIRECTORY", "value": "/var/lib/labbit/c1"},
+        {"name": "LABBIT_C1_POD_UID", "valueFrom": {"fieldRef": {"fieldPath": "metadata.uid"}}},
+        {"name": "LABBIT_C1_HARNESS", "value": "WAIT_FOR_OPERATOR"},
+    ]
     volume = next(v for v in pod(armed)["volumes"] if v["name"] == "c1-ledger")
     assert volume["persistentVolumeClaim"]["claimName"] == "backend-c1-ledger"
     assert volume == next(v for v in pod(prepared)["volumes"] if v["name"] == "c1-ledger")
@@ -72,7 +78,7 @@ def main():
     rollback = render([BASE, STORAGE])
     assert deployment(rollback) == deployment(normal), "rollback failed to restore complete original Deployment"
     assert retained(rollback) == retained(armed), "rollback/prune would lose ledger definitions"
-    for docs in (normal, storage, prepared, armed, rollback):
+    for docs in (normal, storage, prepared, armed, empty_env_armed, rollback):
         for d in docs:
             if d["kind"] != "ServiceMonitor":  # Existing CRD, checked structurally; native objects use strict schema.
                 kubernetes_validate.validate(d, "1.36.0", strict=True)
