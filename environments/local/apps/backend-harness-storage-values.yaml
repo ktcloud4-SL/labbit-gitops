@@ -1,0 +1,4 @@
+# Append after backend-values.yaml only after storage approval.
+# Keep this profile through image rollback and after the trial.
+backendRouterHarness:
+  storageEnabled: true

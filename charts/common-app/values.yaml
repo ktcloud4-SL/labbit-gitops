@@ -68,3 +68,9 @@ probes:
 
 # Secret 파일 마운트 (Local K8s Secret / AWS CSI 겸용)
 secretFileMounts: []
+
+# LBT-167 opt-in only. Normal Backend/web renders remain unchanged.
+backendRouterHarness:
+  storageEnabled: false
+  enabled: false
+  armed: false

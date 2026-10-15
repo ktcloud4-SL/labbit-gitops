@@ -1,3 +1,4 @@
+{{- include "common-app.c1.validate" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,6 +43,7 @@ spec:
           {{- if .Values.env }}
           env:
             {{- toYaml .Values.env | nindent 12 }}
+            {{- include "common-app.c1.env" . | nindent 12 }}
           {{- end }}
 
           # 2. 헬스체크 프로브
@@ -68,6 +70,11 @@ spec:
 
           # 4. 볼륨 마운트 (Config 및 Secret 파일 꽂아주기)
           volumeMounts:
+            {{- if .Values.backendRouterHarness.enabled }}
+            - name: c1-ledger
+              mountPath: /var/lib/labbit/c1
+              subPath: c1
+            {{- end }}
             {{- if .Values.config.enabled }}
             - name: config-volume
               mountPath: {{ .Values.config.mountPath | default "/etc/config" }}
@@ -83,6 +90,11 @@ spec:
 
       # 5. 실제 볼륨 연결 (Local K8s Secret 또는 AWS CSI 겸용)
       volumes:
+        {{- if .Values.backendRouterHarness.enabled }}
+        - name: c1-ledger
+          persistentVolumeClaim:
+            claimName: backend-c1-ledger
+        {{- end }}
         {{- if .Values.config.enabled }}
         - name: config-volume
           configMap:
@@ -100,3 +112,4 @@ spec:
           {{- end }}
         {{- end }}
         {{- end }}
+      {{- include "common-app.c1.init" . | nindent 6 }}

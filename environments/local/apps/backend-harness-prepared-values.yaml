@@ -1,0 +1,6 @@
+# Local artifact only: NOT published. Do not activate before approved digest-preserving publication.
+image:
+  repository: ghcr.io/ktcloud4-sl/backend
+  tag: "c1-lbt167-c628031@sha256:3c72df9456c9b4e4aabad9d86f20ad92d74eebf8c31e9178918c39aae689bf2f"
+backendRouterHarness:
+  enabled: true

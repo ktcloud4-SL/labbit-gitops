@@ -1,0 +1,27 @@
+{{- include "common-app.c1.validate" . -}}
+{{- if .Values.backendRouterHarness.storageEnabled }}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: lbt167-ledger-retain
+  annotations:
+    defaultVolumeType: hostPath
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+provisioner: cluster.local/local-path-provisioner
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-c1-ledger
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: lbt167-ledger-retain
+  resources:
+    requests:
+      storage: 1Gi
+{{- end }}
