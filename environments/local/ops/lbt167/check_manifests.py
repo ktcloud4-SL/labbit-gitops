@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run with: uv run --with pyyaml --with kubernetes-validate ops/lbt167/check_manifests.py"""
+"""Run with: uv run --with pyyaml --with kubernetes-validate environments/local/ops/lbt167/check_manifests.py"""
 import copy
 import io
 import pathlib
@@ -11,13 +11,13 @@ import tempfile
 import kubernetes_validate
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 CHART = "charts/common-app"
 BASELINE = "61024eca832e7651c309eb72bf4a740cfe006b07"
 BASE = "environments/local/apps/backend-values.yaml"
-STORAGE = "ops/lbt167/profiles/storage-values.yaml"
-PREPARED = "ops/lbt167/profiles/prepared-values.yaml"
-ARMED = "ops/lbt167/profiles/armed-values.yaml"
+STORAGE = "environments/local/ops/lbt167/profiles/storage-values.yaml"
+PREPARED = "environments/local/ops/lbt167/profiles/prepared-values.yaml"
+ARMED = "environments/local/ops/lbt167/profiles/armed-values.yaml"
 STAGES = ("normal", "storage", "prepared", "armed")
 APPLICATION_FILES = ["../../" + path for path in (BASE, STORAGE, PREPARED, ARMED)]
 
@@ -134,7 +134,7 @@ def main():
     for files in ([], APPLICATION_FILES[:1] + [APPLICATION_FILES[2]],
                   [APPLICATION_FILES[0], APPLICATION_FILES[2], APPLICATION_FILES[1]],
                   APPLICATION_FILES[:2] + [APPLICATION_FILES[1]],
-                  APPLICATION_FILES + ["../../ops/lbt167/unapproved.yaml"]):
+                  APPLICATION_FILES + ["../../environments/local/ops/lbt167/unapproved.yaml"]):
         candidate = copy.deepcopy(application)
         candidate["spec"]["source"]["helm"]["valueFiles"] = files
         invalid_applications.append(candidate)

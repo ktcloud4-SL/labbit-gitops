@@ -6,12 +6,12 @@ Backend/프로토콜/Provider/승인 파일의 SSOT는 [labbit-app Harness 문�
 
 ## Chart 경계와 Argo 소유권
 공통 Chart에는 기본값이 빈 배열인 literal 확장 5개(extraEnv, extraVolumes, extraVolumeMounts, extraInitContainers, extraObjects)만 둔다. tpl 실행이나 C1 ID/flag/검증 로직은 없다. extraObjects가 있어야 StorageClass/PVC까지 같은 Backend Helm source에서 렌더할 수 있어 이 작은 다섯 번째 hook을 선택했다.
-C1 값·native StorageClass/PVC Manifest는 ops/lbt167/profiles에만 있다. backend Argo Application의 기존 Helm renderer/release/destination은 그대로이며 저장소도 이 Application 하나가 소유한다. 별도 Application·directory source·Kustomize·두 번째 Deployment를 추가하지 않는다. apps/backend.yaml의 source를 변경하거나 root-app이 ops 디렉터리를 자동 탐색하도록 만들지 않는다.
+C1 값·native StorageClass/PVC Manifest는 environments/local/ops/lbt167/profiles에만 있다. backend Argo Application의 기존 Helm renderer/release/destination은 그대로이며 저장소도 이 Application 하나가 소유한다. 별도 Application·directory source·Kustomize·두 번째 Deployment를 추가하지 않는다. apps/backend.yaml의 source를 변경하거나 root-app이 환경별 ops 디렉터리를 자동 탐색하도록 만들지 않는다.
 
-C1 정책 검증은 ops/lbt167/check_manifests.py로 이동했다. 공통 Helm 자체가 C1 replica/image/profile 조합을 거부하는 것은 아니다. **후속 프로필 연결 PR마다 이 시험 전용 검사를 통과시키고 검토해야 한다.** 검사는 replica1, 전용 digest pin, init/main image 일치, 원장 mount/보존, 단계별 환경변수와 단일 resource identity를 확인한다. 실제 Cloud 실행의 app 승인 gate·Pod/Session fence·O_EXCL/fsync는 변경하지 않는다.
+C1 정책 검증은 environments/local/ops/lbt167/check_manifests.py로 이동했다. 공통 Helm 자체가 C1 replica/image/profile 조합을 거부하는 것은 아니다. **후속 프로필 연결 PR마다 이 시험 전용 검사를 통과시키고 검토해야 한다.** 검사는 replica1, 전용 digest pin, init/main image 일치, 원장 mount/보존, 단계별 환경변수와 단일 resource identity를 확인한다. 실제 Cloud 실행의 app 승인 gate·Pod/Session fence·O_EXCL/fsync는 변경하지 않는다.
 
 기각한 대안: C1 전용 chart hook은 일회성 정책을 공통 Chart에 남긴다. 별도 storage Application/다중-source/static directory/Kustomize 방식은 렌더·소유권 경계를 늘린다. 별도 chart wrapper/subchart도 필요하지 않다. 이번 5개 literal hook과 기존 Helm values 조합이면 동일 manifest를 만들 수 있다.
-시험 종료 후 정상 복귀는 아래 rollback 절차를 따른다. 이후 ops/lbt167 및 profile 참조의 제거는 원장 보존·Cleanup 판정 후 별도 리뷰한다. 공통 Chart의 범용 빈 hook에는 C1 제거 작업이 남지 않는다.
+시험 종료 후 정상 복귀는 아래 rollback 절차를 따른다. 이후 environments/local/ops/lbt167 및 profile 참조의 제거는 원장 보존·Cleanup 판정 후 별도 리뷰한다. 공통 Chart의 범용 빈 hook에는 C1 제거 작업이 남지 않는다.
 
 ## 선택한 최소 방식
 기존 Deployment/Service/Ingress와 **replica1 + 기존 RollingUpdate**를 유지한다. Recreate를 추가하지 않는다.
@@ -45,7 +45,7 @@ builder/runtime base digest와 apk 버전, SOURCE_DATE_EPOCH, -trimpath/-buildvc
 
 로컬 빌드만 필요한 경우(출력은 존재하지 않는 Git 외부 디렉터리):
 ```bash
-python3 ops/lbt167/build_image.py /path/to/labbit-app /absolute/new-output
+python3 environments/local/ops/lbt167/build_image.py /path/to/labbit-app /absolute/new-output
 go version -m /absolute/new-output/labbit-server
 ```
 
@@ -62,9 +62,9 @@ OCI layout을 보존해서 발행해야 아래 profile의 digest와 일치한다
 ## 향후 승인된 GitOps 적용 순서
 기존 automated sync/self-heal을 유지한다. kubectl set image/patch, Argo source override를 사용하지 않는다. 각 단계는 별도 승인된 Git 변경으로 apps/backend.yaml의 valueFiles에 **아래 순서**로 추가한다. 이 PR은 아래 참조를 추가하지 않는다.
 
-1. **Storage only**: 기존 backend-values.yaml 다음에 ../../ops/lbt167/profiles/storage-values.yaml 추가. 기존 Backend Deployment는 완전히 동일하다. Retain StorageClass/PVC만 생성한다. WaitForFirstConsumer라 prepared Pod 전에는 PVC Pending이 정상이며 실패로 오인하지 않는다. Argo project의 cluster-scoped StorageClass 권한·보존 annotation 동작은 적용 전 확인한다.
-2. **Prepared**: GHCR digest 발행·검증과 storage 적용 승인 후 ../../ops/lbt167/profiles/prepared-values.yaml 추가. 같은 Backend를 전용 digest-pinned image로 rolling 교체하고 같은 PVC를 mount한다. Harness 활성 변수는 없으므로 승인 대기/Mutation을 시작하지 않는다. 기존 API/DB/Control WSS를 유지하며 동일 Connector identity의 자동 reconnect를 확인한다.
-3. **Armed**: 최종 시험창과 비용·시간·Cleanup 주/대체 담당·정확한 대상을 승인받은 뒤 ../../ops/lbt167/profiles/armed-values.yaml을 마지막에 추가. extraEnv 목록의 WAIT_FOR_OPERATOR 변경이 새 rollout을 만들고 **새 프로세스 시작 후 최대15분** 승인을 기다린다. Prepared 상태에서 오래 기다려도 이 timer를 소비하지 않는다.
+1. **Storage only**: 기존 backend-values.yaml 다음에 ../../environments/local/ops/lbt167/profiles/storage-values.yaml 추가. 기존 Backend Deployment는 완전히 동일하다. Retain StorageClass/PVC만 생성한다. WaitForFirstConsumer라 prepared Pod 전에는 PVC Pending이 정상이며 실패로 오인하지 않는다. Argo project의 cluster-scoped StorageClass 권한·보존 annotation 동작은 적용 전 확인한다.
+2. **Prepared**: GHCR digest 발행·검증과 storage 적용 승인 후 ../../environments/local/ops/lbt167/profiles/prepared-values.yaml 추가. 같은 Backend를 전용 digest-pinned image로 rolling 교체하고 같은 PVC를 mount한다. Harness 활성 변수는 없으므로 승인 대기/Mutation을 시작하지 않는다. 기존 API/DB/Control WSS를 유지하며 동일 Connector identity의 자동 reconnect를 확인한다.
+3. **Armed**: 최종 시험창과 비용·시간·Cleanup 주/대체 담당·정확한 대상을 승인받은 뒤 ../../environments/local/ops/lbt167/profiles/armed-values.yaml을 마지막에 추가. extraEnv 목록의 WAIT_FOR_OPERATOR 변경이 새 rollout을 만들고 **새 프로세스 시작 후 최대15분** 승인을 기다린다. Prepared 상태에서 오래 기다려도 이 timer를 소비하지 않는다.
 4. rollout 완료·새 Session·60초 이상 Heartbeat·mount·fresh Provider/baseline/CIDR·부작용 영향 확인 후에만 app SSOT의 승인 파일을 operator가 제출한다. 아직 approval.json이 없으면 Mutation은 불가능하다. 이 문서/PR에는 실제 approval 파일이 없다.
 
 주요 검증 명령(읽기 전용):
@@ -102,7 +102,7 @@ rollout status·Ready·새 WSS/HELLO_ACK·60초 Heartbeat를 확인한다. Conne
 ## 로컬 검증
 ```bash
 helm lint charts/common-app
-uv run --with pyyaml --with kubernetes-validate ops/lbt167/check_manifests.py
+uv run --with pyyaml --with kubernetes-validate environments/local/ops/lbt167/check_manifests.py
 ```
 검사는 baseline61024ec와 Local/AWS Backend/Web 전체 native object 및 기존 Argo Helm owner 불변, 공통 Chart의 C1 정책 부재, storage-only 및 rollback Deployment 동등성, 전용 image/mount/arming·DownwardAPI, 동일 보존 storage, 시험 전용 validator의 unsafe profile 거부와 strict Kubernetes1.36 native schema를 확인한다. Helm extraEnv 리스트는 기존 env 뒤에 추가되며 values 파일 사이의 extraEnv 배열은 덮어쓰므로 armed 프로필은 필수 3항목 전체를 유지한다. 기존 ServiceMonitor CRD는 native schema 검사 대상이 아니다.
 실제 cluster apply/Pod 교체·PV persistence/Argo prune/RBAC/admission/WSS·Cloud 수용 결과는 not verified다. 기존 Terminal backpressure 실패는 별도 Known Limit이며 이 PR에서 고치지 않는다.
