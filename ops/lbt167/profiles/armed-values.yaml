@@ -1,0 +1,10 @@
+# Append LAST only in the approved execution window. Helm replaces lists; retain directory/UID entries.
+extraEnv:
+- name: LABBIT_C1_DIRECTORY
+  value: /var/lib/labbit/c1
+- name: LABBIT_C1_POD_UID
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.uid
+- name: LABBIT_C1_HARNESS
+  value: WAIT_FOR_OPERATOR

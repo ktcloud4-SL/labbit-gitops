@@ -1,5 +1,0 @@
-# Append LAST only in the separately approved execution window.
-# This changes the Pod template and starts a fresh <=15 minute approval wait.
-# It does not submit an approval file.
-backendRouterHarness:
-  armed: true

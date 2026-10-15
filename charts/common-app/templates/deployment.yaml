@@ -1,4 +1,3 @@
-{{- include "common-app.c1.validate" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -39,13 +38,15 @@ spec:
               protocol: TCP
             {{- end }}
 
-          # 1. 일반 또는 Harness 환경변수가 있을 때 주입
-          {{- if or .Values.env .Values.backendRouterHarness.enabled }}
+          # 1. 기본 환경변수와 선택적 추가 환경변수
+          {{- if or .Values.env .Values.extraEnv }}
           env:
             {{- if .Values.env }}
             {{- toYaml .Values.env | nindent 12 }}
             {{- end }}
-            {{- include "common-app.c1.env" . | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
 
           # 2. 헬스체크 프로브
@@ -72,10 +73,8 @@ spec:
 
           # 4. 볼륨 마운트 (Config 및 Secret 파일 꽂아주기)
           volumeMounts:
-            {{- if .Values.backendRouterHarness.enabled }}
-            - name: c1-ledger
-              mountPath: /var/lib/labbit/c1
-              subPath: c1
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
             {{- end }}
             {{- if .Values.config.enabled }}
             - name: config-volume
@@ -92,10 +91,8 @@ spec:
 
       # 5. 실제 볼륨 연결 (Local K8s Secret 또는 AWS CSI 겸용)
       volumes:
-        {{- if .Values.backendRouterHarness.enabled }}
-        - name: c1-ledger
-          persistentVolumeClaim:
-            claimName: backend-c1-ledger
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- if .Values.config.enabled }}
         - name: config-volume
@@ -114,4 +111,7 @@ spec:
           {{- end }}
         {{- end }}
         {{- end }}
-      {{- include "common-app.c1.init" . | nindent 6 }}
+      {{- with .Values.extraInitContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
