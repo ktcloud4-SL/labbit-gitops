@@ -1,0 +1,264 @@
+{
+  "checked_at_utc": "2026-10-15T07:17:43.851408+00:00",
+  "scope": "Local existing deployment; no restart, fault injection, login, resource mutation, or synthetic telemetry",
+  "backend": {
+    "image": "ghcr.io/ktcloud4-sl/backend:sha-a1de269",
+    "ready_replicas": 1,
+    "runtime_roles": "api,realtime"
+  },
+  "gitops": [
+    {
+      "name": "backend",
+      "sync": "Synced",
+      "health": "Healthy",
+      "revision": "a9560164223e157be73ecbb4e4c5a73f501b5c7e",
+      "revisions": null
+    },
+    {
+      "name": "platform-alloy",
+      "sync": "Synced",
+      "health": "Healthy",
+      "revision": null,
+      "revisions": [
+        "1.13.0",
+        "a9560164223e157be73ecbb4e4c5a73f501b5c7e"
+      ]
+    },
+    {
+      "name": "platform-kube-prometheus-stack",
+      "sync": "Synced",
+      "health": "Healthy",
+      "revision": null,
+      "revisions": [
+        "91.8.0",
+        "a9560164223e157be73ecbb4e4c5a73f501b5c7e",
+        "a9560164223e157be73ecbb4e4c5a73f501b5c7e"
+      ]
+    },
+    {
+      "name": "platform-loki",
+      "sync": "Synced",
+      "health": "Healthy",
+      "revision": null,
+      "revisions": [
+        "18.13.7",
+        "a9560164223e157be73ecbb4e4c5a73f501b5c7e"
+      ]
+    },
+    {
+      "name": "platform-tempo",
+      "sync": "Synced",
+      "health": "Healthy",
+      "revision": null,
+      "revisions": [
+        "3.1.0",
+        "a9560164223e157be73ecbb4e4c5a73f501b5c7e"
+      ]
+    }
+  ],
+  "application_logs": {
+    "http_status": 200,
+    "window_hours": 6,
+    "limit": 1000,
+    "returned_entries": 246,
+    "possibly_truncated": false,
+    "message_counts": {
+      "Connector Control connection 종료": 7,
+      "종료 신호 수신": 2,
+      "Connector Control connection 수립": 8,
+      "Connector Control connection 소유": 8,
+      "HTTP listener 시작": 4,
+      "Labbit 서버 스켈레톤 시작": 2,
+      "Trace OTLP export 활성화": 2,
+      "PostgreSQL readiness 회복": 2,
+      "Connector Control 인증 거절": 208,
+      "PostgreSQL readiness 실패": 2,
+      "Connector Terminal Data 인증 거절": 1
+    },
+    "stream_label_keys": [
+      "cluster",
+      "detected_level",
+      "environment",
+      "instance",
+      "job",
+      "namespace",
+      "service",
+      "service_name"
+    ],
+    "forbidden_correlation_label_keys": [],
+    "sample_sensitive_key_count": 0,
+    "sample_secret_pattern_hits": 0,
+    "privacy_scope": "246 log entries: top-level JSON key denylist and raw-line regex only; no recursive field/value or full Trace payload audit"
+  },
+  "existing_correlated_logs": {
+    "http_status": 200,
+    "window_hours": 168,
+    "returned_entries": 0,
+    "valid_trace_ids": 0
+  },
+  "kubernetes_events": {
+    "http_status": 200,
+    "window_hours": 6,
+    "returned_entries": 84,
+    "reasons": {
+      "Killing": 6,
+      "SuccessfulDelete": 3,
+      "ScalingReplicaSet": 6,
+      "Started": 17,
+      "Created": 17,
+      "Pulled": 17,
+      "Pulling": 3,
+      "Scheduled": 3,
+      "SuccessfulCreate": 3,
+      "SandboxChanged": 2,
+      "Unhealthy": 5,
+      "BackOff": 2
+    },
+    "types": {
+      "Normal": 77,
+      "Warning": 7
+    }
+  },
+  "grafana": {
+    "loki_datasource_http_status": 200,
+    "tempo_link_present": true,
+    "link_matcher": "\"trace_id\":\"([0-9a-fA-F]{32})\"",
+    "link_url_template": "${__value.raw}",
+    "loki_proxy_http_status": 200,
+    "loki_proxy_entries": 5,
+    "tempo_datasource_http_status": 200,
+    "trace_to_logs_datasource_uid": "loki",
+    "trace_to_logs_query": "{cluster=\"local\",environment=\"local\",namespace=\"labbit\",service=\"backend\"} | json | trace_id=\"${__trace.traceId}\"",
+    "tempo_trace_proxy_http_status": 200
+  },
+  "http_trace_probe": {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "authenticated": false,
+    "http_status": 401,
+    "trace_id": "55e823caf6129b5b40a8919bc203fe13",
+    "entry": "internal Backend ClusterIP:8080; not public ingress acceptance",
+    "purpose": "actual unauthenticated request trace export, not successful business-flow acceptance",
+    "tempo_http_status": 200,
+    "spans": [
+      {
+        "name": "HTTP GET /api/v1/me",
+        "kind": "SPAN_KIND_SERVER",
+        "attribute_keys": [
+          "http.request.method",
+          "http.response.status_code",
+          "http.route",
+          "labbit.request_id"
+        ],
+        "http_status": {
+          "intValue": "401"
+        },
+        "route": {
+          "stringValue": "/api/v1/me"
+        }
+      }
+    ],
+    "loki_match_http_status": 200,
+    "matching_application_logs": 0,
+    "expected_log_behavior": "HTTP 401 does not emit an application event log in current source"
+  },
+  "business_log_trace_pair_verified": false,
+  "public_entry_probe": {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "authenticated": false,
+    "http_status": 403,
+    "tempo_http_status": 404,
+    "cause": "not diagnosed; public ingress acceptance is not claimed"
+  },
+  "verdict": {
+    "application_log_ingestion": "VERIFIED_BOUNDED_SAMPLE",
+    "kubernetes_event_ingestion": "VERIFIED_BOUNDED_SAMPLE",
+    "internal_http_span_export": "VERIFIED_401_PATH_ONLY",
+    "grafana_datasource_proxy": "VERIFIED",
+    "business_log_trace_correlation": "NOT_VERIFIED",
+    "collector_failure_isolation": "NOT_EXECUTED",
+    "overall_lbt90_lbt105": "INCOMPLETE"
+  },
+  "cross_validation": {
+    "checked_at_utc": "2026-10-15T07:44:41.380871+00:00",
+    "scope": "read-only recheck; no additional application request or fault injection",
+    "backend": {
+      "ready_replicas": 1,
+      "image": "ghcr.io/ktcloud4-sl/backend:sha-a1de269"
+    },
+    "gitops": [
+      {
+        "name": "backend",
+        "sync": "Synced",
+        "health": "Healthy"
+      },
+      {
+        "name": "platform-alloy",
+        "sync": "Synced",
+        "health": "Healthy"
+      },
+      {
+        "name": "platform-kube-prometheus-stack",
+        "sync": "Synced",
+        "health": "Healthy"
+      },
+      {
+        "name": "platform-loki",
+        "sync": "Synced",
+        "health": "Healthy"
+      },
+      {
+        "name": "platform-tempo",
+        "sync": "Synced",
+        "health": "Healthy"
+      }
+    ],
+    "loki_ready_http_status": 200,
+    "tempo_ready_http_status": 200,
+    "previous_trace_http_status": 200,
+    "previous_trace_spans": [
+      {
+        "name": "HTTP GET /api/v1/me",
+        "kind": "SPAN_KIND_SERVER",
+        "attribute_keys": [
+          "http.request.method",
+          "http.response.status_code",
+          "http.route",
+          "labbit.request_id"
+        ],
+        "http_status": {
+          "intValue": "401"
+        }
+      }
+    ],
+    "loki_datasource_http_status": 200,
+    "derived_fields": [
+      {
+        "name": "TraceID",
+        "datasourceUid": "tempo",
+        "matcherRegex": "\"trace_id\":\"([0-9a-fA-F]{32})\"",
+        "url": "${__value.raw}"
+      }
+    ],
+    "tempo_datasource_http_status": 200,
+    "trace_to_logs": {
+      "customQuery": true,
+      "datasourceUid": "loki",
+      "query": "{cluster=\"local\",environment=\"local\",namespace=\"labbit\",service=\"backend\"} | json | trace_id=\"${__trace.traceId}\"",
+      "spanEndTimeShift": "1m",
+      "spanStartTimeShift": "-1m",
+      "tags": [
+        {
+          "key": "service.name",
+          "value": "service"
+        }
+      ]
+    },
+    "previous_trace_grafana_proxy_http_status": 200,
+    "app_source_commit": "a1de269e7333b658a5ee94854e53e661400db410",
+    "original_sample_recounted": false,
+    "business_log_trace_pair_retested": false,
+    "trace_payload_privacy_audited": false
+  }
+}
