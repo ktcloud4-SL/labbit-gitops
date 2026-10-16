@@ -46,4 +46,7 @@ kubectl apply -f /tmp/lbt110-egress.yaml
 
 `labbit`의 Backend/Web Pod 네트워크만 제한한다. 다른 Namespace, Cilium 설정,
 AWS 네트워크, DB VM, Secret 및 로깅 서비스는 변경하지 않았다. 신규 App 경로나
-의존성이 배포되면 해당 통신을 관찰한 뒤 정책을 갱신한다.
+의존성이 배포되면 해당 통신을 관찰한 뒤 정책을 갱신한다. 현재 Backend/Web는
+Ingress와 Egress 양쪽에서 선택되어 기본 차단된다. Namespace 전체를 선택하는
+default-deny는 적용하지 않았다. 현재 Preview 전용 워크로드가 없으므로 Preview
+경계 검증은 수행하지 않았고, 배포 전 별도 정책과 Allow/Deny 검증이 필요하다.

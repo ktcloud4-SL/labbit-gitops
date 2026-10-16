@@ -9,6 +9,13 @@ Local Cilium에서 검증했으며 AWS EKS에는 적용하지 않는다. `apps/l
 | backend | `istio-system`의 ingressgateway → 8080, `observability`의 Prometheus → 9090 | CoreDNS TCP/UDP 53, Istiod TCP 15012, Local PostgreSQL `172.16.8.51:5432`, Alloy TCP 4318 |
 | web | `istio-system`의 ingressgateway → 8080 | CoreDNS TCP/UDP 53, Istiod TCP 15012 |
 
+Backend/Web는 Ingress와 Egress 양쪽에서 선택되므로, 명시한 경로 외 통신은
+기본적으로 차단된다. Namespace 전체를 선택하는 default-deny는 배포하지 않았다.
+현재 `labbit`에는 Backend/Web만 있고, 새 Pod가 추가될 때 필요한 경로를 먼저
+확인해야 기존 서비스 배포를 막지 않기 때문이다. Preview 전용 워크로드는 아직
+없으므로 별도 Trust Boundary의 실측 결과를 주장하지 않는다. Preview를 배포하기
+전에 해당 Pod의 ingress/egress 정책과 허용·차단 검증을 추가해야 한다.
+
 이 정책은 다른 `labbit` Pod를 선택하지 않는다. DNS·Istiod·PostgreSQL·Alloy 및
 Gateway/Prometheus의 Namespace/Pod 라벨은 2026-10-16 Local 클러스터에서 확인했다.
 `web`의 정적 파일 서버는 DB 또는 Alloy로 직접 연결하지 않는다. 새 Service나
