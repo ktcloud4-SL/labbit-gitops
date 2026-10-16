@@ -1,0 +1,2 @@
+# Windows에서 가져가도 Bash 초기화 스크립트의 줄바꿈을 유지한다.
+platform/04-ops-access/local/prepare-oauth.sh text eol=lf

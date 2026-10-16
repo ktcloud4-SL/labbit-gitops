@@ -179,13 +179,17 @@ unset password
 Verify that the Secret and Grafana database agree without printing the
 credential:
 
+이 검증은 관리자 노드에서 내부 ClusterIP로 수행한다. 팀원의 운영 화면 접근에는 Tailscale 주소를 사용한다.
+
 ```bash
 user=$(kubectl -n observability get secret grafana-admin-credentials \
   -o jsonpath='{.data.admin-user}' | base64 -d)
 password=$(kubectl -n observability get secret grafana-admin-credentials \
   -o jsonpath='{.data.admin-password}' | base64 -d)
+grafana_ip=$(kubectl -n observability get service kube-prometheus-stack-grafana \
+  -o jsonpath='{.spec.clusterIP}')
 curl -sS -o /dev/null -w '%{http_code}\n' -u "$user:$password" \
-  http://127.0.0.1:30300/api/user
+  "http://${grafana_ip}:80/api/user"
 unset password
 ```
 
