@@ -1,20 +1,32 @@
 # Local 애플리케이션 접근 보안
 
-- [`common-app`](../../charts/common-app/values.yaml)은 ServiceAccount와 Pod의 자동 API 토큰 마운트를 끈다. 명시적으로 마운트하는 DB Secret과 Istio 토큰은 별도다.
-- [`labbit` Namespace](../../apps/namespace.yaml)는 PSA Baseline 차단과 Restricted 경고·감사를 선언한다. **Baseline은 Istio CNI 준비 후에만 적용한다.**
-- [`Istiod CNI values`](../../environments/local/platform/istiod-cni-values.yaml)는 기존 Helm release에 수동으로 추가할 값이며 Argo CD가 자동 적용하지 않는다.
+이 문서는 2026-10-16 기준 GitOps에 선언된 Local 보안 설정과 검증 범위를 설명한다. 적용 이력은 현재 따라야 할 배포 절차와 구분한다. AWS EKS 적용 여부는 이 문서의 Local 결과로 판단하지 않는다.
 
-## 적용 순서
+## 현재 선언된 설정
 
-1. [협업 규칙](../../CONTRIBUTING.md)에 따라 기존 Istio 담당자 리뷰를 받고, 현재 설치 버전과 같은 CNI chart를 준비한다. 이 변경안의 기준 버전은 `1.30.5`다.
-2. 모든 대상 노드의 CNI DaemonSet이 Ready인 뒤 기존 Istiod에 `pilot.cni.enabled=true`를 적용한다. 기존 values를 보존한다.
-3. 임시 Baseline Namespace에서 정상 Istio Pod 허용과 `hostNetwork=true` Pod 거부를 시험한다.
-4. 통과한 뒤 PSA 매니페스트를 병합한다. Backend/Web 재배포, 이미지 digest, readiness, 외부 접속과 로그·Trace 수집을 확인한다.
+- [`labbit` Namespace](../../apps/namespace.yaml)의 PSA는 `enforce`, `warn`, `audit` 모두 **Restricted v1.36**이다. Baseline 강제·Restricted 경고/감사는 이전 전환 단계였으며 현재 설정이 아니다. PSA는 새 Pod 생성·갱신 요청의 사양을 검사한다.
+- [`common-app` 차트](../../charts/common-app/values.yaml)는 애플리케이션 Pod의 ServiceAccount 토큰 자동 마운트를 끈다. Backend/Web은 각각 별도 ServiceAccount를 사용한다. Backend의 DB Secret 파일 마운트와 Istio 토큰은 이 설정과 별개다.
+- [Backend values](../../environments/local/apps/backend-values.yaml)와 [Web values](../../environments/local/apps/web-values.yaml)는 비루트 UID, 권한 상승 금지, capability `ALL` 제거, `RuntimeDefault` seccomp를 지정한다. 실제 실행 이미지와 sidecar도 Restricted에 맞아야 한다.
+- [Istio CNI 전환 values](../../environments/local/platform/istiod-cni-values.yaml)는 기존 Istiod Helm release에 적용할 입력이다. 이 파일 자체를 Argo CD가 자동 적용하지 않는다.
+- Backend/Web의 실제 연결 허용 범위는 [LBT-110 Local NetworkPolicy](networkpolicy/local/README.md)에 있다. 정책은 현재 두 워크로드를 선택하며 `labbit` Namespace 전체의 default-deny는 선언하지 않았다.
 
-CNI 선행 시험 전에는 이 변경안을 병합하면 안 된다. Argo CD가 Namespace 차단 정책을 자동 적용하므로 새 앱 Pod가 거부될 수 있다.
+## 적용 이력과 검증 범위
 
-Local은 Cilium, AWS는 VPC CNI를 사용한다. Local Backend/Web의 실제 Service 정책과 검증 경로는 [LBT-110 NetworkPolicy](networkpolicy/local/README.md)에 정리했다. PSA와 NetworkPolicy는 Kubernetes 표준 API를 유지하며 설치 환경값과 실제 허용·차단 결과는 AWS에서 별도로 재검증한다.
+Local에서는 Istio CNI 준비와 Baseline 단계의 허용·거부 시험을 거친 뒤, Backend/Web 이미지·배포 설정을 Restricted에 맞추고 Namespace를 Restricted 강제로 전환했다. 이 순서는 [LBT-108](https://samsunglions.atlassian.net/browse/LBT-108)의 **완료된 작업 이력**이다. 이전의 “CNI 시험 전에는 이 변경안을 병합하면 안 된다”는 문구는 현재 배포 절차가 아니므로 제거했다.
 
-## 복구
+이후 Backend/Web NetworkPolicy 네 개를 Local Cilium에 적용하고 정상 경로와 대표 차단 경로를 확인했다. 구체적인 당시 관찰값과 한계는 [LBT-110 검증 기록](evidence/2026-10-16-LBT-110-local-networkpolicy.md)에 남긴다. LBT-110은 Preview 경계 검증이 남아 있어 아직 진행 중이다.
 
-문제 발생 시 PSA 차단 변경부터 Git으로 되돌린 뒤 Istiod를 이전 Helm revision으로 복구한다. 필요하면 그 이후 Istio CNI를 제거하고 앱 정상 동작을 확인한다.
+새 워크로드를 추가할 때는 Pod 사양의 Restricted 적합성과 실제 라벨·통신 경로를 각각 확인한다. Preview는 먼저 애플리케이션의 논리 역할이며 전용 Pod가 필수는 아니다. 기존 Backend Pod에 역할을 추가하면 Backend 정책의 적용을 받는지, 별도 Pod로 분리하면 새 정책이 필요한지 배포 형태에 맞춰 검증한다. Secret 원문은 확인 명령이나 증거에 출력하지 않는다.
+
+## 읽기 전용 확인
+
+```bash
+kubectl get ns labbit --show-labels
+kubectl -n labbit get pods --show-labels
+kubectl -n labbit get sa backend web -o custom-columns=NAME:.metadata.name,AUTOMOUNT:.automountServiceAccountToken
+kubectl -n labbit get networkpolicy
+```
+
+Namespace 라벨은 선언된 PSA 모드를, Pod 라벨은 NetworkPolicy 선택 여부를 보여준다. 저장소 선언과 실제 클러스터 상태가 다르면 Argo CD diff와 Pod 이벤트를 먼저 확인하고 변경 원인을 구분한다. 새 Pod가 거부되거나 통신이 끊기면 앱 사양·허용 경로를 검토한 뒤 GitOps 변경으로 수정·복구한다. Istio CNI나 PSA를 임의로 낮추는 복구 절차로 취급하지 않는다.
+
+Local은 Cilium, AWS는 VPC CNI를 사용한다. PSA와 NetworkPolicy 매니페스트가 Kubernetes 표준 API여도 AWS의 설치·집행·트래픽 결과는 해당 환경에서 별도로 재검증해야 한다.
