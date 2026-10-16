@@ -14,6 +14,10 @@ serviceAccount:
   # 애플리케이션 Pod는 기본적으로 Kubernetes API를 호출하지 않으므로 자동 토큰 마운트를 끈다.
   automountServiceAccountToken: false
 
+# Pod와 앱 컨테이너 권한. 워크로드별 values에서 명시적으로 설정한다.
+podSecurityContext: {}
+securityContext: {}
+
 # 환경변수 리스트
 env: []
 
