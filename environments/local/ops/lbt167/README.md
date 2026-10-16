@@ -39,7 +39,8 @@ Application 소스 변경 없이 exact Git archive에서 기존 Dockerfile의 �
 | 향후 GHCR 전용 tag | ghcr.io/ktcloud4-sl/backend:c1-lbt167-c628031 |
 | 실행 UID/GID | 100/101 (appuser) |
 | 실제 Go toolchain | go1.27.0; source go.mod의 go1.27로 auto 선택 |
-| 발행/Backend 기동 | 미수행 |
+| GHCR 발행 | 2026-10-16 `skopeo copy --preserve-digests`, registry digest 일치 ([Jira Evidence](https://samsunglions.atlassian.net/browse/LBT-167?focusedCommentId=10505)) |
+| Backend 기동 | 미수행 |
 
 builder/runtime base digest와 apk 버전, SOURCE_DATE_EPOCH, -trimpath/-buildvcs=false는 recipe/artifact.json에 고정한다. 소스는 clean 여부와 무관하게 지정 SHA의 git archive만 사용해 다른 Agent의 미커밋 파일을 넣지 않는다. 재빌드 시 artifact.json·binary·OCI digest를 다시 비교한다. APK 저장소의 해당 버전 가용성 및 장기 byte-identical 재빌드는 보장하지 않는다. 기존 로컬 산출물을 발행할 경우 OCI layout의 digest를 그대로 보존한다.
 
@@ -95,7 +96,7 @@ attempt.jsonl이 빈/완료/UNKNOWN이어도 보존하며 새 디렉터리/PVC�
 최종 known5refs 부재만으로 완료를 선언하지 않는다. 전체7종 inventory 비교, 공유자원 보존, root volume·비용 종료를 별도 확인한다.
 
 ## rollback / 원장 보존
-향후 승인된 Git 변경으로 **prepared + armed 참조만 제거하고 storage 참조는 유지**한다. backend-values.yaml의 정상 image/roles/DB/ports/Service는 원래와 동일하게 렌더된다. 현재 알려진 정상 기준은 sha-c628031 / digest sha256:1d124833007889806197a9df0a9918c38b02335e3b5da2d67e7147058e17d309. 적용 직전 실제 정상 image를 재확인하고 base file이 자동 delivery로 바뀌었으면 검증된 정상 tag로 Git에서 복구한다.
+향후 승인된 Git 변경으로 **prepared + armed 참조만 제거하고 storage 참조는 유지**한다. backend-values.yaml의 정상 image/roles/DB/ports/Service는 원래와 동일하게 렌더된다. 현재 알려진 정상 기준은 sha-6755fc1 / digest sha256:bc9d98fc009ef8a8d1ee77eef4d898dce1bef752955273cb8accb03d27e796ea (2026-10-16 main 52e526c). 적용 직전 실제 정상 image를 재확인하고 base file이 자동 delivery로 바뀌었으면 검증된 정상 tag로 Git에서 복구한다.
 기본 RollingUpdate로 복귀하며 WSS 재연결 영향을 다시 확인한다. 원장 PVC·StorageClass는 렌더에 계속 남긴다. 제거하더라도 Argo 보존 annotations를 유지하며 PV Retain을 확인한다. Retain을 과신해 PVC/namespace를 삭제하지 않는다. 재바인딩/노드 유실은 자동 복구 대상이 아니며 HOLD한다.
 rollout status·Ready·새 WSS/HELLO_ACK·60초 Heartbeat를 확인한다. Connector Provider config/key/credential은 그대로 둔다. **Backend rollback은 Cloud Cleanup의 증거가 아니다.** UNKNOWN 자원의 별도 수동 확인·승인 책임은 남는다.
 
