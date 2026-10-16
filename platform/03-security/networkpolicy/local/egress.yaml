@@ -1,0 +1,93 @@
+# LBT-110 Local: Pod egress required by the current deployments.
+# Apply only after ingress verification; AWS addresses and policy are separate.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-egress
+  namespace: labbit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: common-app
+      app.kubernetes.io/instance: backend
+  policyTypes:
+    - Egress
+  egress:
+    # kube-dns is the actual Local CoreDNS workload behind 10.96.0.10.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Istio sidecar xDS and certificate renewal.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - protocol: TCP
+          port: 15012
+    # Local PostgreSQL VM; no Secret/DSN value is stored here.
+    - to:
+        - ipBlock:
+            cidr: 172.16.8.51/32
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Application OTLP traces.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+      ports:
+        - protocol: TCP
+          port: 4318
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-egress
+  namespace: labbit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: common-app
+      app.kubernetes.io/instance: web
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - protocol: TCP
+          port: 15012
