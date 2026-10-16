@@ -113,8 +113,10 @@ Event 수집은 Scheduling, ImagePull, Probe 장애 확인에 사용한다.
 `common-app` 컨테이너의 stdout/stderr만 Kubernetes API로 읽어 Loki에 보낸다.
 Istio sidecar와 다른 Namespace 로그는 이 경로의 대상이 아니다. Alloy의 Pod 및
 Pod 로그 읽기 권한은 `labbit` Namespace의 Role/RoleBinding으로 제한한다.
-Loki label은 출처를 구분하는 `cluster`, `environment`, `namespace`, `service`만
-사용하며 `trace_id`와 `operation_id` 같은 요청별 값은 JSON 본문에 남긴다.
+명시적으로 추가하는 Loki 출처 label은 `cluster`, `environment`, `namespace`,
+`service`다. 수집기가 생성하는 `job`, `instance` 등도 실제 stream에 존재하므로
+전체 label 목록은 Evidence에서 별도로 확인한다. `trace_id`와 `operation_id`
+같은 요청별 값은 JSON 본문에 남긴다.
 
 실환경에서는 Backend Pod 라벨과 컨테이너 이름을 먼저 확인하고 Alloy 동기화 후
 Pod 발견, 권한, Loki 조회를 순서대로 확인한다.
@@ -134,10 +136,15 @@ token, Authorization, Terminal/Live 본문이 없는지 확인한다. 실제 요
 correlation 값이 존재할 때만 `trace_id` 등의 조회를 검증한다. 앱 로그와 실제
 요청 Trace의 E2E 완료는 별도로 판정한다.
 
+2026-10-15 Local 인계 재검증 결과와 실제 업무 로그·Trace 연결의 남은 조건은
+[`LBT-90/105 Evidence`](evidence/2026-10-15-LBT-90-105-handoff.md)에 기록한다.
+
 Grafana에는 Loki(`loki`)와 Tempo(`tempo`) 데이터소스를
 [`kube-prometheus-stack-values.yaml`](../../environments/local/platform/kube-prometheus-stack-values.yaml)에
-선언한다. Grafana Explore에서 Event 로그와 Trace ID를 조회할 수 있다. 실제 앱
-로그에 `trace_id`가 들어온 뒤 Log↔Trace 링크를 구성한다.
+선언한다. Grafana Explore에서 Event 로그와 Trace ID를 조회할 수 있다. Log→Trace
+derived field와 Trace→Log custom query는 설정되어 있다. 실제 업무 로그에
+`trace_id`가 들어온 뒤 동일 ID의 Trace와 양방향 탐색을 검증한다. 링크 설정과
+datasource API 조회 성공만으로 실제 업무 correlation을 완료로 판정하지 않는다.
 
 ## Grafana administrator credentials
 

@@ -6,6 +6,7 @@ metadata:
 spec:
   hosts:
     - "labbit.jinwook.store"
+    - "*"
   gateways:
     - labbit-gateway
   http:
@@ -13,6 +14,15 @@ spec:
       match:
         - uri:
             prefix: /api/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: backend-connector
+      match:
+        - uri:
+            prefix: /connector/v1
       route:
         - destination:
             host: backend.labbit.svc.cluster.local

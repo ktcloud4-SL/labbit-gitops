@@ -1,15 +1,13 @@
 # Web (Frontend SPA) Local Values
 replicaCount: 1
-
 # Istio CNI 전환 후 새 Pod를 만들기 위한 배포 표식이다. 보안 정책 자체는 Namespace 라벨이 적용한다.
 podAnnotations:
   security.labbit.io/psa-baseline-rollout: "v1"
-
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
   # 비루트 Web 이미지가 게시되면 새 SHA/digest로 교체한 뒤 이 변경을 배포한다.
-  tag: "sha-1e6ee40@sha256:9e8ae55f3f26cf9b3dd1a291243277db85e8d9a316e36de8bf2fcb40df0a6ae8"
+  tag: "sha-417d8f5"
 
 serviceAccount:
   create: true
@@ -39,7 +37,6 @@ resources:
     memory: 64Mi
   limits:
     memory: 128Mi
-
 probes:
   liveness:
     enabled: true
@@ -53,13 +50,10 @@ probes:
     port: 8080
     initialDelaySeconds: 3
     periodSeconds: 5
-
 config:
   enabled: false
   mountPath: /etc/config
   data: {}
-
 secretFileMounts: []
-
 imagePullSecrets:
   - name: ghcr-secret
