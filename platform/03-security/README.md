@@ -14,9 +14,11 @@
 
 Local에서는 Istio CNI 준비와 Baseline 단계의 허용·거부 시험을 거친 뒤, Backend/Web 이미지·배포 설정을 Restricted에 맞추고 Namespace를 Restricted 강제로 전환했다. 이 순서는 [LBT-108](https://samsunglions.atlassian.net/browse/LBT-108)의 **완료된 작업 이력**이다. 이전의 “CNI 시험 전에는 이 변경안을 병합하면 안 된다”는 문구는 현재 배포 절차가 아니므로 제거했다.
 
-이후 Backend/Web NetworkPolicy 네 개를 Local Cilium에 적용하고 정상 경로와 대표 차단 경로를 확인했다. 구체적인 당시 관찰값과 한계는 [LBT-110 검증 기록](evidence/2026-10-16-LBT-110-local-networkpolicy.md)에 남긴다. LBT-110은 Preview 경계 검증이 남아 있어 아직 진행 중이다.
+이후 Backend/Web NetworkPolicy 네 개를 Local Cilium에 적용하고 정상 경로와 대표 차단 경로를 확인했다. 구체적인 당시 관찰값과 한계는 [LBT-110 검증 기록](evidence/2026-10-16-LBT-110-local-networkpolicy.md)에 남긴다. 2026-10-16 14:42 KST에는 당시 GitOps revision `0c25ea8`의 Argo CD Synced/Healthy, 두 Pod의 Ready, Gateway Web 200·비인증 API 401 및 Web→Backend 직접 연결 timeout을 다시 확인했다. 이 검증을 근거로 현재 배포된 Backend/Web에 대한 LBT-110 Local 범위는 완료 조건을 충족한 것으로 판단해 2026-10-16 Jira를 완료 처리했다.
 
-새 워크로드를 추가할 때는 Pod 사양의 Restricted 적합성과 실제 라벨·통신 경로를 각각 확인한다. Preview는 먼저 애플리케이션의 논리 역할이며 전용 Pod가 필수는 아니다. 기존 Backend Pod에 역할을 추가하면 Backend 정책의 적용을 받는지, 별도 Pod로 분리하면 새 정책이 필요한지 배포 형태에 맞춰 검증한다. Secret 원문은 확인 명령이나 증거에 출력하지 않는다.
+현재 Local Backend의 실행 역할은 `api,realtime`이며 Preview 역할과 전용 Preview Pod는 배포되지 않았다. 따라서 Preview 검증은 LBT-110의 현재 완료 조건이 아니다. 팀에서 Preview 배포를 결정하면 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서 실제 배포 형태와 통신 경로를 확인한다.
+
+새 워크로드를 추가하거나 기존 워크로드의 통신 경로를 바꿀 때는 Pod 사양의 Restricted 적합성과 실제 라벨·허용 경로를 각각 확인한다. Secret 원문은 확인 명령이나 증거에 출력하지 않는다.
 
 ## 읽기 전용 확인
 

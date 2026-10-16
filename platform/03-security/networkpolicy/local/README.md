@@ -11,13 +11,15 @@ Local Cilium에서 검증했으며 AWS EKS에는 적용하지 않는다. `apps/l
 
 Backend/Web는 Ingress와 Egress 양쪽에서 선택되므로, 명시한 경로 외 통신은
 기본적으로 차단된다. Namespace 전체를 선택하는 default-deny는 배포하지 않았다.
-현재 `labbit`에는 Backend/Web만 있고, 새 Pod가 추가될 때 필요한 경로를 먼저
-확인해야 기존 서비스 배포를 막지 않기 때문이다. Local Backend는 현재
-`LABBIT_RUNTIME_ROLES=api,realtime`으로 실행하므로 Preview 역할과 그 통신 경로는
-검증하지 않았다. Preview는 논리 역할이며 전용 Pod가 필수는 아니다. 기존 Backend
-Pod에서 역할을 켜면 이 정책이 같은 Pod를 계속 선택하므로 실제 Gateway·Connector
-경로의 허용·차단을 다시 검증한다. 별도 Pod로 분리할 때에만 그 Pod의 라벨과
-ingress/egress 정책을 별도로 설계한다.
+현재 `labbit`에는 Backend/Web만 있으며, 새 Pod의 통신 경로를 확인하기 전에
+Namespace 전체를 차단하면 새 서비스가 동작하지 않을 수 있기 때문이다.
+Local Backend의 현재 설정은
+`LABBIT_RUNTIME_ROLES=api,realtime`이며 별도 Preview Pod도 없다. Preview는 앱의
+선택적 실행 역할로, 현재 배포된 Backend/Web의 LBT-110 완료 조건에 포함되지 않는다.
+팀에서 Preview 배포를 결정하면 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서
+배포 형태와 실제 통신 경로를 확인한다. 기존 Backend Pod에 역할을 추가하는 경우
+현재 정책이 그 Pod를 계속 선택하므로 새 Gateway·Connector 경로를 재검증한다.
+별도 Pod로 분리하는 경우에는 그 Pod의 라벨과 ingress/egress 정책도 검토한다.
 
 이 정책은 다른 `labbit` Pod를 선택하지 않는다. DNS·Istiod·PostgreSQL·Alloy 및
 Gateway/Prometheus의 Namespace/Pod 라벨은 2026-10-16 Local 클러스터에서 확인했다.
