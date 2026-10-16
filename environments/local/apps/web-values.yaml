@@ -6,9 +6,8 @@ podAnnotations:
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
-  # 비루트 Web 이미지가 게시되면 새 SHA/digest로 교체한 뒤 이 변경을 배포한다.
-  tag: "sha-417d8f5"
-
+  # 비루트 Web 이미지의 게시된 tag와 digest를 함께 고정한다.
+  tag: "sha-88097be@sha256:59fc1e7b7784a70c9db9dd1fbbb59e80adf107124ff3499babce752e1682c268"
 serviceAccount:
   create: true
   name: "web"
