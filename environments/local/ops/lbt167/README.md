@@ -2,7 +2,7 @@
 Jira: [LBT-167](https://samsunglions.atlassian.net/browse/LBT-167).
 Backend/프로토콜/Provider/승인 파일의 SSOT는 [labbit-app Harness 문서](https://github.com/ktcloud4-SL/labbit-app/blob/c628031e9fb2b511f941504a29c91e1c59dbd734/docs/connector/backend-router-harness.md), runtime/contract.yaml 및 contracts/connector다. 여기에는 Local GitOps 적용·보존 절차만 둔다.
 
-**이 PR은 비활성 준비다.** apps/backend.yaml과 backend-values.yaml은 변경하지 않는다. 신규 세 프로필은 기존 Application valueFiles에 참조되지 않는다. Merge하면 Argo가 새 chart revision을 읽지만 기본 Backend/Web native objects는 동일하며 새 StorageClass/PVC, image 교체, C1 환경변수, Pod rollout은 발생하지 않는다. 아직 발행하지 않은 image로 전환하지 않는다. 실제 적용·이미지 발행·Cloud 실행은 별도 승인 대상이다.
+**현재 단계: Prepared 배포 (PR #52, Merge 전).** PR #49에서 Storage 프로필을 이미 연결했고, PR #52는 `apps/backend.yaml`의 `valueFiles`에 Prepared 프로필을 추가한다. 이 PR을 Merge하면 Argo CD 자동 Sync가 기존 Backend Pod를 시험용 digest-pinned 이미지로 Rolling 교체하므로 WSS 일시 단절·재접속, PVC 최초 바인딩, 이미지 Pull 및 PSA admission 영향이 발생할 수 있다. 이번 PR은 Armed 프로필 및 `LABBIT_C1_HARNESS=WAIT_FOR_OPERATOR`를 연결하지 않으므로 Operator 승인 대기나 KT Cloud Mutation은 시작되지 않는다. 실제 rollout·스토리지 영속성·Connector Session 검증과 롤백은 별도 Runtime Gate다.
 
 ## Chart 경계와 Argo 소유권
 공통 Chart에는 기본값이 빈 배열인 literal 확장 5개(extraEnv, extraVolumes, extraVolumeMounts, extraInitContainers, extraObjects)만 둔다. tpl 실행이나 C1 ID/flag/검증 로직은 없다. extraObjects가 있어야 StorageClass/PVC까지 같은 Backend Helm source에서 렌더할 수 있어 이 작은 다섯 번째 hook을 선택했다.
@@ -39,7 +39,8 @@ Application 소스 변경 없이 exact Git archive에서 기존 Dockerfile의 �
 | 향후 GHCR 전용 tag | ghcr.io/ktcloud4-sl/backend:c1-lbt167-c628031 |
 | 실행 UID/GID | 100/101 (appuser) |
 | 실제 Go toolchain | go1.27.0; source go.mod의 go1.27로 auto 선택 |
-| 발행/Backend 기동 | 미수행 |
+| GHCR 발행 | 2026-10-16 `skopeo copy --preserve-digests`, registry digest 일치 ([Jira Evidence](https://samsunglions.atlassian.net/browse/LBT-167?focusedCommentId=10505)) |
+| Backend 기동 | 미수행 |
 
 builder/runtime base digest와 apk 버전, SOURCE_DATE_EPOCH, -trimpath/-buildvcs=false는 recipe/artifact.json에 고정한다. 소스는 clean 여부와 무관하게 지정 SHA의 git archive만 사용해 다른 Agent의 미커밋 파일을 넣지 않는다. 재빌드 시 artifact.json·binary·OCI digest를 다시 비교한다. APK 저장소의 해당 버전 가용성 및 장기 byte-identical 재빌드는 보장하지 않는다. 기존 로컬 산출물을 발행할 경우 OCI layout의 digest를 그대로 보존한다.
 
@@ -60,7 +61,7 @@ skopeo inspect --format '{{.Digest}}' \
 OCI layout을 보존해서 발행해야 아래 profile의 digest와 일치한다. docker-daemon push로 다른 manifest를 만들거나 불일치 digest를 무시하지 않는다. 발행 결과가 다르면 배포하지 않고 재검토한다. latest·sha-*·운영 tag에 발행하지 않는다.
 
 ## 향후 승인된 GitOps 적용 순서
-기존 automated sync/self-heal을 유지한다. kubectl set image/patch, Argo source override를 사용하지 않는다. 각 단계는 별도 승인된 Git 변경으로 apps/backend.yaml의 valueFiles에 **아래 순서**로 추가한다. 이 PR은 아래 참조를 추가하지 않는다.
+기존 automated sync/self-heal을 유지한다. kubectl set image/patch, Argo source override를 사용하지 않는다. 각 단계는 별도 승인된 Git 변경으로 `apps/backend.yaml`의 `valueFiles`에 **아래 순서**로 추가한다. Storage 프로필은 PR #49에서 연결 완료됐고, 현재 PR #52는 Prepared 프로필을 연결한다. Armed 프로필은 아직 연결되지 않았으며 별도 승인 후에만 진행한다.
 
 1. **Storage only**: 기존 backend-values.yaml 다음에 ../../environments/local/ops/lbt167/profiles/storage-values.yaml 추가. 기존 Backend Deployment는 완전히 동일하다. Retain StorageClass/PVC만 생성한다. WaitForFirstConsumer라 prepared Pod 전에는 PVC Pending이 정상이며 실패로 오인하지 않는다. Argo project의 cluster-scoped StorageClass 권한·보존 annotation 동작은 적용 전 확인한다.
 2. **Prepared**: GHCR digest 발행·검증과 storage 적용 승인 후 ../../environments/local/ops/lbt167/profiles/prepared-values.yaml 추가. 같은 Backend를 전용 digest-pinned image로 rolling 교체하고 같은 PVC를 mount한다. Harness 활성 변수는 없으므로 승인 대기/Mutation을 시작하지 않는다. 기존 API/DB/Control WSS를 유지하며 동일 Connector identity의 자동 reconnect를 확인한다.
@@ -95,7 +96,7 @@ attempt.jsonl이 빈/완료/UNKNOWN이어도 보존하며 새 디렉터리/PVC�
 최종 known5refs 부재만으로 완료를 선언하지 않는다. 전체7종 inventory 비교, 공유자원 보존, root volume·비용 종료를 별도 확인한다.
 
 ## rollback / 원장 보존
-향후 승인된 Git 변경으로 **prepared + armed 참조만 제거하고 storage 참조는 유지**한다. backend-values.yaml의 정상 image/roles/DB/ports/Service는 원래와 동일하게 렌더된다. 현재 알려진 정상 기준은 sha-c628031 / digest sha256:1d124833007889806197a9df0a9918c38b02335e3b5da2d67e7147058e17d309. 적용 직전 실제 정상 image를 재확인하고 base file이 자동 delivery로 바뀌었으면 검증된 정상 tag로 Git에서 복구한다.
+향후 승인된 Git 변경으로 **prepared + armed 참조만 제거하고 storage 참조는 유지**한다. backend-values.yaml의 정상 image/roles/DB/ports/Service는 원래와 동일하게 렌더된다. 현재 알려진 정상 기준은 sha-6755fc1 / digest sha256:bc9d98fc009ef8a8d1ee77eef4d898dce1bef752955273cb8accb03d27e796ea (2026-10-16 main 52e526c). 적용 직전 실제 정상 image를 재확인하고 base file이 자동 delivery로 바뀌었으면 검증된 정상 tag로 Git에서 복구한다.
 기본 RollingUpdate로 복귀하며 WSS 재연결 영향을 다시 확인한다. 원장 PVC·StorageClass는 렌더에 계속 남긴다. 제거하더라도 Argo 보존 annotations를 유지하며 PV Retain을 확인한다. Retain을 과신해 PVC/namespace를 삭제하지 않는다. 재바인딩/노드 유실은 자동 복구 대상이 아니며 HOLD한다.
 rollout status·Ready·새 WSS/HELLO_ACK·60초 Heartbeat를 확인한다. Connector Provider config/key/credential은 그대로 둔다. **Backend rollback은 Cloud Cleanup의 증거가 아니다.** UNKNOWN 자원의 별도 수동 확인·승인 책임은 남는다.
 

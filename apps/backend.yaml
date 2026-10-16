@@ -15,6 +15,7 @@ spec:
       valueFiles:
         - ../../environments/local/apps/backend-values.yaml
         - ../../environments/local/ops/lbt167/profiles/storage-values.yaml
+        - ../../environments/local/ops/lbt167/profiles/prepared-values.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: labbit
