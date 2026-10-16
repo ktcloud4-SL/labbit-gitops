@@ -13,7 +13,7 @@
 
 CNI 선행 시험 전에는 이 변경안을 병합하면 안 된다. Argo CD가 Namespace 차단 정책을 자동 적용하므로 새 앱 Pod가 거부될 수 있다.
 
-Local은 Cilium, AWS는 VPC CNI를 사용한다. PSA와 후속 NetworkPolicy는 Kubernetes 표준 API를 유지하며 설치 환경값과 실제 허용·차단 결과는 AWS에서 재검증한다.
+Local은 Cilium, AWS는 VPC CNI를 사용한다. Local Backend/Web의 실제 Service 정책과 검증 경로는 [LBT-110 NetworkPolicy](networkpolicy/local/README.md)에 정리했다. PSA와 NetworkPolicy는 Kubernetes 표준 API를 유지하며 설치 환경값과 실제 허용·차단 결과는 AWS에서 별도로 재검증한다.
 
 ## 복구
 
