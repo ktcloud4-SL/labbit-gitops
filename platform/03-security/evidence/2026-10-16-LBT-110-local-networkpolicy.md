@@ -48,5 +48,9 @@ kubectl apply -f /tmp/lbt110-egress.yaml
 AWS 네트워크, DB VM, Secret 및 로깅 서비스는 변경하지 않았다. 신규 App 경로나
 의존성이 배포되면 해당 통신을 관찰한 뒤 정책을 갱신한다. 현재 Backend/Web는
 Ingress와 Egress 양쪽에서 선택되어 기본 차단된다. Namespace 전체를 선택하는
-default-deny는 적용하지 않았다. 현재 Preview 전용 워크로드가 없으므로 Preview
-경계 검증은 수행하지 않았고, 배포 전 별도 정책과 Allow/Deny 검증이 필요하다.
+default-deny는 적용하지 않았다. 검증 당시 Local Backend의 역할은 `api,realtime`이고
+Preview 역할은 활성화되지 않아 Preview 경계 검증을 수행하지 않았다. Preview는
+논리 역할로, 전용 Pod가 필수는 아니다. 기존 Backend Pod에서 역할을 켜면 현재
+Backend 정책이 그 Pod를 계속 선택하므로 새 Gateway·Connector 경로를 실측해
+허용·차단을 판단해야 한다. 별도 Pod로 분리하는 경우에만 새 Pod 선택자와
+ingress/egress 정책을 설계한다.
