@@ -5,10 +5,10 @@ metadata:
   labels:
     name: labbit
     istio-injection: enabled
-    # Istio CNI 전환과 새 Pod의 Baseline 적합성 검증을 마친 뒤 적용한다.
-    pod-security.kubernetes.io/enforce: baseline
+    # Backend/Web의 Restricted 실행 검증을 마친 뒤 별도 단계로 적용한다.
+    pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
-    # Restricted 위반은 계속 경고·감사 기록으로 확인한다.
+    # 위반 시 경고와 감사 기록도 남긴다.
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/warn-version: v1.36
     pod-security.kubernetes.io/audit: restricted
