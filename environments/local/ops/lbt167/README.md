@@ -104,5 +104,5 @@ rollout status·Ready·새 WSS/HELLO_ACK·60초 Heartbeat를 확인한다. Conne
 helm lint charts/common-app
 uv run --with pyyaml --with kubernetes-validate environments/local/ops/lbt167/check_manifests.py
 ```
-검사는 baseline61024ec와 Local/AWS Backend/Web 전체 native object 및 기존 Argo Helm owner 불변, 공통 Chart의 C1 정책 부재, storage-only 및 rollback Deployment 동등성, 전용 image/mount/arming·DownwardAPI, 동일 보존 storage, 시험 전용 validator의 unsafe profile 거부와 strict Kubernetes1.36 native schema를 확인한다. Helm extraEnv 리스트는 기존 env 뒤에 추가되며 values 파일 사이의 extraEnv 배열은 덮어쓰므로 armed 프로필은 필수 3항목 전체를 유지한다. 기존 ServiceMonitor CRD는 native schema 검사 대상이 아니다.
+검사는 LBT-108이 반영된 baseline e9ced84와 Local/AWS Backend/Web 전체 native object 및 기존 Argo Helm owner 불변, 공통 Chart의 C1 정책 부재, storage-only 및 rollback Deployment 동등성, 전용 image/mount/arming·DownwardAPI, 동일 보존 storage, 시험 전용 validator의 unsafe profile 거부와 strict Kubernetes1.36 native schema를 확인한다. Helm extraEnv 리스트는 기존 env 뒤에 추가되며 values 파일 사이의 extraEnv 배열은 덮어쓰므로 armed 프로필은 필수 3항목 전체를 유지한다. 기존 ServiceMonitor CRD는 native schema 검사 대상이 아니다.
 실제 cluster apply/Pod 교체·PV persistence/Argo prune/RBAC/admission/WSS·Cloud 수용 결과는 not verified다. 기존 Terminal backpressure 실패는 별도 Known Limit이며 이 PR에서 고치지 않는다.

@@ -13,7 +13,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 CHART = "charts/common-app"
-BASELINE = "61024eca832e7651c309eb72bf4a740cfe006b07"
+BASELINE = "e9ced84c3554037744e3ccd7447e426d3966f7a3"
 BASE = "environments/local/apps/backend-values.yaml"
 STORAGE = "environments/local/ops/lbt167/profiles/storage-values.yaml"
 PREPARED = "environments/local/ops/lbt167/profiles/prepared-values.yaml"
