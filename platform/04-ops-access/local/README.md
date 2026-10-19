@@ -4,14 +4,14 @@
 
 Operator 설치와 운영 화면 등록을 **Argo CD가 관리**하도록 준비한다. 매번 SSH로 Helm을 설치하거나 OAuth를 입력하는 운영 방식은 사용하지 않는다. 최초 1회 준비한 Local OAuth Secret과 기기 상태 Secret은 클러스터에 보존한다.
 
-2026-10-16 실제 Local에서 최초 설치와 Grafana 연결을 검증했다. Application 변경은 PR #59 Draft이며 Argo CD 자동 관리로 전환된 것이 아니다. 기존 NodePort도 열려 있다. 2026-10-19 이 PC에서 기존 `argocd-local` TCP 프록시는 인증서 검증 실패를 재현했고, 이후에는 Tailscale ping과 HTTPS 모두 timeout이었다. 새 Ingress는 아직 적용·검증하지 않았다.
+2026-10-16 실제 Local에서 최초 설치와 Grafana 연결을 검증했다. 2026-10-19 새 Argo CD Ingress만 Local 클러스터에 선행 적용했다. 이 PC에서 `https://argocd-ui-local.tail59a62d.ts.net/`의 인증서를 정상 검증하고 Argo CD HTML의 HTTP 200을 확인했다. 첫 연결은 Tailnet 경로가 안정될 때까지 간헐적으로 timeout이었다. 실제 브라우저 로그인은 아직 확인하지 않았다. Application 변경은 PR #59 Draft이며 Argo CD 자동 관리로 전환된 것이 아니다. 기존 NodePort도 열려 있다.
 
 | 확인 항목 | 결과 |
 |---|---|
 | Operator | 공식 차트 `1.104.1`, Pod `1/1 Running` |
 | Grafana·Argo CD 프록시 | 각각 `1/1 Running`, 상태 Secret 존재 |
 | Grafana | `grafana-local.<기존 Tailnet 도메인>`에서 TLS 검증 성공, `/api/health`·`/login` 200, 미인증 `/api/user` 401 |
-| Argo CD | 기존 `argocd-local`은 L3 TCP 프록시라 Argo CD 자체 서명 인증서를 그대로 전달한다. 새 `argocd-ui-local` L7 Ingress는 브라우저용 Tailscale 인증서를 제공하도록 선언했으나 미적용·미검증 |
+| Argo CD | 기존 `argocd-local` L3 TCP 프록시는 자체 서명 인증서를 전달한다. 새 `argocd-ui-local` L7 Ingress는 인증서 검증 성공, Argo CD HTML HTTP 200. 실제 로그인은 미확인 |
 | 기존 앱 | backend·web·모니터링 Application `Synced / Healthy` |
 | 기존 서비스 | Argo CD `NodePort 30443`, Grafana `NodePort 30300`; 이 PR은 두 NodePort를 변경하지 않는다 |
 
@@ -24,7 +24,7 @@ flowchart LR
     O --> H[공식 Helm 차트]
     S[최초 1회 준비한 operator-oauth] --> H
     R --> U[운영 화면 Application]
-    U --> I[Grafana Ingress / Argo CD Service]
+    U --> I[Grafana / Argo CD Ingress]
     H --> P[프록시 Pod와 기기 자동 등록]
     I --> P
     P --> T[Tailnet 내부 운영 화면]
@@ -33,7 +33,7 @@ flowchart LR
 - `platform/applications/tailscale-operator.yaml`: 차트·버전·Local values를 선언한다. 기존 `tailscale/operator-oauth`를 참조하고 OAuth 값은 Helm이나 Git에 넣지 않는다.
 - `apps/local-ops-access.yaml`: 이 디렉터리의 Kustomization을 자동 배포한다.
 - `kustomization.yaml`: 운영 화면 Manifest만 선택한다. values와 입력 스크립트를 Kubernetes 자원으로 배포하지 않는다.
-- `argocd-ingress.yaml`: Tailscale이 `argocd-ui-local`의 브라우저용 인증서를 제공한다. 기존 `argocd-local` L3 프록시와 이름 충돌을 피한다. Backend는 기존 `argocd-server:443`이다. Operator 1.104.1은 443 Backend로 HTTPS 프록시를 구성하지만 Backend의 자체 서명 인증서는 검증하지 않는다. 새 주소에서 로그인과 신뢰된 인증서를 실측해야 한다.
+- `argocd-ingress.yaml`: Tailscale이 `argocd-ui-local`의 브라우저용 인증서를 제공한다. 기존 `argocd-local` L3 프록시와 이름 충돌을 피한다. Backend는 기존 `argocd-server:443`이다. Operator 1.104.1은 443 Backend로 HTTPS 프록시를 구성하지만 Backend의 자체 서명 인증서는 검증하지 않는다. 새 주소의 신뢰된 인증서와 HTTP 200은 확인했고 실제 로그인이 남았다.
 - 기존 `argocd-local` L3 프록시와 두 NodePort는 안전한 전환을 위해 그대로 둔다. 새 주소를 확인한 뒤 별도 변경으로 제거한다.
 
 최초 설치의 Helm release 기록은 남아 있다. Argo CD가 인수한 뒤에는 직접 `helm upgrade`로 병행 관리하지 않는다. **`helm uninstall`은 실행하지 않는다.** 같은 Operator·CRD가 삭제될 수 있다.
