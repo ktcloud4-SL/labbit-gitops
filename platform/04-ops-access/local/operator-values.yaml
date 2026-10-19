@@ -1,0 +1,14 @@
+# Local 운영 화면 접근용 Tailscale Operator 설정.
+# OAuth 자격 증명은 Git에 넣지 않는다. tailscale/operator-oauth Secret을 별도로 준비한다.
+# Kubernetes API 서버 프록시는 이번 범위에서 사용하지 않는다.
+operatorConfig:
+  hostname: labbit-local-operator
+  defaultTags:
+    - tag:labbit-local-operator
+
+proxyConfig:
+  defaultTags: tag:labbit-local-ops-ui
+
+apiServerProxyConfig:
+  mode: "false"
+  allowImpersonation: "false"

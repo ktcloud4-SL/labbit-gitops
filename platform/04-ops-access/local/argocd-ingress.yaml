@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-ui-tailnet
+  namespace: argocd
+  annotations:
+    tailscale.com/tags: tag:labbit-local-ops-ui
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: argocd-server
+      port:
+        number: 443
+  tls:
+    - hosts:
+        # The existing argocd-local L3 proxy keeps its hostname until cutover.
+        - argocd-ui-local
