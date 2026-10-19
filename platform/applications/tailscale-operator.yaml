@@ -23,6 +23,8 @@ spec:
     namespace: tailscale
   syncPolicy:
     automated:
+      # 기존 Helm release와 live 리소스 diff를 확인한 뒤 활성화한다.
+      enabled: false
       prune: true
       selfHeal: true
     syncOptions:

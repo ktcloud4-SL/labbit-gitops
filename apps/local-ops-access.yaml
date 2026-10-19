@@ -16,5 +16,7 @@ spec:
     namespace: argocd
   syncPolicy:
     automated:
+      # 수동 설치된 Local Ingress 인수 전 live diff를 확인한다.
+      enabled: false
       prune: true
       selfHeal: true
