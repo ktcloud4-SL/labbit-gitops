@@ -75,8 +75,7 @@ grafana:
     userKey: admin-user
     passwordKey: admin-password
   service:
-    type: NodePort
-    nodePort: 30300
+    type: ClusterIP
   serviceMonitor:
     labels:
       monitoring.labbit.io/enabled: "true"
