@@ -14,5 +14,5 @@ spec:
         number: 443
   tls:
     - hosts:
-        # The existing argocd-local L3 proxy keeps its hostname until cutover.
-        - argocd-ui-local
+        # Sync only after the old argocd-tailnet L3 proxy and its Tailnet device are removed.
+        - argocd-local
