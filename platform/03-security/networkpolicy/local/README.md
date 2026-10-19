@@ -11,15 +11,19 @@ Local Cilium에서 검증했으며 AWS EKS에는 적용하지 않는다. `apps/l
 
 Backend/Web는 Ingress와 Egress 양쪽에서 선택되므로, 명시한 경로 외 통신은
 기본적으로 차단된다. Namespace 전체를 선택하는 default-deny는 배포하지 않았다.
-현재 `labbit`에는 Backend/Web만 있으며, 새 Pod의 통신 경로를 확인하기 전에
+현재 `labbit`의 앱 Pod는 Backend/Web이며, 새 Pod의 통신 경로를 확인하기 전에
 Namespace 전체를 차단하면 새 서비스가 동작하지 않을 수 있기 때문이다.
 Local Backend의 현재 설정은
-`LABBIT_RUNTIME_ROLES=api,realtime`이며 별도 Preview Pod도 없다. Preview는 앱의
-선택적 실행 역할로, 현재 배포된 Backend/Web의 LBT-110 완료 조건에 포함되지 않는다.
-팀에서 Preview 배포를 결정하면 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서
-배포 형태와 실제 통신 경로를 확인한다. 기존 Backend Pod에 역할을 추가하는 경우
-현재 정책이 그 Pod를 계속 선택하므로 새 Gateway·Connector 경로를 재검증한다.
-별도 Pod로 분리하는 경우에는 그 Pod의 라벨과 ingress/egress 정책도 검토한다.
+`LABBIT_RUNTIME_ROLES=api,realtime,preview`다. Preview는 기존 Backend Pod에서
+함께 실행되고 별도 Preview Pod는 없다. 따라서 이 정책은 Preview가 켜진 Backend도
+계속 선택한다. Preview Origin의 요청은 기존 Istio Ingress Gateway에서 Backend
+8080으로 들어오고, Connector Preview Data WSS도 기존 `/connector/v1` 경로로
+Backend 8080에 들어온다. 현재 코드·배포 입력에서 Preview 때문에 추가되는
+Backend egress 목적지는 확인되지 않았다. 다만 역할 활성화 뒤 실제 Preview
+허용·차단 검증은 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)의
+후속 작업이다. [2026-10-19 재점검](../../evidence/2026-10-19-LBT-180-local-preview-review.md)에
+현재 배포 상태와 남은 확인을 기록했다. 향후 Preview를 별도 Pod로 분리하면
+그 Pod의 라벨과 ingress/egress 정책을 새로 검토해야 한다.
 
 이 정책은 다른 `labbit` Pod를 선택하지 않는다. DNS·Istiod·PostgreSQL·Alloy 및
 Gateway/Prometheus의 Namespace/Pod 라벨은 2026-10-16 Local 클러스터에서 확인했다.

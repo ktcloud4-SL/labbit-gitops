@@ -11,8 +11,6 @@ spec:
     repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
     targetRevision: main
     path: platform/03-security/networkpolicy/local
-    directory:
-      recurse: false
   destination:
     server: https://kubernetes.default.svc
     namespace: labbit

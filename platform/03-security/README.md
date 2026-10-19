@@ -1,6 +1,6 @@
 # Local 애플리케이션 접근 보안
 
-이 문서는 2026-10-16 기준 GitOps에 선언된 Local 보안 설정과 검증 범위를 설명한다. 적용 이력은 현재 따라야 할 배포 절차와 구분한다. AWS EKS 적용 여부는 이 문서의 Local 결과로 판단하지 않는다.
+이 문서는 2026-10-19 기준 GitOps에 선언된 Local 보안 설정과 검증 범위를 설명한다. 적용 이력은 현재 따라야 할 배포 절차와 구분한다. AWS EKS 적용 여부는 이 문서의 Local 결과로 판단하지 않는다.
 
 ## 현재 선언된 설정
 
@@ -16,7 +16,7 @@ Local에서는 Istio CNI 준비와 Baseline 단계의 허용·거부 시험을 �
 
 이후 Backend/Web NetworkPolicy 네 개를 Local Cilium에 적용하고 정상 경로와 대표 차단 경로를 확인했다. 구체적인 당시 관찰값과 한계는 [LBT-110 검증 기록](evidence/2026-10-16-LBT-110-local-networkpolicy.md)에 남긴다. 2026-10-16 14:42 KST에는 당시 GitOps revision `0c25ea8`의 Argo CD Synced/Healthy, 두 Pod의 Ready, Gateway Web 200·비인증 API 401 및 Web→Backend 직접 연결 timeout을 다시 확인했다. 이 검증을 근거로 현재 배포된 Backend/Web에 대한 LBT-110 Local 범위는 완료 조건을 충족한 것으로 판단해 2026-10-16 Jira를 완료 처리했다.
 
-현재 Local Backend의 실행 역할은 `api,realtime`이며 Preview 역할과 전용 Preview Pod는 배포되지 않았다. 따라서 Preview 검증은 LBT-110의 현재 완료 조건이 아니다. 팀에서 Preview 배포를 결정하면 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서 실제 배포 형태와 통신 경로를 확인한다.
+2026-10-19에 Local Backend의 실행 역할이 `api,realtime,preview`로 바뀌었다. 새 Backend Pod는 실행 중이고 기존 NetworkPolicy 네 개도 동기화되어 있지만, Preview 경로의 최종 검증은 아직 끝나지 않았다. 네트워킹 Application의 기존 VirtualService 호스트 충돌과 Preview 주소의 TLS 연결 실패를 [LBT-180 재점검](evidence/2026-10-19-LBT-180-local-preview-review.md)에 기록했다. 기존 LBT-110 완료 기록은 10/16 당시 Backend/Web 경로에 대한 결과이며, Preview 활성화 후 결과로 확대하지 않는다.
 
 새 워크로드를 추가하거나 기존 워크로드의 통신 경로를 바꿀 때는 Pod 사양의 Restricted 적합성과 실제 라벨·허용 경로를 각각 확인한다. Secret 원문은 확인 명령이나 증거에 출력하지 않는다.
 
