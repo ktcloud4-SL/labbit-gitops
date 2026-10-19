@@ -10,13 +10,33 @@ serviceAccount:
   create: true
   name: "backend"
 
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsUser: 100
+  runAsGroup: 101
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
 service:
   type: ClusterIP
   port: 8080
   targetPort: 8080
 
 metrics:
-  enabled: false
+  enabled: true
+  port: 9090
+  path: /metrics
+  interval: 30s
+  serviceMonitor:
+    enabled: true
+    additionalLabels:
+      monitoring.labbit.io/enabled: "true"
 
 resources:
   requests:
@@ -54,12 +74,17 @@ env:
     value: "https://labbit.jinnythecloud.cloud"
   - name: LABBIT_DATABASE_DSN_FILE
     value: "/var/secrets/labbit/db-dsn"
-  # G2 스모크용 Tracing 비활성화
-  - name: OTEL_TRACES_EXPORTER
-    value: "none"
   # 프로덕션 필수 Graceful Shutdown 예산
   - name: LABBIT_SHUTDOWN_GRACE
     value: "10s"
+  - name: OTEL_SERVICE_NAME
+    value: "labbit-server"
+  - name: OTEL_TRACES_EXPORTER
+    value: "otlp"
+  - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
+    value: "http/protobuf"
+  - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+    value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
 
 config:
   enabled: false

@@ -28,6 +28,16 @@ spec:
             host: backend.labbit.svc.cluster.local
             port:
               number: 8080
+
+    - name: backend-realtime
+      match:
+        - uri:
+            prefix: /realtime/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
     - name: frontend-web
       match:
         - uri:

@@ -39,6 +39,15 @@ spec:
                 port:
                   number: 8080
 
+          # 브라우저 실시간 터미널 웹소켓(WSS) 경로 라우팅 (신규 추가!)
+          - path: /realtime
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8080
+
           # 프론트엔드 Web SPA 경로 라우팅 (기본 진입로)
           - path: /
             pathType: Prefix
