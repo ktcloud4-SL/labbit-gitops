@@ -66,7 +66,7 @@ HTTPS 인증서 발급 시 호스트 이름과 Tailnet 도메인은 공개 인�
 kubectl -n argocd get applications.argoproj.io tailscale-operator labbit-local-ops-access platform-kube-prometheus-stack
 kubectl -n tailscale get pods,statefulset
 kubectl -n observability get ingress grafana-tailnet
-kubectl -n argocd get ingress argocd-tailnet
+kubectl -n argocd get ingress argocd-ui-tailnet
 kubectl -n argocd get svc argocd-server argocd-tailnet
 kubectl -n observability get svc kube-prometheus-stack-grafana
 ```
