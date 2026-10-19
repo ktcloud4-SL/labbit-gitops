@@ -14,5 +14,5 @@ spec:
         number: 443
   tls:
     - hosts:
-        # Sync only after the old argocd-tailnet L3 proxy and its Tailnet device are removed.
+        # 기존 L3 프록시를 제거한 뒤에도 이 호스트 이름을 유지한다.
         - argocd-local
