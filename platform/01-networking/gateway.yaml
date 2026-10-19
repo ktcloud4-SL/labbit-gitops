@@ -15,4 +15,5 @@ spec:
         - "jinwook.store"
         - "*.jinwook.store"
         - "labbit.jinwook.store"
+        - "*.preview.jinwook.store"
         - "*"
