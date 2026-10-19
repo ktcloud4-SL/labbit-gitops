@@ -13,4 +13,5 @@ spec:
         protocol: HTTP
       hosts:
         - "labbit.jinwook.store"
+        - "*.preview.jinwook.store"
         - "*"

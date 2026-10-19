@@ -1,0 +1,20 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata: 
+  name: labbit-preview-virtualservice
+  namespace: istio-system
+spec:
+  hosts: 
+    - "*.preview.jinwook.store"
+  gateways:
+    - labbit-gateway
+  http: 
+    - name: preview-proxy
+      match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
