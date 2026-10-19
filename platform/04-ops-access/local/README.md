@@ -4,16 +4,16 @@
 
 Operator 설치와 운영 화면 등록을 **Argo CD가 관리**하도록 준비한다. 매번 SSH로 Helm을 설치하거나 OAuth를 입력하는 운영 방식은 사용하지 않는다. 최초 1회 준비한 Local OAuth Secret과 기기 상태 Secret은 클러스터에 보존한다.
 
-2026-10-16 실제 Local에서 최초 설치와 Grafana 연결을 검증했다. 2026-10-19 새 Argo CD Ingress를 Local 클러스터에 선행 적용했다. 이 PC와 다른 Tailnet 노드에서 TLS 인증서와 HTTP 200을 확인했다. Grafana 프록시 Pod는 기기 상태 Secret을 보존한 채 재시작했다. **사용자가 기존 계정으로 Argo CD·Grafana에 로그인했고, 로그인 후 두 UI 화면을 확인했다.** PR #59 병합 후 두 Application을 생성하고 기존 Operator·Ingress를 수동 Sync로 인수했다. 최종 Argo CD 호스트 `argocd-local`의 HTTPS 200과 로그인 화면을 확인했다. 기존 L3 기기는 `argocd-local-legacy`로 이름만 옮겼으며 아직 제거하지 않았다. 두 자식 Application의 자동 Sync는 중지돼 있다. 기존 NodePort 직접 접속도 아직 가능하다.
+2026-10-16 실제 Local에서 최초 설치와 Grafana 연결을 검증했다. 2026-10-19 운영 화면 설정을 병합하고 기존 Operator·Ingress를 Argo CD에서 수동 동기화했다. **사용자가 `argocd-local`과 `grafana-local`에서 기존 계정으로 로그인했다.** 기존 `argocd-tailnet` Service를 삭제하자 중복 Tailscale 기기도 자동 제거됐다. 두 Service를 `ClusterIP`로 바꿔 직접 접속용 포트 `30443`·`30300`을 닫았다. 두 HTTPS 주소는 정상 응답한다. Operator와 운영 화면을 관리하는 두 Argo CD 앱의 자동 동기화는 꺼져 있다.
 
 | 확인 항목 | 결과 |
 |---|---|
 | Operator | 공식 차트 `1.104.1`, Pod `1/1 Running` |
 | Grafana·Argo CD 프록시 | 각각 `1/1 Running`, 상태 Secret 존재 |
 | Grafana | `grafana-local.<기존 Tailnet 도메인>`에서 TLS 검증 성공, `/api/health`·`/login` 200, 미인증 `/api/user` 401. 기존 계정 로그인 후 Grafana 홈 확인 |
-| Argo CD | 기존 `argocd-local` L3 TCP 프록시는 자체 서명 인증서를 전달한다. 새 `argocd-ui-local` L7 Ingress는 인증서 검증 성공, 기존 계정 로그인 후 Applications 화면 확인 |
-| 기존 앱 | Argo CD 현재 화면에서 Prometheus 스택은 `Synced / Healthy`, backend는 `Synced / Degraded`로 표시된다. 운영 화면 로그인 성공을 앱 전체 정상 상태로 해석하지 않는다 |
-| 기존 서비스 | Argo CD `NodePort 30443`, Grafana `NodePort 30300`; Tailnet 경유 직접 TCP 접속 가능. Grafana Service의 현재 `NodePort`와 `30300`은 Argo CD Live Manifest에서도 확인했다. 호스트 이름 변경은 두 NodePort를 변경하지 않는다 |
+| Argo CD | `argocd-local` L7 Ingress의 TLS 검증 성공, 기존 계정 로그인 후 Applications 화면 확인 |
+| 관리 상태 | `tailscale-operator`, `labbit-local-ops-access`, `platform-kube-prometheus-stack` 모두 `Synced / Healthy` |
+| 직접 노출 | Argo CD `30443`, Grafana `30300` 제거. 두 Service는 `ClusterIP` |
 
 ## 자동 배포 흐름
 
@@ -34,7 +34,7 @@ flowchart LR
 - `apps/local-ops-access.yaml`: 이 디렉터리의 Kustomization을 선언한다. 병합 직후 자동 Sync는 중지해 기존 Ingress와의 diff를 먼저 확인한다.
 - `kustomization.yaml`: 운영 화면 Manifest만 선택한다. values와 입력 스크립트를 Kubernetes 자원으로 배포하지 않는다.
 - `argocd-ingress.yaml`: 최종 Tailnet 호스트는 `argocd-local`이다. 기존 L3 기기의 이름을 `argocd-local-legacy`로 옮긴 뒤 Live Ingress 호스트를 변경했다. Backend는 기존 `argocd-server:443`이며 제품 로그인 계정은 변경하지 않는다.
-- 기존 L3 프록시와 NodePort는 컷오버 검증 후 제거한다. Tailscale 관리자 화면에서 기기만 지우면 Service가 남아 기기가 다시 생성될 수 있으므로 Kubernetes Service `argocd-tailnet`도 함께 정리한다.
+- 기존 L3 프록시의 Kubernetes Service `argocd-tailnet`을 삭제했고, 연결된 Tailnet 기기도 자동 제거됐다. 최종 Ingress는 기존 `argocd-server:443`을 사용한다.
 
 최초 설치의 Helm release 기록은 남아 있다. Argo CD가 인수한 뒤에는 직접 `helm upgrade`로 병행 관리하지 않는다. **`helm uninstall`은 실행하지 않는다.** 같은 Operator·CRD가 삭제될 수 있다.
 
@@ -58,16 +58,16 @@ HTTPS 인증서 발급 시 호스트 이름과 Tailnet 도메인은 공개 인�
 ## 전환 순서와 확인
 
 1. root-app이 생성한 두 Application의 자동 Sync는 `enabled: false`다. 기존 Operator와 두 Live Ingress의 diff를 확인하고 수동 Sync했다. 두 Application은 Synced/Healthy다. `helm uninstall`은 하지 않는다.
-2. 최종 `argocd-local`·`grafana-local`의 HTTPS와 기존 계정 로그인을 확인한다. 새 Argo CD 호스트에서는 기존 브라우저 세션이 이어지지 않으므로 다시 로그인해야 한다.
-3. 기존 `argocd-tailnet` Service와 `argocd-local-legacy` 기기를 정리하고 재생성되지 않는지 확인한다. 이 두 자원을 제거하기 전에는 관리자 화면에서 기기만 삭제하지 않는다.
-4. 별도 변경으로 Argo CD·Grafana NodePort를 제거한다. 제거 후 Tailnet UI 접속과 기존 NodePort 차단을 다시 확인한다. Grafana `NodePort`는 `environments/local/platform/kube-prometheus-stack-values.yaml`에서 선언되어 있다.
+2. 최종 `argocd-local`·`grafana-local`의 HTTPS와 기존 계정 로그인을 확인했다.
+3. 기존 `argocd-tailnet` Service를 삭제했다. Operator가 `argocd-local-legacy` 기기를 자동 제거했고 최종 `argocd-local` 기기만 남았다.
+4. Argo CD Service를 `ClusterIP`로 변경했다. Grafana 설정은 PR #66으로 병합한 뒤 Argo CD가 자동 동기화했다. 실제 Service에서도 `30443`·`30300`이 없고, 두 HTTPS 주소가 정상 응답하는 것을 확인했다.
 
 ```bash
 kubectl -n argocd get applications.argoproj.io tailscale-operator labbit-local-ops-access platform-kube-prometheus-stack
 kubectl -n tailscale get pods,statefulset
 kubectl -n observability get ingress grafana-tailnet
 kubectl -n argocd get ingress argocd-ui-tailnet
-kubectl -n argocd get svc argocd-server argocd-tailnet
+kubectl -n argocd get svc argocd-server
 kubectl -n observability get svc kube-prometheus-stack-grafana
 ```
 
