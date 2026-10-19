@@ -75,8 +75,8 @@ grafana:
     userKey: admin-user
     passwordKey: admin-password
   service:
-    # 운영 화면은 Tailscale Ingress를 통해 접근한다.
-    type: ClusterIP
+    type: NodePort
+    nodePort: 30300
   serviceMonitor:
     labels:
       monitoring.labbit.io/enabled: "true"
