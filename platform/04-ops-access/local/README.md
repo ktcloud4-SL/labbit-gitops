@@ -4,14 +4,14 @@
 
 Operator 설치와 운영 화면 등록을 **Argo CD가 관리**하도록 준비한다. 매번 SSH로 Helm을 설치하거나 OAuth를 입력하는 운영 방식은 사용하지 않는다. 최초 1회 준비한 Local OAuth Secret과 기기 상태 Secret은 클러스터에 보존한다.
 
-2026-10-16 실제 Local에서 최초 설치와 Grafana 연결을 검증했다. 2026-10-19 새 Argo CD Ingress만 Local 클러스터에 선행 적용했다. 이 PC와 다른 Tailnet 노드에서 `https://argocd-ui-local.tail59a62d.ts.net/`의 인증서를 정상 검증하고 Argo CD HTML의 HTTP 200을 확인했다. 다만 이 PC에서는 Argo CD와 Grafana 양쪽의 TCP 연결 timeout이 간헐적으로 재현됐다. Windows Tailscale을 1.104.1로 업데이트하고 Grafana 프록시 Pod를 재시작해도 재현이 남았다. 실제 브라우저 로그인과 이 PC의 연결 안정성은 아직 확인하지 못했다. Application 변경은 PR #59 Draft이며 Argo CD 자동 관리로 전환된 것이 아니다. 기존 NodePort도 열려 있다.
+2026-10-16 실제 Local에서 최초 설치와 Grafana 연결을 검증했다. 2026-10-19 새 Argo CD Ingress만 Local 클러스터에 선행 적용했다. 이 PC와 다른 Tailnet 노드에서 `https://argocd-ui-local.tail59a62d.ts.net/`의 인증서를 정상 검증하고 Argo CD HTML의 HTTP 200을 확인했다. 초기에는 이 PC에서 Argo CD와 Grafana 양쪽의 TCP 연결 timeout이 간헐적으로 재현됐다. Windows Tailscale을 1.104.1로 업데이트하고 관리자 PowerShell에서 `tailscale down` / `tailscale up --accept-routes=true`로 재연결한 뒤 두 주소 모두 인증서 검증 성공과 HTTP 200을 각각 5회 연속 확인했다. 30초 유휴 후에도 각각 HTTP 200이었다. Grafana 프록시 Pod도 기기 상태 Secret을 유지한 채 재시작했다. 실제 브라우저 로그인은 아직 확인하지 않았다. Application 변경은 PR #59 Draft이며 Argo CD 자동 관리로 전환된 것이 아니다. 기존 NodePort도 열려 있다.
 
 | 확인 항목 | 결과 |
 |---|---|
 | Operator | 공식 차트 `1.104.1`, Pod `1/1 Running` |
 | Grafana·Argo CD 프록시 | 각각 `1/1 Running`, 상태 Secret 존재 |
-| Grafana | `grafana-local.<기존 Tailnet 도메인>`에서 TLS 검증 성공, `/api/health`·`/login` 200, 미인증 `/api/user` 401. 이 PC에서 간헐적 연결 timeout 재현 |
-| Argo CD | 기존 `argocd-local` L3 TCP 프록시는 자체 서명 인증서를 전달한다. 새 `argocd-ui-local` L7 Ingress는 인증서 검증 성공, Argo CD HTML HTTP 200. 이 PC에서 간헐적 연결 timeout 재현. 실제 로그인은 미확인 |
+| Grafana | `grafana-local.<기존 Tailnet 도메인>`에서 TLS 검증 성공, `/api/health`·`/login` 200, 미인증 `/api/user` 401. PC 재연결 후 `/login` 5회 연속 200 |
+| Argo CD | 기존 `argocd-local` L3 TCP 프록시는 자체 서명 인증서를 전달한다. 새 `argocd-ui-local` L7 Ingress는 인증서 검증 성공, Argo CD HTML HTTP 200. PC 재연결 후 5회 연속 200. 실제 로그인은 미확인 |
 | 기존 앱 | backend·web·모니터링 Application `Synced / Healthy` |
 | 기존 서비스 | Argo CD `NodePort 30443`, Grafana `NodePort 30300`; 이 PR은 두 NodePort를 변경하지 않는다 |
 
