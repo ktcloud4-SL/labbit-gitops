@@ -23,8 +23,10 @@ spec:
       # EKS 서비스 전용 노드 배치
       nodeSelector:
         labbit.io/node-role: "service"
-      # PSA Restricted 보안 준수 (appuser가 문자열 선언되어 kubelet 검증 실패 방지를 위해 runAsNonRoot 제거)
+      # Backend와 동일한 비루트 UID를 명시해 문자열 USER(appuser) 이미지도
+      # kubelet의 runAsNonRoot 검사와 PSA Restricted 요구사항을 충족한다.
       securityContext:
+        runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -33,6 +35,8 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["/app/labbit-migrate", "up"]
           securityContext:
+            runAsUser: 100
+            runAsGroup: 101
             allowPrivilegeEscalation: false
             capabilities:
               drop:
