@@ -5,6 +5,7 @@ metadata:
   namespace: istio-system
 spec:
   hosts:
+    - "jinwook.store"
     - "labbit.jinwook.store"
     - "*"
   gateways:
