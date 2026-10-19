@@ -67,7 +67,7 @@ env:
   - name: LABBIT_ADMIN_ADDR
     value: ":9090"
   - name: LABBIT_PUBLIC_ORIGIN
-    value: "https://labbit.jinwook.store"
+    value: "https://jinwook.store"
   - name: LABBIT_DATABASE_DSN_FILE
     value: "/var/secrets/labbit/db-dsn"
   - name: OTEL_SERVICE_NAME
@@ -85,7 +85,7 @@ env:
   - name: LABBIT_PREVIEW_SESSION_TTL
     value: "5m"
   - name: LABBIT_PREVIEW_ORIGIN_TEMPLATE
-    value: "https://{sessionId}.preview.jinwook.store"
+    value: "https://{sessionId}.jinwook.store"
 config:
   enabled: false
   mountPath: /etc/config

@@ -12,6 +12,8 @@ spec:
         name: http
         protocol: HTTP
       hosts:
+        - "jinwook.store"
+        - "*.jinwook.store"
         - "labbit.jinwook.store"
         - "*.preview.jinwook.store"
         - "*"
