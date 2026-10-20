@@ -78,6 +78,7 @@ env:
     value: "http/protobuf"
   - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
     value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
+
   # Preview
   - name: LABBIT_PREVIEW_ALLOWED_PORTS
     value: "3000"
