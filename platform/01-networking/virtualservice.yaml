@@ -6,7 +6,6 @@ metadata:
 spec:
   hosts:
     - "jinwook.store"
-    - "labbit.jinwook.store"
   gateways:
     - labbit-gateway
   http:
