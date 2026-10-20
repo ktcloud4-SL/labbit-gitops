@@ -71,10 +71,8 @@ kubectl -n argocd get svc argocd-server
 kubectl -n observability get svc kube-prometheus-stack-grafana
 ```
 
-## AWS 재생성
+## 적용 범위
 
-Local OAuth를 AWS에 복사하지 않는다. AWS는 EKS OIDC 토큰으로 인증하고 Terraform이 새 issuer의 신뢰 관계와 Argo CD Application을 만든다. AWS values는 `environments/aws-seoul/platform/tailscale-operator-values.yaml`, 운영 화면 Manifest는 `../aws`에 있다. 현재 Local root-app은 이들을 배포하지 않는다.
+이 설정과 OAuth 자격 증명은 Local 전용이다. AWS 운영 화면의 Tailscale 배포는 현재 범위에 포함하지 않는다. AWS에서 Private Access가 필요해지면 담당자가 접근 방식과 배포 순서를 새로 정해야 한다.
 
-최종 호스트는 Local의 `grafana-local`, `argocd-local`과 AWS의 `grafana-aws`, `argocd-aws`로 구분한다. AWS Argo CD도 L7 Ingress로 준비했지만 실제 `argocd-server:443`과 Operator 동작은 AWS 배포 후 확인해야 한다. CI 최초 준비와 destroy 순서는 `labbit-infra/aws/terraform/modules/tailscale-operator-gitops/README.md`에 있다. AWS용 Argo CD 초기 배포와 CI 연결은 아직 기존 배포 흐름에 없으므로 전체 AWS 자동화 완료로 판단하지 않는다.
-
-참고: [Operator 설치](https://tailscale.com/docs/kubernetes-operator/install-operator), [L7 Ingress와 TLS](https://tailscale.com/docs/kubernetes-operator/ingress), [Operator 1.104.1의 HTTPS Backend 처리](https://github.com/tailscale/tailscale/blob/v1.104.1/cmd/k8s-operator/ingress.go), [OIDC 인증](https://tailscale.com/docs/kubernetes-operator/manage-and-configure/workload-identity-federation).
+참고: [Operator 설치](https://tailscale.com/docs/kubernetes-operator/install-operator), [L7 Ingress와 TLS](https://tailscale.com/docs/kubernetes-operator/ingress), [Operator 1.104.1의 HTTPS Backend 처리](https://github.com/tailscale/tailscale/blob/v1.104.1/cmd/k8s-operator/ingress.go).
