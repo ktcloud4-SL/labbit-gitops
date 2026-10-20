@@ -55,7 +55,7 @@ env:
   - name: LABBIT_ENVIRONMENT
     value: "production"
   - name: LABBIT_RUNTIME_ROLES
-    value: "api,realtime"
+    value: "api,realtime,worker"
   - name: LABBIT_HTTP_ADDR
     value: ":8080"
   - name: LABBIT_ADMIN_ADDR
