@@ -3,7 +3,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
-  tag: "sha-98f4e18"
+  tag: "sha-9172e05"
 serviceAccount:
   create: true
   name: "web"
