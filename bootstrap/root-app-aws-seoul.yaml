@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: root-app
+  name: root-app-seoul
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -10,12 +10,7 @@ spec:
   sources:
     - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
       targetRevision: main
-      path: platform/applications
-      directory:
-        recurse: true
-    - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
-      targetRevision: main
-      path: apps
+      path: apps/aws-seoul
       directory:
         recurse: true
   destination:

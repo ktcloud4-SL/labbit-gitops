@@ -14,4 +14,5 @@ spec:
       hosts:
         - "jinwook.store"
         - "*.jinwook.store"
+        - "labbit.jinnythecloud.cloud"
         - "*"
