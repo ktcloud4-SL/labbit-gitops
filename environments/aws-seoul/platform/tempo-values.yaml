@@ -1,0 +1,35 @@
+# LBT-106: Tempo 3.1.0 uses the native AWS SDK default credential chain.
+# LBT-172 declares the observability/tempo association; verify it in AWS before sync.
+replicas: 1
+serviceAccount:
+  create: true
+  name: tempo
+  automountServiceAccountToken: false
+tempo:
+  retention: 24h # Explicit chart default; final retention policy needs approval.
+  storage:
+    trace:
+      backend: s3
+      s3:
+        bucket: labbit-seoul-tempo-ktcloud4-sl
+        endpoint: s3.ap-northeast-2.amazonaws.com
+        region: ap-northeast-2
+        insecure: false
+        forcepathstyle: false
+      wal:
+        path: /var/tempo/wal
+  extraEnv:
+    - name: AWS_EC2_METADATA_DISABLED
+      value: "true"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+nodeSelector:
+  labbit.io/node-role: observability
+persistence:
+  enabled: true
+  storageClassName: gp3
+  size: 5Gi

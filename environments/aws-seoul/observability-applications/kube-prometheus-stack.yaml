@@ -1,0 +1,30 @@
+# Candidate only: not registered by the existing Local or Seoul root app.
+# Manual sync after Infra/Delivery preflight; no automated prune/self-heal.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-seoul-kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 91.8.0
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles:
+          - $values/environments/aws-seoul/platform/kube-prometheus-stack-values.yaml
+    - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
+      targetRevision: main
+      path: platform/02-observability/dashboards
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

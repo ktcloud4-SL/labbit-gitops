@@ -1,0 +1,123 @@
+crds:
+  create: false
+controller:
+  type: deployment
+  replicas: 1
+  nodeSelector:
+    labbit.io/node-role: observability
+serviceAccount:
+  create: true
+  name: alloy
+alloy:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  extraPorts:
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      protocol: TCP
+  configMap:
+    content: |
+      otelcol.receiver.otlp "saas" {
+        http {
+          endpoint = "0.0.0.0:4318"
+        }
+        output {
+          traces = [otelcol.exporter.otlphttp.tempo.input]
+        }
+      }
+
+      otelcol.exporter.otlphttp "tempo" {
+        client {
+          endpoint = "http://tempo.observability.svc.cluster.local:4318"
+        }
+      }
+
+      loki.source.kubernetes_events "observability" {
+        namespaces = ["observability", "labbit"]
+        log_format = "json"
+        forward_to = [loki.write.seoul.receiver]
+      }
+
+      discovery.kubernetes "backend" {
+        role = "pod"
+        namespaces {
+          names = ["labbit"]
+        }
+        selectors {
+          role = "pod"
+          label = "app.kubernetes.io/instance=backend"
+        }
+      }
+
+      discovery.relabel "backend_logs" {
+        targets = discovery.kubernetes.backend.targets
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          action = "keep"
+          regex = "common-app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label = "namespace"
+        }
+        rule {
+          target_label = "service"
+          replacement = "backend"
+        }
+      }
+
+      loki.source.kubernetes "backend" {
+        targets = discovery.relabel.backend_logs.output
+        forward_to = [loki.write.seoul.receiver]
+      }
+
+      loki.write "seoul" {
+        external_labels = {
+          cluster = "aws-seoul",
+          environment = "production",
+        }
+        endpoint {
+          url = "http://loki.observability.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+rbac:
+  create: true
+  namespaces:
+    - observability
+    - labbit
+  rules:
+    - apiGroups: [""]
+      resources: ["events"]
+      verbs: ["get", "list", "watch"]
+  clusterRules: []
+extraObjects:
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: alloy-labbit-logs
+      namespace: labbit
+    rules:
+      - apiGroups: [""]
+        resources: ["pods"]
+        verbs: ["get", "list", "watch"]
+      - apiGroups: [""]
+        resources: ["pods/log"]
+        verbs: ["get"]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: alloy-labbit-logs
+      namespace: labbit
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: alloy-labbit-logs
+    subjects:
+      - kind: ServiceAccount
+        name: alloy
+        namespace: observability
