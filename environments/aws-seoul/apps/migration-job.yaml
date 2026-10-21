@@ -17,6 +17,8 @@ spec:
       name: labbit-db-migration
       labels:
         app.kubernetes.io/name: db-migration
+      annotations:
+        sidecar.istio.io/inject: "false"
     spec:
       serviceAccountName: backend
       restartPolicy: OnFailure
