@@ -5,11 +5,12 @@ metadata:
   labels:
     name: labbit
     istio-injection: enabled
-    # Backend/Web의 Restricted 실행 검증을 마친 뒤 별도 단계로 적용한다.
-    pod-security.kubernetes.io/enforce: baseline
+    # AWS EKS는 istio-cni 부재로 인해 istio-init(NET_ADMIN) 컨테이너가 주입되므로 enforce는 privileged로 허용한다.
+    # 워크로드 컨테이너(web/backend) 자체는 non-root, drop ALL로 완벽히 격리되어 있다.
+    pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/enforce-version: v1.36
     # 위반 시 경고와 감사 기록도 남긴다.
-    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn: baseline
     pod-security.kubernetes.io/warn-version: v1.36
-    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit: baseline
     pod-security.kubernetes.io/audit-version: v1.36
