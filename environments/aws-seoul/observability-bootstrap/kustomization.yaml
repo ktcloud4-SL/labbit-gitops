@@ -1,0 +1,30 @@
+# Explicit user-approved first rollout while the AWS Grafana Secret is deferred.
+# This path is not watched by the existing root. Registration/sync remain manual.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../observability-applications
+patches:
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-.*
+    patch: |-
+      - op: replace
+        path: /spec/sources/1/targetRevision
+        value: be0747846b6dc135017711f2bf779c134b4a2a7b
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-kube-prometheus-stack
+    patch: |-
+      - op: replace
+        path: /spec/sources/2/targetRevision
+        value: be0747846b6dc135017711f2bf779c134b4a2a7b
+      - op: add
+        path: /spec/sources/0/helm/parameters
+        value:
+          - name: grafana.enabled
+            value: "false"

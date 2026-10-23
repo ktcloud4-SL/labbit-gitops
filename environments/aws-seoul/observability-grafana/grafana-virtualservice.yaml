@@ -1,0 +1,19 @@
+# Manual access component. Not included in the workload Kustomization:
+# first install the ALB host+source-IP rule, then register this VirtualService.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: grafana-observability
+  namespace: istio-system
+spec:
+  gateways:
+    - labbit-gateway
+  hosts:
+    - grafana.jinnythecloud.cloud
+  http:
+    - name: grafana
+      route:
+        - destination:
+            host: kube-prometheus-stack-grafana.observability.svc.cluster.local
+            port:
+              number: 80

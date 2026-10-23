@@ -1,0 +1,13 @@
+# An Application operation patch, NOT a Kubernetes resource/Kustomize resource.
+# Apply only after reviewing the registered Application's pinned sources.
+operation:
+  initiatedBy:
+    username: labbit-observability-rollout
+  sync:
+    prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - ClientSideApplyMigration=false
+    syncStrategy:
+      hook: {}

@@ -5,11 +5,15 @@ Set LABBIT_VERIFY_BINARIES=1 for config-only checks using pre-pulled images.
 """
 
 import copy
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -175,6 +179,138 @@ class AWSObservability(unittest.TestCase):
         for c in claims:
             self.assertEqual(c["storageClassName"], "gp3")
             self.assertEqual(c["accessModes"], ["ReadWriteOnce"])
+
+    def test_unregistered_gp3_prerequisite(self):
+        candidate = AWS / "observability-prerequisites" / "gp3-storageclass.yaml"
+        sc = load(candidate)
+        self.assertEqual(sc["apiVersion"], "storage.k8s.io/v1")
+        self.assertEqual(sc["kind"], "StorageClass")
+        self.assertEqual(sc["metadata"]["name"], "gp3")
+        self.assertEqual(sc["metadata"]["annotations"]["storageclass.kubernetes.io/is-default-class"], "false")
+        self.assertEqual(sc["provisioner"], "ebs.csi.aws.com")
+        self.assertEqual(sc["parameters"], {
+            "type": "gp3", "encrypted": "true", "csi.storage.k8s.io/fstype": "ext4",
+        })
+        self.assertEqual(sc["reclaimPolicy"], "Delete")
+        self.assertEqual(sc["volumeBindingMode"], "WaitForFirstConsumer")
+        self.assertIs(sc["allowVolumeExpansion"], True)
+        # Neither the existing root nor the manual candidates register this path.
+        for path in [ROOT / "bootstrap/root-app-aws-seoul.yaml", *sorted((AWS / "observability-applications").glob("*.yaml"))]:
+            app = load(path)
+            if app.get("kind") != "Application":
+                continue
+            for source in app["spec"]["sources"]:
+                if "path" in source:
+                    watched = ROOT / source["path"]
+                    self.assertFalse(candidate.is_relative_to(watched))
+
+    def test_no_grafana_bootstrap_pins_published_values(self):
+        rendered = run(["kubectl", "kustomize", str(AWS / "observability-bootstrap")])
+        apps = [d for d in yaml.safe_load_all(rendered) if d]
+        self.assertEqual(len(apps), 4)
+        for app in apps:
+            require_manual_application(app)
+            for source in app["spec"]["sources"][1:]:
+                self.assertEqual(source["targetRevision"], "be0747846b6dc135017711f2bf779c134b4a2a7b")
+        kps = next(a for a in apps if a["metadata"]["name"] == "platform-seoul-kube-prometheus-stack")
+        params = kps["spec"]["sources"][0]["helm"]["parameters"]
+        self.assertEqual(params, [{"name": "grafana.enabled", "value": "false"}])
+        manifests = run([
+            "helm", "template", "kube-prometheus-stack", str(self.chart_dir / "kube-prometheus-stack"),
+            "--namespace", "observability", "--kube-version", "1.36.0", "-f",
+            str(AWS / "platform/kube-prometheus-stack-values.yaml"), "--set", "grafana.enabled=false",
+        ])
+        docs = [d for d in yaml.safe_load_all(manifests) if d]
+        self.assertFalse(any(d["kind"] == "Deployment" and d["metadata"]["name"].endswith("-grafana") for d in docs))
+        self.assertNotIn("grafana-admin-credentials", manifests)
+
+    def test_bootstrap_sync_preserves_server_side_apply_and_hooks(self):
+        patch = load(AWS / "observability-bootstrap/sync-kube-prometheus-stack.patch.yaml")
+        sync = patch["operation"]["sync"]
+        self.assertIs(sync["prune"], False)
+        self.assertEqual(sync["syncStrategy"], {"hook": {}})
+        self.assertIn("ServerSideApply=true", sync["syncOptions"])
+        self.assertIn("ClientSideApplyMigration=false", sync["syncOptions"])
+        self.assertNotIn("force", sync)
+
+    def test_grafana_followup_only_changes_grafana_settings(self):
+        before = list(yaml.safe_load_all(run(["kubectl", "kustomize", str(AWS / "observability-bootstrap")])))
+        after = list(yaml.safe_load_all(run(["kubectl", "kustomize", str(AWS / "observability-grafana")])))
+        self.assertEqual(len(after), 4)
+        for old, new in zip(before, after):
+            require_manual_application(new)
+            if new["metadata"]["name"] == "platform-seoul-kube-prometheus-stack":
+                self.assertEqual(new["spec"]["sources"][0]["helm"]["parameters"], [{"name": "grafana.enabled", "value": "true"}])
+                old["spec"]["sources"][0]["helm"]["parameters"][0]["value"] = "true"
+                override = new["spec"]["sources"][0]["helm"].pop("valuesObject")
+                self.assertEqual(set(override), {"grafana"})
+                ini = override["grafana"]["grafana.ini"]
+                self.assertEqual(ini["server"]["root_url"], "https://grafana.jinnythecloud.cloud/")
+                self.assertIs(ini["security"]["cookie_secure"], True)
+                self.assertIs(ini["auth.anonymous"]["enabled"], False)
+                self.assertIs(ini["users"]["allow_sign_up"], False)
+            self.assertEqual(old, new)
+
+    def test_grafana_access_patch_is_scoped_and_idempotent(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("grafana_access", AWS / "observability-grafana/plan_alb_access.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        ingress = {"kind": "Ingress", "metadata": {
+            "name": "labbit-ingress", "namespace": "istio-system", "resourceVersion": "fixture",
+            "annotations": {"alb.ingress.kubernetes.io/ssl-redirect": "443",
+                            "alb.ingress.kubernetes.io/load-balancer-name": "labbit-seoul-alb"},
+        }, "spec": {"rules": [{"host": "labbit.jinnythecloud.cloud"}]}}
+        # Synthetic network input only: this test makes no cloud requests.
+        patch = module.build_patch(ingress, "8.8.8.8/32")
+        self.assertEqual(len(patch), 4)
+        self.assertEqual(patch[0], {"op": "test", "path": "/metadata/resourceVersion", "value": "fixture"})
+        self.assertEqual(patch[-1]["path"], "/spec/rules/-")
+        self.assertEqual(patch[-1]["value"]["host"], "grafana.jinnythecloud.cloud")
+        self.assertEqual(json.loads(patch[2]["value"])[0]["sourceIpConfig"]["values"], ["8.8.8.8/32"])
+        applied = copy.deepcopy(ingress)
+        for operation in patch[1:3]:
+            key = operation["path"].split("/", 3)[-1].replace("~1", "/")
+            applied["metadata"]["annotations"][key] = operation["value"]
+        applied["spec"]["rules"].append(patch[-1]["value"])
+        self.assertEqual(module.build_patch(applied, "8.8.8.8/32"), [])
+        with self.assertRaises(ValueError):
+            module.build_patch(applied, "1.1.1.1/32")
+        for invalid in ["0.0.0.0/0", "8.8.8.0/24", "10.0.0.1/32", "::/0"]:
+            with self.subTest(cidr=invalid), self.assertRaises(ValueError):
+                module.build_patch(ingress, invalid)
+        virtualservice = load(AWS / "observability-grafana/grafana-virtualservice.yaml")
+        self.assertEqual(virtualservice["spec"]["hosts"], ["grafana.jinnythecloud.cloud"])
+        self.assertEqual(virtualservice["spec"]["gateways"], ["labbit-gateway"])
+
+    def test_manual_secret_procedure_without_real_credentials(self):
+        guide = (AWS / "observability-prerequisites" / "README.md").read_text()
+        shell = next(block for block in re.findall(r"```bash\n(.*?)\n```", guide, re.S) if "python3 - <<'PY'" in block)
+        # Parse only: never executes kubectl or changes a Secret.
+        result = subprocess.run(["bash", "-n"], input=shell, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"$LABBIT_EKS_CONTEXT" create -f -', shell)
+        code = re.search(r"\n(import getpass\n.*?)\nPY\n", shell, re.S).group(1)
+        compiled = compile(code, "<documented-secret-input>", "exec")
+        output = io.StringIO()
+        # Synthetic offline inputs only; no terminal prompt or cloud call.
+        with mock.patch("getpass.getpass", side_effect=["fixture-user", "fixture-only", "fixture-only"]), contextlib.redirect_stdout(output):
+            exec(compiled, {})
+        secret = json.loads(output.getvalue())
+        self.assertEqual(secret["metadata"], {"name": "grafana-admin-credentials", "namespace": "observability"})
+        self.assertEqual(set(secret["stringData"]), {"admin-user", "admin-password"})
+        for inputs in [
+            ["fixture-user", "fixture-only", "different-fixture"],
+            ["fixture-user", "", ""],
+            EOFError(),
+            KeyboardInterrupt(),
+        ]:
+            with self.subTest(inputs=type(inputs).__name__):
+                output = io.StringIO()
+                with mock.patch("getpass.getpass", side_effect=inputs), contextlib.redirect_stdout(output):
+                    with self.assertRaises(SystemExit):
+                        exec(compiled, {})
+                self.assertEqual(output.getvalue(), "")
 
     def test_alloy_contract_and_namespace_scoped_rbac(self):
         config = self.config("alloy", "config.alloy")
