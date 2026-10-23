@@ -1,0 +1,30 @@
+# Follow-up phase: only use after the AWS admin Secret is provisioned.
+# Registration/sync are manual; the sources remain pinned to the reviewed candidate.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../observability-bootstrap
+patches:
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-kube-prometheus-stack
+    patch: |-
+      - op: replace
+        path: /spec/sources/0/helm/parameters/0/value
+        value: "true"
+      - op: add
+        path: /spec/sources/0/helm/valuesObject
+        value:
+          grafana:
+            grafana.ini:
+              server:
+                domain: grafana.jinnythecloud.cloud
+                root_url: https://grafana.jinnythecloud.cloud/
+              security:
+                cookie_secure: true
+              users:
+                allow_sign_up: false
+              auth.anonymous:
+                enabled: false

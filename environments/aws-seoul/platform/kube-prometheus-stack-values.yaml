@@ -1,0 +1,162 @@
+commonLabels:
+  monitoring.labbit.io/enabled: "true"
+# Managed EKS does not expose these control-plane endpoints to node scraping.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    replicas: 1
+    nodeSelector:
+      labbit.io/node-role: observability
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 256Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 1Gi
+grafana:
+  enabled: true
+  defaultDashboardsTimezone: Asia/Seoul
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        derivedFields:
+          - name: TraceID
+            datasourceUid: tempo
+            matcherRegex: '"trace_id":"([0-9a-fA-F]{32})"'
+            url: '$${__value.raw}'
+            urlDisplayLabel: View Trace
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: '-1m'
+          spanEndTimeShift: '1m'
+          tags:
+            - key: service.name
+              value: service
+          customQuery: true
+          query: '{cluster="aws-seoul",environment="production",namespace="labbit",service="backend"} | json | trace_id="$${__trace.traceId}"'
+  admin:
+    # Provision a distinct AWS credential; never copy the Local password.
+    existingSecret: grafana-admin-credentials
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: ClusterIP
+  serviceMonitor:
+    labels:
+      monitoring.labbit.io/enabled: "true"
+  deploymentStrategy:
+    type: Recreate
+  nodeSelector:
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  persistence:
+    enabled: true
+    storageClassName: gp3
+    accessModes: [ReadWriteOnce]
+    size: 2Gi
+kube-state-metrics:
+  replicas: 1
+  prometheus:
+    monitor:
+      additionalLabels:
+        monitoring.labbit.io/enabled: "true"
+  nodeSelector:
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+prometheus-node-exporter:
+  prometheus:
+    monitor:
+      additionalLabels:
+        monitoring.labbit.io/enabled: "true"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+prometheusOperator:
+  enabled: true
+  nodeSelector:
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+prometheus:
+  enabled: true
+  prometheusSpec:
+    replicas: 1
+    retention: 15d
+    retentionSize: 8GB
+    externalLabels:
+      cluster: aws-seoul
+      environment: production
+    nodeSelector:
+      labbit.io/node-role: observability
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+    ruleSelectorNilUsesHelmValues: false
+    ruleSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    podMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    ruleNamespaceSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    podMonitorNamespaceSelector: {}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
