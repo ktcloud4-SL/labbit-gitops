@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
+    repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
     targetRevision: main
     path: charts/common-app
     helm:
