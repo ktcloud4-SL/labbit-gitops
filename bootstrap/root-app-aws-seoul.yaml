@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
+    - repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
       targetRevision: main
       path: apps/aws-seoul
       directory:
