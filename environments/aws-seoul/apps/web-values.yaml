@@ -1,5 +1,7 @@
 # Web (Frontend SPA) AWS Seoul Values
 replicaCount: 1
+nodeSelector:
+  labbit.io/node-role: service
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
