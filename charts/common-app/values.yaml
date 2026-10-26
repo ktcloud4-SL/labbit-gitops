@@ -24,6 +24,11 @@ env: []
 # Pod 템플릿 주석. 값을 바꾸면 새 Pod가 배포된다.
 podAnnotations: {}
 
+# Scheduling is opt-in. Environment-specific values choose existing node labels.
+nodeSelector: {}
+affinity: {}
+tolerations: []
+
 # 일반 설정 파일 주입 (ConfigMap)
 config:
   enabled: false

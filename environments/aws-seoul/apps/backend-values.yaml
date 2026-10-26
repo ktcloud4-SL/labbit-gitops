@@ -1,5 +1,7 @@
 # Backend (Go API Server) AWS Seoul Values
 replicaCount: 1
+nodeSelector:
+  labbit.io/node-role: service
 image:
   repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
