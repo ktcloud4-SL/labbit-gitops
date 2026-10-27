@@ -1,0 +1,67 @@
+"""Guard the PR-only CI dependency triggers for Osaka DR proposal QA.
+
+The guard itself must rerun when changed inputs would make old PASS evidence
+stale. A new merge into main alone does not guarantee rerunning an old PR;
+reviewers must synchronize the PR branch and check its latest HEAD.
+"""
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[3]
+WORKFLOW = REPO / ".github/workflows/lbt59-osaka-render-qa.yml"
+
+
+def workflow():
+    with WORKFLOW.open("r", encoding="utf-8") as stream:
+        return yaml.safe_load(stream)
+
+
+def test_only_pull_request_to_main_can_trigger_this_offline_gate():
+    doc = workflow()
+    assert list(doc["on"]) == ["pull_request"]
+    assert doc["on"]["pull_request"]["branches"] == ["main"]
+    assert doc["permissions"] == {"contents": "read"}
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
+        "proposals/LBT-59-osaka-delivery/**",
+        ".github/workflows/lbt59-osaka-render-qa.yml",
+        "charts/common-app/**",
+        "environments/aws-seoul/apps/backend-values.yaml",
+        "environments/aws-seoul/apps/web-values.yaml",
+        "bootstrap/**",
+        "apps/**",
+        "environments/aws-osaka/**",
+    ],
+)
+def test_changes_to_each_test_dependency_trigger_gate(required):
+    patterns = workflow()["on"]["pull_request"]["paths"]
+    assert required in patterns
+
+
+def test_ci_still_renders_both_components_and_checks_manifests():
+    steps = workflow()["jobs"]["render"]["steps"]
+    commands = "\n".join(str(item.get("run", "")) for item in steps)
+    assert "pytest -q proposals/LBT-59-osaka-delivery/tests/" in commands
+    assert "helm lint charts/common-app" in commands
+    assert 'helm template "osaka-${name}" charts/common-app' in commands
+    assert "verify_helm_render.py" in commands
+    assert "kubectl apply" not in commands
+    assert "terraform apply" not in commands
+    assert "argocd app sync" not in commands
+
+
+def test_ci_does_not_consume_cloud_credentials():
+    doc = workflow()
+    serialized = WORKFLOW.read_text(encoding="utf-8")
+    assert "aws-actions/configure-aws-credentials" not in serialized
+    assert "AWS_ACCESS_KEY_ID" not in serialized
+    assert "secrets." not in serialized
+    assert all(
+        "write" not in str(permission)
+        for permission in doc.get("permissions", {}).values()
+    )
