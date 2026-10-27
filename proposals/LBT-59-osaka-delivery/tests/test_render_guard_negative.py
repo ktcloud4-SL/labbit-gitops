@@ -22,7 +22,7 @@ def fixture(component):
     env = [
         {"name": "LABBIT_PUBLIC_ORIGIN", "value": "https://unconfigured-dr-host.invalid"},
         {"name": "LABBIT_DATABASE_DSN_FILE", "value": "/var/secrets/labbit/db-dsn"},
-        {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime,worker"},
+        {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
     ] if component == "backend" else []
     return [
         {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name},
@@ -78,6 +78,9 @@ def mutate(component, change):
     elif change == "ingress":
         objects.append({"apiVersion": "networking.k8s.io/v1", "kind": "Ingress",
                         "metadata": {"name": "unsafe"}})
+    elif change == "worker-role":
+        assert component == "backend"
+        pod["containers"][0]["env"][2]["value"] = "api,realtime,worker"
     elif change == "origin":
         assert component == "backend"
         pod["containers"][0]["env"][0]["value"] = "https://labbit.jinnythecloud.cloud"
@@ -94,6 +97,11 @@ def mutate(component, change):
 def test_reject_unsafe_fixture(tmp_path, component, change):
     with pytest.raises(AssertionError):
         assert_manifest(tmp_path, component, mutate(component, change))
+
+
+def test_reject_active_worker_role(tmp_path):
+    with pytest.raises(AssertionError):
+        assert_manifest(tmp_path, "backend", mutate("backend", "worker-role"))
 
 
 def test_reject_live_seoul_origin(tmp_path):
