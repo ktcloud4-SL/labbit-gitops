@@ -6,6 +6,14 @@ name: LBT-59 Osaka DR inert Helm render QA
     paths:
       - 'proposals/LBT-59-osaka-delivery/**'
       - '.github/workflows/lbt59-osaka-render-qa.yml'
+      # Test inputs: changing Helm or Seoul baseline must trigger PR QA too.
+      - 'charts/common-app/**'
+      - 'environments/aws-seoul/apps/backend-values.yaml'
+      - 'environments/aws-seoul/apps/web-values.yaml'
+      # Catch accidental activation paths in this PR.
+      - 'bootstrap/**'
+      - 'apps/**'
+      - 'environments/aws-osaka/**'
 
 permissions:
   contents: read
