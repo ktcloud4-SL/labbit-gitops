@@ -29,7 +29,7 @@
 
 - 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
 - 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. **실제 Helm lint/template + manifest guard는 GitHub Actions에서 PASS**. 다만 Argo CD API에 해당 Application을 등록하거나 Argo의 manifest generation / cluster target을 검증하지는 않았음.
-- **현재 정적/합성 단위 검증 총 60개 pytest PASS** (기존 정적/안전 15 + 부정/정상 23 + Seoul↔Osaka 계약 3), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
+- **최신 HEAD 총 71개 pytest PASS** (이전 60 + CI 트리거·의존성 검증 11), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
 - 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
 
 
@@ -52,6 +52,14 @@
 - Also rejects **container `hostPort`**, unapproved Service/Deployment/ServiceAccount annotations (notably `eks.amazonaws.com/role-arn` and ExternalDNS hostname annotation), Pod annotations, out-of-scope namespace, `hostPID`/`hostIPC`, and unexpected Service/container port mappings.
 - New negative fixtures cover each of these bypass paths. They only assert the **draft** stays inert. An authorized Osaka implementation will need separately reviewed IAM/Pod Identity annotations and service exposure/ingress rules.
 - [GitHub Actions run #40495407493](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40495407493) **SUCCESS**: 60/60 pytest, Backend/Web `helm lint` 0 errors, `helm template` + rendered manifests validation PASS. This is NOT a Kubernetes API-server dry-run, Argo CD Sync, IAM policy evaluation, or DR test.
+## CI dependency coverage and revalidation rule
+
+- **Reason:** previously the PR-only workflow path filter watched only the proposal and workflow YAML. A change to the shared Helm chart or Seoul baseline values in the same PR could bypass tests that depend on those inputs.
+- The PR workflow now watches `charts/common-app/**`, both `environments/aws-seoul/apps/{backend,web}-values.yaml`, `bootstrap/**`, `apps/**`, `environments/aws-osaka/**`, the proposal tree and its own YAML. This increases CI coverage **when those files change in the PR**.
+- The active-manifest link detector now scans both `*.yaml` and `*.yml` in the real `bootstrap/` and `apps/` roots.
+- `tests/test_ci_triggers.py` ensures required paths, read-only permissions, PR-only trigger, offline Helm steps and absence of cloud credentials/deployment commands stay enforced.
+- **Important limitation:** A separate merge into the default branch does not guarantee automatic reruns on an already-open PR. Before review/merge or conversion to deployable artifacts, **synchronize with latest `main`, compare the reviewed source SHA, and verify PR HEAD checks again**. This workflow is still a **draft-proposal CI, not required production DR gate**.
+- [Latest validated run #40496452699](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40496452699): **71/71 pytest PASS**; Helm Lint Backend/Web 0 errors, Helm Template + rendered Deployment/Service/SA guard PASS. No AWS/EKS/Argo Sync/G5/G6 executed.
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
@@ -66,6 +74,6 @@
 - LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
 - LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
 - Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
-- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 최신 코드 기준 **60개 Python 단위 테스트 및 Helm Lint/Template/render 검증 PASS**. PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 최신 코드 기준 **71개 Python 단위 테스트 및 Helm Lint/Template/render 검증 PASS**. PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
