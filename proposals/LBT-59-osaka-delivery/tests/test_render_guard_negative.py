@@ -23,16 +23,24 @@ def fixture(component):
         {"name": "LABBIT_PUBLIC_ORIGIN", "value": "https://unconfigured-dr-host.invalid"},
         {"name": "LABBIT_DATABASE_DSN_FILE", "value": "/var/secrets/labbit/db-dsn"},
         {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
+        {"name": "LABBIT_ENVIRONMENT", "value": "production"},
+        {"name": "LABBIT_HTTP_ADDR", "value": ":8080"},
+        {"name": "LABBIT_ADMIN_ADDR", "value": ":9090"},
+        {"name": "LABBIT_SHUTDOWN_GRACE", "value": "10s"},
     ] if component == "backend" else []
     return [
         {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name},
          "spec": {"replicas": 0, "selector": {"matchLabels": labels},
                   "template": {"metadata": {"labels": labels}, "spec": {
                       "serviceAccountName": name, "automountServiceAccountToken": False,
+                      "securityContext": {"runAsNonRoot": True,
+                                          "seccompProfile": {"type": "RuntimeDefault"}},
                       "containers": [{"name": "common-app",
                                       "image": f"ghcr.io/ktcloud4-sl/{component}:" + (
                                           "sha-aaa99d8" if component == "backend" else "sha-5a8dd06"
                                       ), "securityContext": {"allowPrivilegeEscalation": False,
+                                                            "runAsUser": 100 if component == "backend" else 101,
+                                                            "runAsGroup": 101,
                                                             "capabilities": {"drop": ["ALL"]}},
                                       "env": env, "ports": [
                                           {"name": "http", "containerPort": 8080,
@@ -113,6 +121,33 @@ def mutate(component, change):
     elif change == "origin":
         assert component == "backend"
         pod["containers"][0]["env"][0]["value"] = "https://labbit.jinnythecloud.cloud"
+    elif change == "extra-env":
+        pod["containers"][0].setdefault("env", []).append(
+            {"name": "UNAPPROVED_CONFIG", "value": "enabled"})
+    elif change == "env-from":
+        pod["containers"][0]["envFrom"] = [
+            {"secretRef": {"name": "unexpected-external-secret"}}]
+    elif change == "command":
+        pod["containers"][0]["command"] = ["/bin/sh", "-c", "echo injected"]
+    elif change == "args":
+        pod["containers"][0]["args"] = ["--unknown-override"]
+    elif change == "linux-caps":
+        sec["capabilities"]["add"] = ["NET_ADMIN"]
+    elif change == "pod-root":
+        pod["securityContext"]["runAsNonRoot"] = False
+    elif change == "seccomp":
+        pod["securityContext"]["seccompProfile"]["type"] = "Unconfined"
+    elif change == "container-root":
+        sec["runAsUser"] = 0
+    elif change == "duplicate-env":
+        assert component == "backend"
+        pod["containers"][0]["env"].append(
+            {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime,worker"})
+    elif change == "env-valuefrom":
+        assert component == "backend"
+        pod["containers"][0]["env"][2] = {
+            "name": "LABBIT_RUNTIME_ROLES", "valueFrom": {
+                "configMapKeyRef": {"name": "unapproved", "key": "roles"}}}
     else:
         raise AssertionError("unknown mutation type")
     return objects
@@ -124,6 +159,8 @@ def mutate(component, change):
     "privileged", "hostnetwork", "initcontainer", "secret-volume", "ingress",
     "externalips", "hostport", "irsa-annotation", "external-dns-annotation",
     "namespace", "hostpid", "hostipc", "service-port", "pod-annotation",
+    "extra-env", "env-from", "command", "args", "linux-caps", "pod-root",
+    "seccomp", "container-root",
 ])
 def test_reject_unsafe_fixture(tmp_path, component, change):
     with pytest.raises(AssertionError):
@@ -138,3 +175,8 @@ def test_reject_active_worker_role(tmp_path):
 def test_reject_live_seoul_origin(tmp_path):
     with pytest.raises(AssertionError):
         assert_manifest(tmp_path, "backend", mutate("backend", "origin"))
+
+@pytest.mark.parametrize("change", ["duplicate-env", "env-valuefrom"])
+def test_reject_backend_env_role_overrides(tmp_path, change):
+    with pytest.raises(AssertionError):
+        assert_manifest(tmp_path, "backend", mutate("backend", change))
