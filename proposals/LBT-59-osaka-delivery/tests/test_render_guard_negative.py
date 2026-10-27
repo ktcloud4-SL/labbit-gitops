@@ -34,9 +34,14 @@ def fixture(component):
                                           "sha-aaa99d8" if component == "backend" else "sha-5a8dd06"
                                       ), "securityContext": {"allowPrivilegeEscalation": False,
                                                             "capabilities": {"drop": ["ALL"]}},
-                                      "env": env}]}}}},
+                                      "env": env, "ports": [
+                                          {"name": "http", "containerPort": 8080,
+                                           "protocol": "TCP"}]}]}}}},
         {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name},
-         "spec": {"type": "ClusterIP", "selector": labels}},
+         "spec": {"type": "ClusterIP", "selector": labels,
+                  "ports": [{"port": 8080 if component == "backend" else 80,
+                             "targetPort": 8080, "protocol": "TCP",
+                             "name": "http"}]}},
         {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": name},
          "automountServiceAccountToken": False},
     ]
@@ -65,6 +70,30 @@ def mutate(component, change):
         pod["serviceAccountName"] = "backend"
     elif change == "nodeport":
         objects[1]["spec"]["type"] = "NodePort"
+    elif change == "externalips":
+        objects[1]["spec"]["externalIPs"] = ["198.51.100.1"]
+    elif change == "hostport":
+        pod["containers"][0]["ports"][0]["hostPort"] = 8080
+    elif change == "irsa-annotation":
+        objects[2]["metadata"]["annotations"] = {
+            "eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/unsafe"
+        }
+    elif change == "external-dns-annotation":
+        objects[1]["metadata"]["annotations"] = {
+            "external-dns.alpha.kubernetes.io/hostname": "unsafe.example.com"
+        }
+    elif change == "namespace":
+        objects[0]["metadata"]["namespace"] = "kube-system"
+    elif change == "hostpid":
+        pod["hostPID"] = True
+    elif change == "hostipc":
+        pod["hostIPC"] = True
+    elif change == "service-port":
+        objects[1]["spec"]["ports"][0]["port"] = 443
+    elif change == "pod-annotation":
+        objects[0]["spec"]["template"]["metadata"]["annotations"] = {
+            "unsafe.labbit.io/override": "true"
+        }
     elif change == "automount":
         pod["automountServiceAccountToken"] = True
     elif change == "privileged":
@@ -93,6 +122,8 @@ def mutate(component, change):
 @pytest.mark.parametrize("change", [
     "replicas", "selector", "serviceaccount", "nodeport", "automount",
     "privileged", "hostnetwork", "initcontainer", "secret-volume", "ingress",
+    "externalips", "hostport", "irsa-annotation", "external-dns-annotation",
+    "namespace", "hostpid", "hostipc", "service-port", "pod-annotation",
 ])
 def test_reject_unsafe_fixture(tmp_path, component, change):
     with pytest.raises(AssertionError):
