@@ -23,6 +23,12 @@ def validate(path: str, component: str) -> None:
     for kind, obj in by_kind.items():
         assert obj["metadata"]["name"] == expected, f"{component}: {kind} resource name"
         assert not obj["metadata"].get("finalizers"), f"{component}: finalizer"
+        # No external-dns annotations, IRSA roles, or unapproved sync hooks
+        # may silently enter this deliberately inert proposal.
+        assert not obj["metadata"].get("annotations"), f"{component}: unapproved resource annotation"
+        assert obj["metadata"].get("namespace") in (None, "labbit"), (
+            f"{component}: unapproved resource namespace"
+        )
         assert not obj["metadata"].get("annotations", {}).get(
             "argocd.argoproj.io/hook"
         ), f"{component}: migration/sync hook"
@@ -37,6 +43,11 @@ def validate(path: str, component: str) -> None:
     assert sa.get("automountServiceAccountToken") is False
     assert not pod.get("initContainers"), f"{component}: unapproved initContainer"
     assert pod.get("hostNetwork") is not True, f"{component}: hostNetwork forbidden"
+    assert pod.get("hostPID") is not True, f"{component}: hostPID forbidden"
+    assert pod.get("hostIPC") is not True, f"{component}: hostIPC forbidden"
+    assert not dep["spec"]["template"]["metadata"].get("annotations"), (
+        f"{component}: unapproved Pod annotation"
+    )
     labels = dep["spec"]["template"]["metadata"]["labels"]
     selector = svc["spec"]["selector"]
     assert selector, f"{component}: empty Service selector"
@@ -44,10 +55,19 @@ def validate(path: str, component: str) -> None:
     assert dep["spec"]["selector"]["matchLabels"] == selector
     assert labels.get("app.kubernetes.io/instance") == expected
     assert svc["spec"]["type"] == "ClusterIP"
+    assert not svc["spec"].get("externalIPs"), f"{component}: externalIPs bypasses Service type"
+    expected_port = 8080 if component == "backend" else 80
+    assert svc["spec"]["ports"] == [{
+        "port": expected_port, "targetPort": 8080,
+        "protocol": "TCP", "name": "http",
+    }], f"{component}: Service port/targetPort unexpected"
 
     containers = pod["containers"]
     assert len(containers) == 1
     c = containers[0]
+    assert c["ports"] == [{
+        "name": "http", "containerPort": 8080, "protocol": "TCP",
+    }], f"{component}: unapproved container or host port"
     assert c["image"] == (
         "ghcr.io/ktcloud4-sl/backend:sha-aaa99d8"
         if component == "backend"
