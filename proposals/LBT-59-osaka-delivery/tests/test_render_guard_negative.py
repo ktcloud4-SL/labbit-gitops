@@ -45,6 +45,7 @@ def fixture(component):
          "spec": {"replicas": 0, "selector": {"matchLabels": labels},
                   "template": {"metadata": {"labels": labels}, "spec": {
                       "serviceAccountName": name, "automountServiceAccountToken": False,
+                      "imagePullSecrets": [{"name": "ghcr-secret"}],
                       "securityContext": {"runAsNonRoot": True,
                                           "seccompProfile": {"type": "RuntimeDefault"}},
                       "containers": [{"name": "common-app",
@@ -54,6 +55,14 @@ def fixture(component):
                                                             "runAsUser": 100 if component == "backend" else 101,
                                                             "runAsGroup": 101,
                                                             "capabilities": {"drop": ["ALL"]}},
+                                      "imagePullPolicy": "IfNotPresent",
+                                      "resources": (
+                                          {"requests": {"cpu": "100m", "memory": "128Mi"},
+                                           "limits": {"memory": "256Mi"}}
+                                          if component == "backend" else
+                                          {"requests": {"cpu": "50m", "memory": "64Mi"},
+                                           "limits": {"memory": "128Mi"}}
+                                      ),
                                       "env": env, **probes, "ports": [
                                           {"name": "http", "containerPort": 8080,
                                            "protocol": "TCP"}]}]}}}},
@@ -144,6 +153,23 @@ def mutate(component, change):
         pod["containers"][0]["livenessProbe"]["httpGet"]["path"] = "/"
     elif change == "wrong-readiness-port":
         pod["containers"][0]["readinessProbe"]["httpGet"]["port"] = 9091
+    elif change == "missing-pull-secret":
+        pod.pop("imagePullSecrets")
+    elif change == "extra-pull-secret":
+        pod["imagePullSecrets"].append({"name": "unknown-secret"})
+    elif change == "image-pull-policy":
+        pod["containers"][0]["imagePullPolicy"] = "Always"
+    elif change == "resource-request":
+        pod["containers"][0]["resources"]["requests"]["cpu"] = "500m"
+    elif change == "resource-limit":
+        pod["containers"][0]["resources"]["limits"]["memory"] = "1Gi"
+    elif change == "node-selector":
+        pod["nodeSelector"] = {"labbit.io/node-role": "backend"}
+    elif change == "affinity":
+        pod["affinity"] = {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {
+            "nodeSelectorTerms": []}}}
+    elif change == "tolerations":
+        pod["tolerations"] = [{"key": "unreviewed", "operator": "Exists"}]
     elif change == "env-from":
         pod["containers"][0]["envFrom"] = [
             {"secretRef": {"name": "unexpected-external-secret"}}]
@@ -183,6 +209,9 @@ def mutate(component, change):
     "seccomp", "container-root",
     "missing-liveness", "missing-readiness",
     "wrong-liveness-path", "wrong-readiness-port",
+    "missing-pull-secret", "extra-pull-secret", "image-pull-policy",
+    "resource-request", "resource-limit", "node-selector", "affinity",
+    "tolerations",
 ])
 def test_reject_unsafe_fixture(tmp_path, component, change):
     with pytest.raises(AssertionError):
