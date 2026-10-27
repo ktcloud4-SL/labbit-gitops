@@ -1,5 +1,10 @@
 # Observability platform configuration
 
+AWS Seoul의 2026-10-27 복구 상태는
+[`observability-restore`](../../environments/aws-seoul/observability-restore/README.md)와
+[실제 실행 증거](evidence/2026-10-27-AWS-observability-restore.md)를 참고한다.
+과거 초기 배포 기록과 현재 수동 Application source revision을 구분한다.
+
 This directory documents the observability platform components. Local
 environment overrides live under `environments/local/platform/`; upstream
 charts are not vendored into this repository.

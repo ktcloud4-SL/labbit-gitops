@@ -1,0 +1,30 @@
+# 2026-10-27 verified restoration. Manual registration/sync; not watched by root.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../observability-grafana
+patches:
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-.*
+    patch: |-
+      - op: replace
+        path: /spec/sources/1/repoURL
+        value: git@github.com:ktcloud4-SL/labbit-gitops.git
+      - op: replace
+        path: /spec/sources/1/targetRevision
+        value: c8be219c2a8a343cc7399e0fca028c5089b250c2
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-kube-prometheus-stack
+    patch: |-
+      - op: replace
+        path: /spec/sources/2/repoURL
+        value: git@github.com:ktcloud4-SL/labbit-gitops.git
+      - op: replace
+        path: /spec/sources/2/targetRevision
+        value: c8be219c2a8a343cc7399e0fca028c5089b250c2
