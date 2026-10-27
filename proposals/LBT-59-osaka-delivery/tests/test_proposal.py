@@ -83,9 +83,14 @@ def test_proposal_is_not_linked_from_active_gitops_manifests():
     forbidden = ("proposals/LBT-59-osaka-delivery", "osaka-backend", "osaka-web")
     # Any reference here could unexpectedly register this draft in a watched root.
     for active in ("bootstrap", "apps"):
-        for manifest in (repo_root / active).rglob("*.yaml"):
-            content = manifest.read_text(encoding="utf-8")
-            assert not any(token in content for token in forbidden), manifest
+        # Argo CD and Kubernetes repositories also use .yml; scan both.
+        manifest_paths = sorted(
+            set((repo_root / active).rglob("*.yaml"))
+            | set((repo_root / active).rglob("*.yml"))
+        )
+        for manifest in manifest_paths:
+            manifest_content = manifest.read_text(encoding="utf-8")
+            assert not any(token in manifest_content for token in forbidden), manifest
     # The proposal has not been promoted into a managed Osaka application.
     assert not (repo_root / "apps/aws-osaka").exists()
 
