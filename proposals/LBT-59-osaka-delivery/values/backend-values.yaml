@@ -1,0 +1,70 @@
+# LBT-59 PROPOSAL ONLY: fail-closed; not connected to active Argo.
+replicaCount: 0
+nodeSelector: {}
+affinity: {}
+image:
+  repository: ghcr.io/ktcloud4-sl/backend
+  pullPolicy: IfNotPresent
+  tag: sha-aaa99d8
+serviceAccount:
+  create: true
+  name: backend
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsUser: 100
+  runAsGroup: 101
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+metrics:
+  enabled: false
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+probes:
+  liveness:
+    enabled: true
+    path: /livez
+    port: 9090
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /readyz
+    port: 9090
+    initialDelaySeconds: 5
+    periodSeconds: 5
+env:
+  - name: LABBIT_ENVIRONMENT
+    value: production
+  # DO NOT scale up without fenced Writer/Worker/Provider operations and G5 approval.
+  - name: LABBIT_RUNTIME_ROLES
+    value: api,realtime,worker
+  - name: LABBIT_HTTP_ADDR
+    value: ':8080'
+  - name: LABBIT_ADMIN_ADDR
+    value: ':9090'
+  - name: LABBIT_PUBLIC_ORIGIN
+    value: https://unconfigured-dr-host.invalid
+  - name: LABBIT_DATABASE_DSN_FILE
+    value: /var/secrets/labbit/db-dsn
+  - name: LABBIT_SHUTDOWN_GRACE
+    value: 10s
+config:
+  enabled: false
+  mountPath: /etc/config
+  data: {}
+# Intentionally absent Osaka CSI mount until Data/Secret owner authorizes it.
+secretFileMounts: []
+imagePullSecrets:
+  - name: ghcr-secret
