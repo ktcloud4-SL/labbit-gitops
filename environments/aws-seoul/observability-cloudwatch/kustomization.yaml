@@ -1,0 +1,21 @@
+# Manual follow-up to the verified restoration. Does not change other stacks.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../observability-restore
+patches:
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-kube-prometheus-stack
+    patch: |-
+      - op: replace
+        path: /spec/sources/1/targetRevision
+        value: 7df9ce97dd77564838b2e5f3a09dc187d07d04bb
+      - op: replace
+        path: /spec/sources/2/targetRevision
+        value: 7df9ce97dd77564838b2e5f3a09dc187d07d04bb
+      - op: replace
+        path: /spec/sources/2/path
+        value: environments/aws-seoul/observability-dashboards
