@@ -8,7 +8,7 @@ image:
   tag: sha-5a8dd06
 serviceAccount:
   create: true
-  name: web
+  name: osaka-web
 podSecurityContext:
   runAsNonRoot: true
   seccompProfile:
