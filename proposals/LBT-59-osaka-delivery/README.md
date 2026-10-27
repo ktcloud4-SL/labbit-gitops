@@ -16,7 +16,7 @@
 
 - 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
 - 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. 그러나 이 프로젝트의 **실제 Helm/Argo 렌더 성공은 아직 테스트하지 않음**.
-- 로컬 동등 초안 YAML/PyYAML·pytest **15개 PASS** (기존 10 + values path 3 + SA 2)(기존 10 + 실제 values 참조 2 + target sentinel 1), 원격 GitHub 경로 재조회. 운영 적용 전에는 실제 클러스터/DNS/CSI/DB/Argo topology 승인 및 `helm template`, Rendered Service/Selector, Root 경로 격리를 확인.
+- **최신 GitHub Actions 38개 pytest PASS** (기존 정적/계약 검사 15개 + 위험 설정 반례 23개), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. **워크플로우 run #40489858977 (2026-10-27)**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
 - 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
 
 
@@ -33,13 +33,13 @@
 4. Restored DB Schema & single Writer; migration PreSync must NOT run automatically until a specific run/skip decision.
 5. Route53 FQDN retained versus separate DR Host; ACM TLS, ALB/Istio, Connector persisted `LABBIT_SAAS_BASE_URL`, WSS reconnect/HELLO/Terminal + File reattach.
 6. ProviderResource exact UUID Reconciliation and controlled mutation reopen; failback reverse sync, re-protection, cost cleanup.
-7. **Offline QA only**: `python -m pytest -q proposals/LBT-59-osaka-delivery/tests` (pytest/PyYAML required). After authorization separately run actual `helm template`, Argo diff / manual Sync review, Kubernetes manifest validation and real G5/G6 Drill.
+7. **Offline QA implemented**: `python -m pytest -q proposals/LBT-59-osaka-delivery/tests` (pytest/PyYAML), plus PR-only GitHub Actions Helm Lint/Template + actual rendered manifest guard. Before activation, the approved revision/cluster and role/data contract still require an additional deployable implementation, Argo diff/manual Sync review, live K8s validation and separate G5/G6 Drill.
 
 ## Jira/source linkage
 - LBT-152 predesign: https://samsunglions.atlassian.net/browse/LBT-152
 - LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
 - LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
 - Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
-- No automatic CI/helm check has yet run on this branch. Offline unit tests are not proof of G5/G6 acceptance.
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. Latest confirmed success: run #40489858977, 38/38 unit/negative tests and Helm Lint/Template/render verification. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
