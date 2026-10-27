@@ -8,15 +8,15 @@
 - D-24 Pilot Light vs Warm Standby **not decided**. LBT-56 #10808 recommends Warm Standby, marked as proposal. LBT-55 G4 remains IN PROGRESS.
 
 ## Draft structure
-- `argocd/*-application.yaml`: unique application names `osaka-backend` / `osaka-web`, no `syncPolicy` or prune/finalizer; revision and destination are **unresolved sentinels** that must never be replaced without approval. They refer to future `environments/aws-osaka/apps/*-values.yaml` locations, which are NOT created here.
+- `argocd/*-application.yaml`: unique application names `osaka-backend` / `osaka-web`, no `syncPolicy` or prune/finalizer; revision and destination are **unresolved sentinels** that must never be replaced without approval. They refer to the **existing** `proposals/LBT-59-osaka-delivery/values/*-values.yaml` files in this Draft branch. Future activation must use a separately reviewed `environments/aws-osaka/apps/` layout, not silently inherit these sentinels.
 - `values/*-values.yaml`: `replicaCount: 0`, no Osaka secrets/CSI, no live DNS binding. Backend Origin uses intentionally invalid `.invalid` host. Thus **do not scale up**. Image tags are the 10/27 source snapshot.
 - The existing Helm chart binds Service/Selectors to `.Release.Name`. No `helm.releaseName` override: Argo instance/service names may differ from Seoul `backend/web`. Validate rendered Service Names, Selector labels and Osaka VirtualService after the actual Argo topology is chosen.
 
 ## Draft QA 2026-10-27 — valueFiles 경로 보정
 
 - 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
-- 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. 그러나 이 프로젝트의 **실제 Helm/Argo 렌더 성공은 아직 테스트하지 않음**.
-- **최신 GitHub Actions 38개 pytest PASS** (기존 정적/계약 검사 15개 + 위험 설정 반례 23개), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. **워크플로우 run #40489858977 (2026-10-27)**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
+- 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. **실제 Helm lint/template + manifest guard는 GitHub Actions에서 PASS**. 다만 Argo CD API에 해당 Application을 등록하거나 Argo의 manifest generation / cluster target을 검증하지는 않았음.
+- **현재 정적/합성 단위 검증 총 41개 pytest PASS** (기존 정적/안전 15 + 부정/정상 23 + Seoul↔Osaka 계약 3), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
 - 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
 
 
@@ -25,6 +25,13 @@
 - 기존 proposal의 `serviceAccount.name: backend/web`은 동일 Kubernetes namespace를 쓰는 선택지에서 서울 ServiceAccount와 이름이 겹칠 수 있음.
 - **별도 Osaka 검토용 이름 `osaka-backend` / `osaka-web`을 제안**하여 리소스 충돌을 방지하되, 정식 운영 설정에서 이 이름을 유지할지는 **서빈님 Pod Identity/CSI association 설계와 맞춰 결정**. 아직 IAM/SA 생성·권한 승인 없음.
 - 로컬 회귀 테스트에는 두 이름 충돌 검사가 포함됨. 이 수정에도 replicas=0, Argo cluster/revision 미확정, 직접 Root 경로 밖 배치 등 비배포 정책은 유지.
+
+## Seoul → Osaka configuration drift contract (offline QA)
+
+- `tests/test_seoul_baseline_contract.py` compares current `environments/aws-seoul/apps/{backend,web}-values.yaml` with this PR's proposal values, **blocking unreviewed drift** in image tags, HTTP/metrics probe ports, service ports, runtime role/environment variables, resource requests/limits, Pod security context and pull secrets.
+- Known and **deliberately excluded** proposal differences: `replicaCount=0`, undecided `nodeSelector/affinity`, `osaka-*` ServiceAccount, Backend `metrics.enabled=false` and missing Seoul-specific `OTEL_*` env, absent Osaka DB CSI mount, invalid `.invalid` public origin. **These are incomplete features, not approved DR deployment defaults.**
+- **Before G5**, owner must configure Osaka observability/trace receiver, read-only-or-fenced standby Worker/Provider behavior, Pod Identity/CSI and DB URI, region-specific scheduling/Ingress/TLS/DNS, approve release SHA and test real Connector Terminal readiness. Copying Seoul Alloy/S3/Secrets endpoints without review is prohibited.
+- The inactive-Root check now scans the **real repository's** `bootstrap/` and `apps/` manifests rather than only checking nested proposal folders. It will fail if this proposal is unexpectedly wired into an active root. When reviewing against a newer Seoul `main` baseline, update/rebase and rerun the checks; an old successful run is not a guarantee against later production changes.
 
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
@@ -40,6 +47,6 @@
 - LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
 - LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
 - Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
-- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. Latest confirmed success: run #40489858977, 38/38 unit/negative tests and Helm Lint/Template/render verification. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 최신 코드 기준 **41개 Python 단위 테스트 및 Helm Lint/Template/render 검증 PASS**. PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
