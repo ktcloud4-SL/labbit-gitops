@@ -16,8 +16,15 @@
 
 - 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
 - 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. 그러나 이 프로젝트의 **실제 Helm/Argo 렌더 성공은 아직 테스트하지 않음**.
-- 로컬 동등 초안 YAML/PyYAML·pytest **13개 PASS**(기존 10 + 실제 values 참조 2 + target sentinel 1), 원격 GitHub 경로 재조회. 운영 적용 전에는 실제 클러스터/DNS/CSI/DB/Argo topology 승인 및 `helm template`, Rendered Service/Selector, Root 경로 격리를 확인.
+- 로컬 동등 초안 YAML/PyYAML·pytest **15개 PASS** (기존 10 + values path 3 + SA 2)(기존 10 + 실제 values 참조 2 + target sentinel 1), 원격 GitHub 경로 재조회. 운영 적용 전에는 실제 클러스터/DNS/CSI/DB/Argo topology 승인 및 `helm template`, Rendered Service/Selector, Root 경로 격리를 확인.
 - 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
+
+
+### ServiceAccount 충돌 완화
+
+- 기존 proposal의 `serviceAccount.name: backend/web`은 동일 Kubernetes namespace를 쓰는 선택지에서 서울 ServiceAccount와 이름이 겹칠 수 있음.
+- **별도 Osaka 검토용 이름 `osaka-backend` / `osaka-web`을 제안**하여 리소스 충돌을 방지하되, 정식 운영 설정에서 이 이름을 유지할지는 **서빈님 Pod Identity/CSI association 설계와 맞춰 결정**. 아직 IAM/SA 생성·권한 승인 없음.
+- 로컬 회귀 테스트에는 두 이름 충돌 검사가 포함됨. 이 수정에도 replicas=0, Argo cluster/revision 미확정, 직접 Root 경로 밖 배치 등 비배포 정책은 유지.
 
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
