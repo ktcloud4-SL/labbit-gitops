@@ -1,0 +1,21 @@
+# LBT-59 PROPOSAL ONLY. Never register this file in an active Root-App.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: osaka-backend
+  namespace: argocd
+  annotations:
+    labbit.io/dr-status: proposal-not-deployable
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
+    targetRevision: REPLACE_WITH_APPROVED_SHA
+    path: charts/common-app
+    helm:
+      valueFiles:
+        - ../../environments/aws-osaka/apps/backend-values.yaml
+  destination:
+    name: REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER
+    namespace: labbit
+  # No syncPolicy or finalizers: intentionally inert while DR strategy is unsettled.
