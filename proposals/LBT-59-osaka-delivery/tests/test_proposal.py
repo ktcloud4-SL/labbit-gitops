@@ -35,7 +35,7 @@ def test_inert_application_and_unresolved_target(name):
     assert a["spec"]["source"]["targetRevision"] == "REPLACE_WITH_APPROVED_SHA"
     assert a["spec"]["destination"]["name"] == "REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER"
     assert a["spec"]["source"]["helm"]["valueFiles"] == [
-        f"../../environments/aws-osaka/apps/{name}-values.yaml"
+        f"../../proposals/LBT-59-osaka-delivery/values/{name}-values.yaml"
     ]
     assert "releaseName" not in a["spec"]["source"]["helm"]
 
@@ -82,3 +82,22 @@ def test_nonroot_baseline_is_retained():
         assert y["securityContext"]["allowPrivilegeEscalation"] is False
         assert "ALL" in y["securityContext"]["capabilities"]["drop"]
         assert "kind" not in y
+
+
+@pytest.mark.parametrize("name", ["backend", "web"])
+def test_valuefiles_point_to_existing_proposal_not_future_activation_path(name):
+    app = load(f"argocd/{name}-application.yaml")
+    values = app["spec"]["source"]["helm"]["valueFiles"]
+    assert values == [f"../../proposals/LBT-59-osaka-delivery/values/{name}-values.yaml"]
+    # The actual file is reviewed in this PR; avoid an intentionally missing
+    # future environments/aws-osaka file hiding Helm renderer problems.
+    proposal_values = ROOT / "values" / f"{name}-values.yaml"
+    assert proposal_values.is_file()
+    assert load(f"values/{name}-values.yaml")["replicaCount"] == 0
+
+
+def test_target_sentinels_remain_unresolved_until_explicit_approval():
+    for name in ("backend", "web"):
+        app = load(f"argocd/{name}-application.yaml")
+        assert app["spec"]["source"]["targetRevision"].startswith("REPLACE_")
+        assert app["spec"]["destination"]["name"].startswith("REPLACE_")
