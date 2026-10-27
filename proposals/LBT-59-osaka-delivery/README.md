@@ -74,6 +74,14 @@
 - **검증:** [PR HEAD Actions #40515554053](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40515554053) `pytest 89/89 PASS`; Backend/Web Lint 0 failed + Template/Render Guard PASS. Test 수 증가는 없지만 **CI 검증 입력이 실제 Argo 선언과 일치하도록 개선**했다.
 - **범위의 경계:** 이것은 Argo Application 구조를 읽는 오프라인 Helm 검증일 뿐, Argo CD server-side manifest generation, Repository auth, EKS IAM/CSI/Ingress, DR 실측은 수행하지 않았다. Replica 0, invalid Origin, 승인 전 Cluster/Git SHA sentinel과 Draft 상태는 유지한다.
 
+## 추가 교차 감사 · Release Security Scan / Argo Bootstrap (2026-10-27)
+
+> **비배포 Draft에 적용할 '승인 전 확인사항'일 뿐, G5 Entry 자체를 이 PR에서 확정하지 않는다.**
+
+- **Upstream 보안 스캔과 Helm QA를 구별:** 이 Draft가 참조하는 Backend 이미지 스냅샷 `sha-aaa99d8`은 `labbit-app` 커밋 `aaa99d80c434910357007882bdbc614de8f1109d`을 가리킨다. 같은 커밋의 [Security Scan #40459389763](https://github.com/ktcloud4-SL/labbit-app/actions/runs/40459389763)은 Trivy/Hadolint PASS, **Gitleaks FAIL**. 스캔 로그의 809개 탐지는 대부분 증거 폴더(804건)로, **실제 비밀 유출 809건으로 확정된 것이 아니다**. 그러나 원인 분류/비밀정보 교체 필요 여부가 확인되기 전까지 이미지를 **G5 승인 완료 릴리스로 격상하지 않는다**. CI 89/89 PASS는 LBT-59의 오프라인 *렌더 설정*만 검증한다. [Jira LBT-33 후속 댓글 #10817](https://samsunglions.atlassian.net/browse/LBT-33?focusedCommentId=10817)에 민감값 없는 분석과 담당 검토 요청 기록.
+- **Argo 관리 주체 미확정:** [Infra PR #27](https://github.com/ktcloud4-SL/labbit-infra/pull/27)은 서울 EKS Terraform `helm_release.argocd` 설치·gitops 노드 배치를 제안한 **미병합** 변경이다. 이미 수동 설치된 Argo CD 리소스와 Terraform 리소스 소유권 충돌 가능성을 PR 자체가 명시한다. 이 작업은 `Seoul 02-cluster`에 관한 것이며 **Osaka Argo bootstrap이 구현/승인됐다는 뜻이 아니다**. G5 전 진욱·서빈 Infra Owner가 기존/신규 Argo 설치, State/Helm Release 소유권, Root App 및 각 target Cluster를 구체적으로 결정해야 한다.
+- **후속 판단:** G4 기준선 → 실제 배포할 digest/상위 CI 보안결과 검토 → Osaka Argo 설치/관리/대상 합의 → 별도 승인된 활성화 PR + 환경 실증. 이번 문서 변경은 코드 배포나 AWS 접속을 수행하지 않는다.
+
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
