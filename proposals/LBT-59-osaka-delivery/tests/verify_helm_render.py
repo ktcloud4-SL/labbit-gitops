@@ -40,6 +40,15 @@ def validate(path: str, component: str) -> None:
     pod = dep["spec"]["template"]["spec"]
     assert pod["serviceAccountName"] == sa["metadata"]["name"]
     assert pod.get("automountServiceAccountToken") is False
+    # The chart must preserve the approved registry pull reference. This only
+    # validates rendered YAML, not that the Secret exists in Osaka.
+    assert pod.get("imagePullSecrets") == [{"name": "ghcr-secret"}], (
+        f"{component}: unapproved or missing imagePullSecrets in rendered Pod"
+    )
+    # No Osaka scheduler placement contract has been approved yet.
+    assert not pod.get("nodeSelector"), f"{component}: unapproved nodeSelector"
+    assert not pod.get("affinity"), f"{component}: unapproved affinity"
+    assert not pod.get("tolerations"), f"{component}: unapproved tolerations"
     assert sa.get("automountServiceAccountToken") is False
     assert not pod.get("initContainers"), f"{component}: unapproved initContainer"
     assert pod.get("hostNetwork") is not True, f"{component}: hostNetwork forbidden"
@@ -72,6 +81,19 @@ def validate(path: str, component: str) -> None:
         "ghcr.io/ktcloud4-sl/backend:sha-aaa99d8"
         if component == "backend"
         else "ghcr.io/ktcloud4-sl/web:sha-5a8dd06"
+    )
+    assert c.get("imagePullPolicy") == "IfNotPresent", (
+        f"{component}: unexpected image pull policy"
+    )
+    expected_resources = (
+        {"requests": {"cpu": "100m", "memory": "128Mi"},
+         "limits": {"memory": "256Mi"}}
+        if component == "backend" else
+        {"requests": {"cpu": "50m", "memory": "64Mi"},
+         "limits": {"memory": "128Mi"}}
+    )
+    assert c.get("resources") == expected_resources, (
+        f"{component}: unreviewed resource limits or requests"
     )
     # A Helm chart change must not silently drop or retarget the exact
     # readiness/liveness probes inherited from the reviewed Seoul contract.
