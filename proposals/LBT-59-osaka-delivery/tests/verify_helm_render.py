@@ -63,7 +63,8 @@ def validate(path: str, component: str) -> None:
         env = {x["name"]: x.get("value") for x in c.get("env", [])}
         assert env["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
         assert env["LABBIT_DATABASE_DSN_FILE"] == "/var/secrets/labbit/db-dsn"
-        assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime,worker"
+        assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime"
+        assert "worker" not in env["LABBIT_RUNTIME_ROLES"].split(",")
 
     assert "labbit-seoul-alb" not in raw
     assert "labbit.jinnythecloud.cloud" not in raw
