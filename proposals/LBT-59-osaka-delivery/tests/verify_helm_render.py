@@ -1,0 +1,74 @@
+"""Validate actual Helm-rendered *inert* Osaka DR candidate manifests.
+
+Usage: python tests/verify_helm_render.py /tmp/osaka-backend.yaml /tmp/osaka-web.yaml
+Helm rendering is separate from real AWS/Argo/Kubernetes acceptance.
+"""
+from pathlib import Path
+import sys
+
+import yaml
+
+
+def validate(path: str, component: str) -> None:
+    raw = Path(path).read_text(encoding="utf-8")
+    documents = [d for d in yaml.safe_load_all(raw) if d is not None]
+    assert documents, f"{component}: Helm output is empty"
+    allowed = {"Deployment", "Service", "ServiceAccount"}
+    kinds = {d.get("kind") for d in documents}
+    assert kinds == allowed, f"{component}: unexpected kinds {sorted(kinds)}"
+    assert len(documents) == len(allowed), f"{component}: duplicate objects"
+
+    by_kind = {d["kind"]: d for d in documents}
+    expected = f"osaka-{component}"
+    for kind, obj in by_kind.items():
+        assert obj["metadata"]["name"] == expected, f"{component}: {kind} resource name"
+        assert not obj["metadata"].get("finalizers"), f"{component}: finalizer"
+        assert not obj["metadata"].get("annotations", {}).get(
+            "argocd.argoproj.io/hook"
+        ), f"{component}: migration/sync hook"
+
+    dep = by_kind["Deployment"]
+    svc = by_kind["Service"]
+    sa = by_kind["ServiceAccount"]
+    assert dep["spec"]["replicas"] == 0, f"{component}: unsafe replica count"
+    pod = dep["spec"]["template"]["spec"]
+    assert pod["serviceAccountName"] == sa["metadata"]["name"]
+    assert pod.get("automountServiceAccountToken") is False
+    assert sa.get("automountServiceAccountToken") is False
+    labels = dep["spec"]["template"]["metadata"]["labels"]
+    selector = svc["spec"]["selector"]
+    assert selector, f"{component}: empty Service selector"
+    assert all(labels.get(k) == v for k, v in selector.items())
+    assert dep["spec"]["selector"]["matchLabels"] == selector
+    assert labels.get("app.kubernetes.io/instance") == expected
+    assert svc["spec"]["type"] == "ClusterIP"
+
+    containers = pod["containers"]
+    assert len(containers) == 1
+    c = containers[0]
+    assert c["image"] == (
+        "ghcr.io/ktcloud4-sl/backend:sha-aaa99d8"
+        if component == "backend"
+        else "ghcr.io/ktcloud4-sl/web:sha-5a8dd06"
+    )
+    assert c["securityContext"]["allowPrivilegeEscalation"] is False
+    assert "ALL" in c["securityContext"]["capabilities"]["drop"]
+
+    assert not pod.get("volumes"), f"{component}: secret or data volume before approval"
+    assert not c.get("volumeMounts"), f"{component}: mounted volume before approval"
+    if component == "backend":
+        env = {x["name"]: x.get("value") for x in c.get("env", [])}
+        assert env["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
+        assert env["LABBIT_DATABASE_DSN_FILE"] == "/var/secrets/labbit/db-dsn"
+        assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime,worker"
+
+    assert "labbit-seoul-alb" not in raw
+    assert "labbit.jinnythecloud.cloud" not in raw
+    print(f"OK {component}: rendered only inert Deployment/Service/ServiceAccount")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("expected two pre-rendered YAML files (backend, web)")
+    validate(sys.argv[1], "backend")
+    validate(sys.argv[2], "web")
