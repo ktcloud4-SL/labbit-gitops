@@ -89,6 +89,13 @@
 - **시험:** Backend/Web 각각 Probe 누락 2종과 Path/Port 변조 2종, 총 **8개 부정 회귀 테스트 추가**. [GitOps PR #89 HEAD Actions #40525227727](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40525227727) **97/97 pytest PASS**, Backend/Web Helm Lint·Template·Rendered Guard SUCCESS. 이전 89개 통과는 변경 전 HEAD의 이력이다.
 - **범위 제한:** Pod replica 0이고 실제 애플리케이션 기동·Probe endpoint 응답·Osaka Argo/EKS/DB/TLS/DNS/WSS/DR G5/G6 **미검증**. 장애 복구 RTO/RPO 성공 근거로 쓰지 않는다.
 
+## 2026-10-28 · Registry Pull·Placement·Resource 렌더 보호 (113개 테스트)
+
+- **실제 차이:** 기존 values 비교는 `imagePullSecrets: ghcr-secret`, `image.pullPolicy: IfNotPresent`, 요청량·메모리 제한, 승인 전 node/affinity/toleration 설정을 검토했지만, Helm Chart 수정 후 **실제 Deployment/Pod 최종 렌더링에서 그 값이 누락·변경되는 경우**는 Render Guard가 직접 거부하지 않았다.
+- **보완:** 승인 전 Snapshot Pod에서 `imagePullSecrets=[{"name":"ghcr-secret"}]`만 허용, `imagePullPolicy=IfNotPresent` 확인, Backend Requests(cpu 100m / memory 128Mi)·Limits(memory 256Mi), Web Requests(cpu 50m / memory 64Mi)·Limits(memory 128Mi)를 렌더 결과에서 비교. 미승인 `nodeSelector/affinity/tolerations`를 거부한다.
+- **부정 회귀:** Secret Ref 제거/추가, Pull Policy 변경, Resource 요청·제한 임의 변경, Placement 주입 등 Backend/Web 각각 8개 = 16개 추가. [Actions #40540389494](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40540389494)에서 **113/113 PASS + 두 컴포넌트 Helm Lint/Template/Render Guard PASS**.
+- **해석 제한:** Registry Secret의 **실제 Osaka 존재·권한·GHCR 인증 성공·ImagePullBackOff 해소**, Scheduler 배치 가능, RDS/CSI/WSS/DR 정상 동작은 **미검증**. PR은 Root 경로 밖 Draft / Replica 0 / 실제 배포 0건이며, 실배포시 Infra 담당의 Pull Secret 준비 및 전략별 Placement 결정이 필수다.
+
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
@@ -103,6 +110,6 @@
 - LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
 - LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
 - Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
-- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 이전 71개는 과거 HEAD 검증 수치이며, 현재 HEAD는 **97/97 Python 테스트 + Helm Lint/Template/Render Guard PASS** ([Actions #40525227727](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40525227727)). PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 이전 71개는 과거 HEAD 검증 수치이며, 현재 HEAD는 **113/113 Python 테스트 + Helm Lint/Template/Render Guard PASS** ([Actions #40540389494](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40540389494)). PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
