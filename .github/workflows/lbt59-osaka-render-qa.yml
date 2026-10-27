@@ -45,11 +45,42 @@ jobs:
         run: |
           set -euo pipefail
           for name in backend web; do
-            values="proposals/LBT-59-osaka-delivery/values/${name}-values.yaml"
-            helm lint charts/common-app --values "$values"
-            helm template "osaka-${name}" charts/common-app \
+            # Resolve actual Argo Application helm.valueFiles; the old command
+            # only rendered a separately hardcoded values path.
+            python - "$name" > "$RUNNER_TEMP/lbt59-inputs-$name.txt" <<'PY'
+          import sys
+          from pathlib import Path
+          import yaml
+
+          component = sys.argv[1]
+          assert component in ("backend", "web")
+          repo = Path.cwd().resolve()
+          app = yaml.safe_load(
+              (repo / f"proposals/LBT-59-osaka-delivery/argocd/{component}-application.yaml")
+              .read_text(encoding="utf-8")
+          )
+          source = app["spec"]["source"]
+          assert source["repoURL"] == "git@github.com:ktcloud4-SL/labbit-gitops.git"
+          assert source["targetRevision"] == "REPLACE_WITH_APPROVED_SHA"
+          assert app["spec"]["destination"]["name"] == "REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER"
+          chart = (repo / source["path"]).resolve()
+          value_files = source["helm"]["valueFiles"]
+          assert len(value_files) == 1
+          values = (chart / value_files[0]).resolve()
+          assert chart == (repo / "charts/common-app").resolve()
+          assert values == (repo / f"proposals/LBT-59-osaka-delivery/values/{component}-values.yaml").resolve()
+          assert values.is_file()
+          print(chart.relative_to(repo))
+          print(values.relative_to(repo))
+          PY
+            inputs_file="$RUNNER_TEMP/lbt59-inputs-$name.txt"
+            test "$(wc -l < "$inputs_file")" -eq 2
+            chart="$(sed -n '1p' "$inputs_file")"
+            values="$(sed -n '2p' "$inputs_file")"
+            helm lint "$chart" --values "$values"
+            helm template "osaka-$name" "$chart" \
               --namespace labbit --values "$values" \
-              > "/tmp/lbt59-osaka-${name}.yaml"
+              > "/tmp/lbt59-osaka-$name.yaml"
           done
       - name: Verify actual Helm-rendered Service and Deployment wiring
         run: |
