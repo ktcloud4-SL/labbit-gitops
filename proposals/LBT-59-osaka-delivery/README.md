@@ -60,6 +60,13 @@
 - `tests/test_ci_triggers.py` ensures required paths, read-only permissions, PR-only trigger, offline Helm steps and absence of cloud credentials/deployment commands stay enforced.
 - **Important limitation:** A separate merge into the default branch does not guarantee automatic reruns on an already-open PR. Before review/merge or conversion to deployable artifacts, **synchronize with latest `main`, compare the reviewed source SHA, and verify PR HEAD checks again**. This workflow is still a **draft-proposal CI, not required production DR gate**.
 - [Latest validated run #40496452699](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40496452699): **71/71 pytest PASS**; Helm Lint Backend/Web 0 errors, Helm Template + rendered Deployment/Service/SA guard PASS. No AWS/EKS/Argo Sync/G5/G6 executed.
+## 2026-10-27 · Render Guard 추가 보강 (89건)
+
+- **새로 확인한 범위 공백:** 공통 Helm Chart는 `extraEnv`를 지원하고, 이전 Render Guard는 `env`를 dictionary로 변환하여 마지막 `LABBIT_RUNTIME_ROLES` 값만 검사했다. 중복 환경변수나 `envFrom`, 실행 `command/args` override는 불분명하거나 위험한 런타임 구성인데도 통과할 수 있었다. 이는 **검사기의 누락**이지 실제 운영 취약점이 발생했다는 증거가 아니다.
+- **보완:** Backend의 승인되지 않은 환경변수·중복 이름·`valueFrom`·`envFrom`을 차단하고, Web에는 임의 환경변수를 허용하지 않는다. 컨테이너 실행 명령/인자 재정의, Linux 추가 capability, `runAsUser/runAsGroup`, Pod `runAsNonRoot/seccompProfile` 임의 변경도 거부한다. 이 값은 **배포 가능한 운영 정책이 아니라 현재 비배포 Draft의 고정 기준**이다.
+- **검증:** 새 음성/양성 Fixture 18건 포함, 기존 71 → **89/89 pytest PASS**. [Actions #40513206210](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40513206210)에서 Backend/Web Helm Lint·Template·렌더 manifest guard 모두 SUCCESS.
+- **활성화 판단:** 아직 Replica 0, Worker 없음, invalid Origin, 승인된 Osaka Argo target/DB CSI/IAM 미확정. 실제 Region DR/G5/G6 실행·Fencing·RTO/RPO는 **미실행**. 팀 승인 후 새로운 배포 구현과 별도 검증이 필요하다.
+
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
