@@ -12,11 +12,24 @@
 - `values/*-values.yaml`: `replicaCount: 0`, no Osaka secrets/CSI, no live DNS binding. Backend Origin uses intentionally invalid `.invalid` host. Thus **do not scale up**. Image tags are the 10/27 source snapshot.
 - The existing Helm chart binds Service/Selectors to `.Release.Name`. No `helm.releaseName` override: Argo instance/service names may differ from Seoul `backend/web`. Validate rendered Service Names, Selector labels and Osaka VirtualService after the actual Argo topology is chosen.
 
+## Standby roles vs DR recovery activation (LBT-59)
+
+**Backend source verification:** [app.go](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/app/app.go) parses `LABBIT_RUNTIME_ROLES`. When `worker` is present, it constructs a Provision Executor through the co-located Connector Router. This is not a cloud-region Fencing mechanism.
+
+| Phase | Draft roles / replicas | What is actually permitted |
+| --- | --- | --- |
+| Current unregistered proposal | `api,realtime` / **0 replicas** | No pods, no background Worker; Argo cluster and revision unresolved. **NOT deployable.** |
+| Future Warm Standby (design only) | Worker remains **absent** until explicit approval | Health/readiness and limited service scope must be agreed. API/readiness/Connector may still mutate shared state: **role split alone is not safe DB/Provider fencing**. |
+| Operator-approved Failover (not implemented here) | Worker inclusion/activation only after fencing + DB authority + Reconciliation Gate | Must use separately approved manifest/PR, verified single Writer and no duplicate Provider Mutation. Do not change this draft's replicas alone. |
+| Failback (not implemented here) | Suspend/Drain active Worker and Provider Mutation BEFORE reverse DB cutover | Requires explicit single-writer validation, state replay, DNS/WSS recovery and reprotection evidence. |
+
+**CI controls:** current proposal values must use `api,realtime` exactly, and actual rendered backend container must not include `worker`. Negative fixture with `api,realtime,worker` is rejected. These tests safeguard the **proposal** only; they do not implement distributed fencing or guarantee client API writes are disabled.
+
 ## Draft QA 2026-10-27 — valueFiles 경로 보정
 
 - 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
 - 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. **실제 Helm lint/template + manifest guard는 GitHub Actions에서 PASS**. 다만 Argo CD API에 해당 Application을 등록하거나 Argo의 manifest generation / cluster target을 검증하지는 않았음.
-- **현재 정적/합성 단위 검증 총 41개 pytest PASS** (기존 정적/안전 15 + 부정/정상 23 + Seoul↔Osaka 계약 3), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
+- **현재 정적/합성 단위 검증 총 42개 pytest PASS** (기존 정적/안전 15 + 부정/정상 23 + Seoul↔Osaka 계약 3), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
 - 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
 
 
@@ -47,6 +60,6 @@
 - LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
 - LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
 - Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
-- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 최신 코드 기준 **41개 Python 단위 테스트 및 Helm Lint/Template/render 검증 PASS**. PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 최신 코드 기준 **42개 Python 단위 테스트 및 Helm Lint/Template/render 검증 PASS**. PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
