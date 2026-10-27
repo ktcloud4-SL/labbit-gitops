@@ -101,3 +101,10 @@ def test_target_sentinels_remain_unresolved_until_explicit_approval():
         app = load(f"argocd/{name}-application.yaml")
         assert app["spec"]["source"]["targetRevision"].startswith("REPLACE_")
         assert app["spec"]["destination"]["name"].startswith("REPLACE_")
+
+
+@pytest.mark.parametrize("name", ["backend", "web"])
+def test_serviceaccount_names_do_not_overlap_seoul_resources(name):
+    values = load(f"values/{name}-values.yaml")
+    assert values["serviceAccount"]["create"] is True
+    assert values["serviceAccount"]["name"] == f"osaka-{name}"
