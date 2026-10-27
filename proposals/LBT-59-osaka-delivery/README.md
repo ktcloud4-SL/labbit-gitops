@@ -82,6 +82,13 @@
 - **Argo 관리 주체 미확정:** [Infra PR #27](https://github.com/ktcloud4-SL/labbit-infra/pull/27)은 서울 EKS Terraform `helm_release.argocd` 설치·gitops 노드 배치를 제안한 **미병합** 변경이다. 이미 수동 설치된 Argo CD 리소스와 Terraform 리소스 소유권 충돌 가능성을 PR 자체가 명시한다. 이 작업은 `Seoul 02-cluster`에 관한 것이며 **Osaka Argo bootstrap이 구현/승인됐다는 뜻이 아니다**. G5 전 진욱·서빈 Infra Owner가 기존/신규 Argo 설치, State/Helm Release 소유권, Root App 및 각 target Cluster를 구체적으로 결정해야 한다.
 - **후속 판단:** G4 기준선 → 실제 배포할 digest/상위 CI 보안결과 검토 → Osaka Argo 설치/관리/대상 합의 → 별도 승인된 활성화 PR + 환경 실증. 이번 문서 변경은 코드 배포나 AWS 접속을 수행하지 않는다.
 
+## 2026-10-27 · 렌더된 Health Probe 보호 (97개 테스트)
+
+- **실제 검사 공백:** 기존 `test_seoul_baseline_contract.py`는 values의 Probe 설정이 Seoul과 같은지 비교했지만, `verify_helm_render.py`는 **Helm이 최종 Deployment에 liveness/readiness HTTP Probe를 출력했는지** 검증하지 않았다. 공통 Chart의 템플릿이 실수로 Probe 블록을 누락하면 이전 Render Guard에서는 PASS할 수 있었다.
+- **보완:** 실제 Helm Manifest에서 Backend liveness `/livez:9090` (지연 10초·주기 10초), readiness `/readyz:9090` (지연 5초·주기 5초), Web liveness `/healthz:8080` (지연 5초·주기 10초), readiness `/healthz:8080` (지연 3초·주기 5초)를 **정확히 일치 비교**한다. 값 임의 변경은 이 비배포 초안에서 Fail-Closed.
+- **시험:** Backend/Web 각각 Probe 누락 2종과 Path/Port 변조 2종, 총 **8개 부정 회귀 테스트 추가**. [GitOps PR #89 HEAD Actions #40525227727](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40525227727) **97/97 pytest PASS**, Backend/Web Helm Lint·Template·Rendered Guard SUCCESS. 이전 89개 통과는 변경 전 HEAD의 이력이다.
+- **범위 제한:** Pod replica 0이고 실제 애플리케이션 기동·Probe endpoint 응답·Osaka Argo/EKS/DB/TLS/DNS/WSS/DR G5/G6 **미검증**. 장애 복구 RTO/RPO 성공 근거로 쓰지 않는다.
+
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
@@ -96,6 +103,6 @@
 - LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
 - LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
 - Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
-- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 최신 코드 기준 **71개 Python 단위 테스트 및 Helm Lint/Template/render 검증 PASS**. PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 이전 71개는 과거 HEAD 검증 수치이며, 현재 HEAD는 **97/97 Python 테스트 + Helm Lint/Template/Render Guard PASS** ([Actions #40525227727](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40525227727)). PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
