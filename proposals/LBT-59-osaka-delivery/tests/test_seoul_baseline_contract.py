@@ -51,6 +51,9 @@ def test_seoul_baseline_contract_no_unreviewed_drift(component):
         seoul_env["LABBIT_PUBLIC_ORIGIN"]["value"] = (
             "https://unconfigured-dr-host.invalid"
         )
+        # DR standby MUST NOT dispatch worker operations before fencing/DB approval.
+        assert seoul_env["LABBIT_RUNTIME_ROLES"]["value"] == "api,realtime,worker"
+        seoul_env["LABBIT_RUNTIME_ROLES"]["value"] = "api,realtime"
         # Tracing endpoint is Seoul-specific and awaits Osaka Alloy routing.
         expected["env"] = [
             value for key, value in seoul_env.items() if not key.startswith("OTEL_")
