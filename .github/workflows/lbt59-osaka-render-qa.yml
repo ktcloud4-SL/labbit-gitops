@@ -1,0 +1,49 @@
+name: LBT-59 Osaka DR inert Helm render QA
+
+'on':
+  pull_request:
+    branches: [main]
+    paths:
+      - 'proposals/LBT-59-osaka-delivery/**'
+      - '.github/workflows/lbt59-osaka-render-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lbt59-osaka-render-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: Render and verify inert DR proposal
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Helm CLI (no cluster access)
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: python -m pip install --disable-pip-version-check pytest PyYAML
+      - name: Static inert proposal checks
+        run: python -m pytest -q proposals/LBT-59-osaka-delivery/tests/test_proposal.py
+      - name: Lint and render candidate manifests (no kubectl/Argo)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in backend web; do
+            values="proposals/LBT-59-osaka-delivery/values/${name}-values.yaml"
+            helm lint charts/common-app --values "$values"
+            helm template "osaka-${name}" charts/common-app \
+              --namespace labbit --values "$values" \
+              > "/tmp/lbt59-osaka-${name}.yaml"
+          done
+      - name: Verify actual Helm-rendered Service and Deployment wiring
+        run: |
+          python proposals/LBT-59-osaka-delivery/tests/verify_helm_render.py \
+            /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
