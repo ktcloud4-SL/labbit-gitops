@@ -48,8 +48,10 @@ env:
   - name: LABBIT_ENVIRONMENT
     value: production
   # DO NOT scale up without fenced Writer/Worker/Provider operations and G5 approval.
+  # DR STANDBY ONLY. Worker dispatch requires explicit G5 fencing/DB approval.
+  # This does NOT disable all API writes or Provider mutations by itself.
   - name: LABBIT_RUNTIME_ROLES
-    value: api,realtime,worker
+    value: api,realtime
   - name: LABBIT_HTTP_ADDR
     value: ':8080'
   - name: LABBIT_ADMIN_ADDR
