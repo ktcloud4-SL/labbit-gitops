@@ -1,0 +1,20 @@
+# LBT-59 PROPOSAL ONLY. Never register this file in an active Root-App.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: osaka-web
+  namespace: argocd
+  annotations:
+    labbit.io/dr-status: proposal-not-deployable
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
+    targetRevision: REPLACE_WITH_APPROVED_SHA
+    path: charts/common-app
+    helm:
+      valueFiles:
+        - ../../environments/aws-osaka/apps/web-values.yaml
+  destination:
+    name: REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER
+    namespace: labbit
