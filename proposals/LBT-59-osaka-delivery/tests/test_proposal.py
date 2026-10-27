@@ -1,0 +1,84 @@
+"""Offline assertions for an inert LBT-59 proposal, NOT real DR acceptance.
+
+From repo root: python -m pytest -q proposals/LBT-59-osaka-delivery/tests
+Requires pytest and PyYAML.
+"""
+from pathlib import Path
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(relative):
+    return yaml.safe_load((ROOT / relative).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", ["backend", "web"])
+def test_no_workload_start_or_region_node_assumption(name):
+    y = load(f"values/{name}-values.yaml")
+    assert y["replicaCount"] == 0
+    assert y["nodeSelector"] == {}
+    assert y["affinity"] == {}
+    assert y["secretFileMounts"] == []
+
+
+@pytest.mark.parametrize("name", ["backend", "web"])
+def test_inert_application_and_unresolved_target(name):
+    a = load(f"argocd/{name}-application.yaml")
+    assert a["apiVersion"] == "argoproj.io/v1alpha1"
+    assert a["kind"] == "Application"
+    assert a["metadata"]["name"] == f"osaka-{name}"
+    assert a["metadata"]["annotations"]["labbit.io/dr-status"] == "proposal-not-deployable"
+    assert "syncPolicy" not in a["spec"]
+    assert "finalizers" not in a["metadata"]
+    assert a["spec"]["source"]["targetRevision"] == "REPLACE_WITH_APPROVED_SHA"
+    assert a["spec"]["destination"]["name"] == "REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER"
+    assert a["spec"]["source"]["helm"]["valueFiles"] == [
+        f"../../environments/aws-osaka/apps/{name}-values.yaml"
+    ]
+    assert "releaseName" not in a["spec"]["source"]["helm"]
+
+
+def test_no_argo_name_collision():
+    names = [load(f"argocd/{n}-application.yaml")["metadata"]["name"] for n in ("backend", "web")]
+    assert len(set(names)) == 2
+    assert not set(names) & {"backend", "web", "root-app-seoul"}
+
+
+def test_backend_denies_origin_and_database_mount_before_data_approval():
+    y = load("values/backend-values.yaml")
+    env = {e["name"]: e["value"] for e in y["env"]}
+    assert env["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
+    assert env["LABBIT_DATABASE_DSN_FILE"] == "/var/secrets/labbit/db-dsn"
+    assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime,worker"
+    assert y["secretFileMounts"] == []
+
+
+def test_no_seoul_configuration_copied():
+    for p in ROOT.rglob("*.yaml"):
+        s = p.read_text(encoding="utf-8")
+        for forbidden in (
+            "labbit-seoul-alb", "https://kubernetes.default.svc",
+            "automated:", "selfHeal:", "prune:", "kind: Ingress",
+            "kind: Job", "kind: Secret", "ap-northeast-2",
+        ):
+            assert forbidden not in s, (str(p), forbidden)
+
+
+def test_exact_image_snapshots_are_not_arbitrary():
+    assert load("values/backend-values.yaml")["image"]["tag"] == "sha-aaa99d8"
+    assert load("values/web-values.yaml")["image"]["tag"] == "sha-5a8dd06"
+
+
+def test_not_present_in_active_deploy_paths():
+    for d in ("bootstrap", "apps", "environments"):
+        assert not (ROOT / d).exists()
+
+
+def test_nonroot_baseline_is_retained():
+    for n in ("backend", "web"):
+        y = load(f"values/{n}-values.yaml")
+        assert y["securityContext"]["allowPrivilegeEscalation"] is False
+        assert "ALL" in y["securityContext"]["capabilities"]["drop"]
+        assert "kind" not in y
