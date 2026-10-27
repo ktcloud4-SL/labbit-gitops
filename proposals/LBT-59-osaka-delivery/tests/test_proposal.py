@@ -92,7 +92,11 @@ def test_valuefiles_point_to_existing_proposal_not_future_activation_path(name):
     # The actual file is reviewed in this PR; avoid an intentionally missing
     # future environments/aws-osaka file hiding Helm renderer problems.
     proposal_values = ROOT / "values" / f"{name}-values.yaml"
-    assert proposal_values.is_file()
+    repo_root = ROOT.parent.parent
+    # Verify the exact relative path from the Argo source chart to values.
+    resolved = (repo_root / app["spec"]["source"]["path"] / values[0]).resolve()
+    assert resolved == proposal_values.resolve()
+    assert resolved.is_file()
     assert load(f"values/{name}-values.yaml")["replicaCount"] == 0
 
 
