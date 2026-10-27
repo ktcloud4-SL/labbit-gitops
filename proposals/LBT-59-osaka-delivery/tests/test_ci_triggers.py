@@ -47,8 +47,12 @@ def test_ci_still_renders_both_components_and_checks_manifests():
     steps = workflow()["jobs"]["render"]["steps"]
     commands = "\n".join(str(item.get("run", "")) for item in steps)
     assert "pytest -q proposals/LBT-59-osaka-delivery/tests/" in commands
-    assert "helm lint charts/common-app" in commands
-    assert 'helm template "osaka-${name}" charts/common-app' in commands
+    assert 'helm lint "$chart" --values "$values"' in commands
+    assert 'helm template "osaka-$name" "$chart"' in commands
+    assert 'source["helm"]["valueFiles"]' in commands
+    assert 'source["path"]' in commands
+    assert 'chart / value_files[0]' in commands
+    assert 'targetRevision' in commands and 'REPLACE_WITH_APPROVED_SHA' in commands
     assert "verify_helm_render.py" in commands
     assert "kubectl apply" not in commands
     assert "terraform apply" not in commands
