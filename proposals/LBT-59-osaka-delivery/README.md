@@ -12,6 +12,13 @@
 - `values/*-values.yaml`: `replicaCount: 0`, no Osaka secrets/CSI, no live DNS binding. Backend Origin uses intentionally invalid `.invalid` host. Thus **do not scale up**. Image tags are the 10/27 source snapshot.
 - The existing Helm chart binds Service/Selectors to `.Release.Name`. No `helm.releaseName` override: Argo instance/service names may differ from Seoul `backend/web`. Validate rendered Service Names, Selector labels and Osaka VirtualService after the actual Argo topology is chosen.
 
+## Draft QA 2026-10-27 — valueFiles 경로 보정
+
+- 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
+- 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. 그러나 이 프로젝트의 **실제 Helm/Argo 렌더 성공은 아직 테스트하지 않음**.
+- 로컬 동등 초안 YAML/PyYAML·pytest **13개 PASS**(기존 10 + 실제 values 참조 2 + target sentinel 1), 원격 GitHub 경로 재조회. 운영 적용 전에는 실제 클러스터/DNS/CSI/DB/Argo topology 승인 및 `helm template`, Rendered Service/Selector, Root 경로 격리를 확인.
+- 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
+
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
