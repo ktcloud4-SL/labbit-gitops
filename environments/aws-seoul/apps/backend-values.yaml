@@ -77,17 +77,24 @@ env:
   - name: LABBIT_ENVIRONMENT
     value: "production"
   - name: LABBIT_RUNTIME_ROLES
-    value: "api,realtime,worker"
+    value: "api,realtime,worker,preview"
   - name: LABBIT_HTTP_ADDR
     value: ":8080"
   - name: LABBIT_ADMIN_ADDR
     value: ":9090"
-  # 진희님 AWS Seoul 공식 도메인
+
+  - name: LABBIT_PREVIEW_ALLOWED_PORTS
+    value: "3000"
+  - name: LABBIT_PREVIEW_SESSION_TTL
+    value: "5m"
+  - name: LABBIT_PREVIEW_ORIGIN_TEMPLATE
+    value: "https://{sessionId}.preview.jinnythecloud.cloud"
+  
   - name: LABBIT_PUBLIC_ORIGIN
     value: "https://labbit.jinnythecloud.cloud"
   - name: LABBIT_DATABASE_DSN_FILE
     value: "/var/secrets/labbit/db-dsn"
-  # 프로덕션 필수 Graceful Shutdown 예산
+  
   - name: LABBIT_SHUTDOWN_GRACE
     value: "10s"
   - name: OTEL_SERVICE_NAME
