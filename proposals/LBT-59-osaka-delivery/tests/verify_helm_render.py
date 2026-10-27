@@ -73,6 +73,25 @@ def validate(path: str, component: str) -> None:
         if component == "backend"
         else "ghcr.io/ktcloud4-sl/web:sha-5a8dd06"
     )
+    # A Helm chart change must not silently drop or retarget the exact
+    # readiness/liveness probes inherited from the reviewed Seoul contract.
+    # This is an offline manifest assertion, NOT a live health check.
+    expected_probes = ({
+        "livenessProbe": {"httpGet": {"path": "/livez", "port": 9090},
+                          "initialDelaySeconds": 10, "periodSeconds": 10},
+        "readinessProbe": {"httpGet": {"path": "/readyz", "port": 9090},
+                           "initialDelaySeconds": 5, "periodSeconds": 5},
+    } if component == "backend" else {
+        "livenessProbe": {"httpGet": {"path": "/healthz", "port": 8080},
+                          "initialDelaySeconds": 5, "periodSeconds": 10},
+        "readinessProbe": {"httpGet": {"path": "/healthz", "port": 8080},
+                           "initialDelaySeconds": 3, "periodSeconds": 5},
+    })
+    for probe_name, expected_probe in expected_probes.items():
+        assert c.get(probe_name) == expected_probe, (
+            f"{component}: missing/unapproved {probe_name} in rendered manifest"
+        )
+
     assert c["securityContext"]["allowPrivilegeEscalation"] is False
     assert c["securityContext"].get("privileged") is not True, f"{component}: privileged container"
     assert "ALL" in c["securityContext"]["capabilities"]["drop"]
