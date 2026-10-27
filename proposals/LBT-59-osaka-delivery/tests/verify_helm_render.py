@@ -77,6 +77,45 @@ def validate(path: str, component: str) -> None:
     assert c["securityContext"].get("privileged") is not True, f"{component}: privileged container"
     assert "ALL" in c["securityContext"]["capabilities"]["drop"]
 
+    # Common Helm chart accepts extraEnv/extraObjects; exact values-file
+    # checks do not protect against injected entries during rendering.
+    # Deny ambiguous or unapproved effective container settings.
+    assert not c.get("envFrom"), f"{component}: unapproved envFrom"
+    assert not c.get("command") and not c.get("args"), (
+        f"{component}: unreviewed command/args"
+    )
+    expected_env = ({
+        "LABBIT_ENVIRONMENT": "production",
+        "LABBIT_RUNTIME_ROLES": "api,realtime",
+        "LABBIT_HTTP_ADDR": ":8080",
+        "LABBIT_ADMIN_ADDR": ":9090",
+        "LABBIT_PUBLIC_ORIGIN": "https://unconfigured-dr-host.invalid",
+        "LABBIT_DATABASE_DSN_FILE": "/var/secrets/labbit/db-dsn",
+        "LABBIT_SHUTDOWN_GRACE": "10s",
+    } if component == "backend" else {})
+    env_items = c.get("env") or []
+    assert isinstance(env_items, list), f"{component}: invalid env structure"
+    assert all(isinstance(e, dict) and set(e) == {"name", "value"}
+               and isinstance(e["name"], str) and isinstance(e["value"], str)
+               for e in env_items), f"{component}: unapproved env or valueFrom"
+    env_names = [e["name"] for e in env_items]
+    assert len(env_names) == len(set(env_names)), (
+        f"{component}: ambiguous duplicate environment name"
+    )
+    assert {e["name"]: e["value"] for e in env_items} == expected_env, (
+        f"{component}: unapproved rendered environment variables"
+    )
+
+    security = c["securityContext"]
+    assert security.get("capabilities", {}).get("add") in (None, []), (
+        f"{component}: extra Linux capabilities"
+    )
+    assert security.get("runAsUser") == (100 if component == "backend" else 101)
+    assert security.get("runAsGroup") == 101
+    pod_security = pod.get("securityContext") or {}
+    assert pod_security.get("runAsNonRoot") is True
+    assert pod_security.get("seccompProfile") == {"type": "RuntimeDefault"}
+
     assert not pod.get("volumes"), f"{component}: secret or data volume before approval"
     assert not c.get("volumeMounts"), f"{component}: mounted volume before approval"
     if component == "backend":
