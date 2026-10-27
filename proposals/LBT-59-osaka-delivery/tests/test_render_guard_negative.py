@@ -28,6 +28,18 @@ def fixture(component):
         {"name": "LABBIT_ADMIN_ADDR", "value": ":9090"},
         {"name": "LABBIT_SHUTDOWN_GRACE", "value": "10s"},
     ] if component == "backend" else []
+    # Mirror exact rendered probes in the current inert values baseline.
+    probes = ({
+        "livenessProbe": {"httpGet": {"path": "/livez", "port": 9090},
+                          "initialDelaySeconds": 10, "periodSeconds": 10},
+        "readinessProbe": {"httpGet": {"path": "/readyz", "port": 9090},
+                           "initialDelaySeconds": 5, "periodSeconds": 5},
+    } if component == "backend" else {
+        "livenessProbe": {"httpGet": {"path": "/healthz", "port": 8080},
+                          "initialDelaySeconds": 5, "periodSeconds": 10},
+        "readinessProbe": {"httpGet": {"path": "/healthz", "port": 8080},
+                           "initialDelaySeconds": 3, "periodSeconds": 5},
+    })
     return [
         {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name},
          "spec": {"replicas": 0, "selector": {"matchLabels": labels},
@@ -42,7 +54,7 @@ def fixture(component):
                                                             "runAsUser": 100 if component == "backend" else 101,
                                                             "runAsGroup": 101,
                                                             "capabilities": {"drop": ["ALL"]}},
-                                      "env": env, "ports": [
+                                      "env": env, **probes, "ports": [
                                           {"name": "http", "containerPort": 8080,
                                            "protocol": "TCP"}]}]}}}},
         {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name},
@@ -124,6 +136,14 @@ def mutate(component, change):
     elif change == "extra-env":
         pod["containers"][0].setdefault("env", []).append(
             {"name": "UNAPPROVED_CONFIG", "value": "enabled"})
+    elif change == "missing-liveness":
+        pod["containers"][0].pop("livenessProbe")
+    elif change == "missing-readiness":
+        pod["containers"][0].pop("readinessProbe")
+    elif change == "wrong-liveness-path":
+        pod["containers"][0]["livenessProbe"]["httpGet"]["path"] = "/"
+    elif change == "wrong-readiness-port":
+        pod["containers"][0]["readinessProbe"]["httpGet"]["port"] = 9091
     elif change == "env-from":
         pod["containers"][0]["envFrom"] = [
             {"secretRef": {"name": "unexpected-external-secret"}}]
@@ -161,6 +181,8 @@ def mutate(component, change):
     "namespace", "hostpid", "hostipc", "service-port", "pod-annotation",
     "extra-env", "env-from", "command", "args", "linux-caps", "pod-root",
     "seccomp", "container-root",
+    "missing-liveness", "missing-readiness",
+    "wrong-liveness-path", "wrong-readiness-port",
 ])
 def test_reject_unsafe_fixture(tmp_path, component, change):
     with pytest.raises(AssertionError):
