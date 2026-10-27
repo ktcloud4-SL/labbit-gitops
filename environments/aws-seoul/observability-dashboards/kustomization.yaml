@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+resources:
+  - ../../../platform/02-observability/dashboards
+configMapGenerator:
+  - name: labbit-rds-dashboard
+    files:
+      - labbit-rds.json
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
