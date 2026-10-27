@@ -51,7 +51,8 @@ def test_backend_denies_origin_and_database_mount_before_data_approval():
     env = {e["name"]: e["value"] for e in y["env"]}
     assert env["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
     assert env["LABBIT_DATABASE_DSN_FILE"] == "/var/secrets/labbit/db-dsn"
-    assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime,worker"
+    assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime"
+    assert "worker" not in env["LABBIT_RUNTIME_ROLES"].split(",")
     assert y["secretFileMounts"] == []
 
 
