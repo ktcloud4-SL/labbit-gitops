@@ -67,6 +67,13 @@
 - **검증:** 새 음성/양성 Fixture 18건 포함, 기존 71 → **89/89 pytest PASS**. [Actions #40513206210](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40513206210)에서 Backend/Web Helm Lint·Template·렌더 manifest guard 모두 SUCCESS.
 - **활성화 판단:** 아직 Replica 0, Worker 없음, invalid Origin, 승인된 Osaka Argo target/DB CSI/IAM 미확정. 실제 Region DR/G5/G6 실행·Fencing·RTO/RPO는 **미실행**. 팀 승인 후 새로운 배포 구현과 별도 검증이 필요하다.
 
+## 2026-10-27 · Argo Application 경로와 실제 Helm CI 정합성 검증
+
+- **확인한 빈틈:** 이전 CI는 Proposal의 values 경로를 직접 Helm에 전달하여 렌더했으므로, 같은 PR의 `argocd/*-application.yaml`에서 `spec.source.path/helm.valueFiles`가 잘못 바뀌더라도 Helm 명령 자체는 다른 값을 사용할 수 있었다. `test_proposal.py`의 경로 확인은 있었지만 CI의 *실제 렌더 입력*은 Argo 선언에서 파생되지 않았다.
+- **수정 범위:** PR-only [Workflow](https://github.com/ktcloud4-SL/labbit-gitops/blob/feat/LBT-59-osaka-delivery-proposal/.github/workflows/lbt59-osaka-render-qa.yml)의 Bash/Python Read-only 단계가 Argo Application 2개 YAML을 읽어 `source.path`, `helm.valueFiles`를 실제 Git 경로로 해석한다. 확인할 사항은 chart=`charts/common-app`, values=`proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`, 현재 승인 전 targetRevision/cluster sentinel 유지다. 이후 **해석된 chart/values를 그대로** `helm lint`와 `helm template`에 사용한다. `test_ci_triggers.py`는 이 계약과 무배포 명령을 회귀 검사한다.
+- **검증:** [PR HEAD Actions #40515554053](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40515554053) `pytest 89/89 PASS`; Backend/Web Lint 0 failed + Template/Render Guard PASS. Test 수 증가는 없지만 **CI 검증 입력이 실제 Argo 선언과 일치하도록 개선**했다.
+- **범위의 경계:** 이것은 Argo Application 구조를 읽는 오프라인 Helm 검증일 뿐, Argo CD server-side manifest generation, Repository auth, EKS IAM/CSI/Ingress, DR 실측은 수행하지 않았다. Replica 0, invalid Origin, 승인 전 Cluster/Git SHA sentinel과 Draft 상태는 유지한다.
+
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
 2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
