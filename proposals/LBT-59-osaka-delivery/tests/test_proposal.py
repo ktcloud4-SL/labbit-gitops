@@ -71,9 +71,22 @@ def test_exact_image_snapshots_are_not_arbitrary():
     assert load("values/web-values.yaml")["image"]["tag"] == "sha-5a8dd06"
 
 
-def test_not_present_in_active_deploy_paths():
-    for d in ("bootstrap", "apps", "environments"):
-        assert not (ROOT / d).exists()
+def test_proposal_is_not_linked_from_active_gitops_manifests():
+    """Check the actual repository, not subfolders of the proposal itself."""
+    repo_root = ROOT.parents[1]
+    root_app = (repo_root / "bootstrap/root-app-aws-seoul.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "path: apps/aws-seoul" in root_app
+    assert "path: proposals/" not in root_app
+    forbidden = ("proposals/LBT-59-osaka-delivery", "osaka-backend", "osaka-web")
+    # Any reference here could unexpectedly register this draft in a watched root.
+    for active in ("bootstrap", "apps"):
+        for manifest in (repo_root / active).rglob("*.yaml"):
+            content = manifest.read_text(encoding="utf-8")
+            assert not any(token in content for token in forbidden), manifest
+    # The proposal has not been promoted into a managed Osaka application.
+    assert not (repo_root / "apps/aws-osaka").exists()
 
 
 def test_nonroot_baseline_is_retained():
