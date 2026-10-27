@@ -31,8 +31,22 @@ alertmanager:
               storage: 1Gi
 grafana:
   enabled: true
+  serviceAccount:
+    create: true
+    name: kube-prometheus-stack-grafana
+  env:
+    # Pod Identity only: do not fall back to the EC2 node role.
+    AWS_EC2_METADATA_DISABLED: "true"
   defaultDashboardsTimezone: Asia/Seoul
   additionalDataSources:
+    - name: AWS CloudWatch Seoul
+      uid: cloudwatch-seoul
+      type: cloudwatch
+      access: proxy
+      editable: false
+      jsonData:
+        authType: default
+        defaultRegion: ap-northeast-2
     - name: Loki
       uid: loki
       type: loki

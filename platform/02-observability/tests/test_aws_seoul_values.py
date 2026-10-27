@@ -339,7 +339,7 @@ class AWSObservability(unittest.TestCase):
         self.assertFalse(any(d["kind"] == "Secret" and d["metadata"]["name"] == "grafana-admin-credentials" for d in docs))
         datasource = next(d["data"]["datasource.yaml"] for d in docs if d["kind"] == "ConfigMap" and "datasource.yaml" in d.get("data", {}))
         config = yaml.safe_load(datasource)
-        self.assertEqual({d["uid"] for d in config["datasources"]}, {"prometheus", "alertmanager", "loki", "tempo"})
+        self.assertEqual({d["uid"] for d in config["datasources"]}, {"prometheus", "alertmanager", "loki", "tempo", "cloudwatch-seoul"})
         self.assertIn('cluster="aws-seoul",environment="production"', datasource)
         self.assertIn('$${__trace.traceId}', datasource)
         dashboard = run(["kubectl", "kustomize", str(ROOT / "platform/02-observability/dashboards")])

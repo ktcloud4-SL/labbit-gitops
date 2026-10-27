@@ -1,0 +1,132 @@
+{
+  "id": null,
+  "uid": "labbit-rds-seoul",
+  "title": "Labbit / RDS Seoul",
+  "description": "Native AWS/RDS metrics. Latency is disk I/O, not SQL or HTTP latency. 60s buckets; CPU credits 300s. DB filter is not an IAM authorization boundary. No data is not zero.",
+  "tags": ["labbit", "aws-seoul", "rds", "LBT-55"],
+  "timezone": "Asia/Seoul",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": {"from": "now-1h", "to": "now"},
+  "templating": {"list": []},
+  "annotations": {"list": []},
+  "links": [],
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "CPU / Latest minute",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "percent", "decimals": 2, "noValue": "No data"}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "graphMode": "area", "colorMode": "value"},
+      "targets": [{"refId": "A", "id": "cpu_latest", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "CPUUtilization", "statistic": "Maximum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 2, "type": "stat", "title": "DB Connections / Latest minute",
+      "description": "Client DB network connections; not browser sessions or VUs.",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "noValue": "No data"}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "graphMode": "area", "colorMode": "value"},
+      "targets": [{"refId": "A", "id": "connections_latest", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "DatabaseConnections", "statistic": "Maximum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Available RAM / Latest minute",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "noValue": "No data"}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "graphMode": "area", "colorMode": "value"},
+      "targets": [{"refId": "A", "id": "memory_latest", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "FreeableMemory", "statistic": "Minimum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Free Storage / Latest minute",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "noValue": "No data"}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "graphMode": "area", "colorMode": "value"},
+      "targets": [{"refId": "A", "id": "storage_latest", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "FreeStorageSpace", "statistic": "Minimum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "CPU Utilization",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "cpu_trend", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "CPUUtilization", "statistic": "Maximum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "DB Network Connections",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "connections_trend", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "DatabaseConnections", "statistic": "Maximum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Available Memory",
+      "gridPos": {"x": 0, "y": 11, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "memory_trend", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "FreeableMemory", "statistic": "Minimum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Swap Usage",
+      "gridPos": {"x": 12, "y": 11, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "swap_trend", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "SwapUsage", "statistic": "Maximum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Disk I/O Latency / Not SQL latency",
+      "description": "Average disk I/O latency per minute. SQL execution and pool waiting latency are not measured here.",
+      "gridPos": {"x": 0, "y": 18, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "id": "read_latency", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "ReadLatency", "statistic": "Average", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}},
+        {"refId": "B", "id": "write_latency", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "WriteLatency", "statistic": "Average", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}
+      ]
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Disk IOPS",
+      "gridPos": {"x": 12, "y": 18, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "iops", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "id": "read_iops", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "ReadIOPS", "statistic": "Average", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}},
+        {"refId": "B", "id": "write_iops", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "WriteIOPS", "statistic": "Average", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}
+      ]
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Disk Queue Depth",
+      "gridPos": {"x": 0, "y": 25, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "disk_queue", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "DiskQueueDepth", "statistic": "Maximum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Free Storage",
+      "gridPos": {"x": 12, "y": 25, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "storage_trend", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "FreeStorageSpace", "statistic": "Minimum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    },
+    {
+      "id": 13, "type": "timeseries", "title": "CPU Credit Balances / 5-minute data",
+      "description": "Burstable DB credit balance and surplus balance. Not a bill estimate or a per-request metric.",
+      "gridPos": {"x": 0, "y": 32, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "noValue": "No data"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "id": "cpu_credit", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "CPUCreditBalance", "statistic": "Minimum", "period": "300", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}},
+        {"refId": "B", "id": "cpu_surplus", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "CPUSurplusCreditBalance", "statistic": "Maximum", "period": "300", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}
+      ]
+    },
+    {
+      "id": 14, "type": "timeseries", "title": "gp2 I/O Burst Balance",
+      "gridPos": {"x": 12, "y": 32, "w": 12, "h": 7},
+      "datasource": {"type": "cloudwatch", "uid": "cloudwatch-seoul"},
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100, "noValue": "No data"}, "overrides": []},
+      "targets": [{"refId": "A", "id": "io_burst", "queryMode": "Metrics", "metricEditorMode": 0, "metricQueryType": 0, "region": "ap-northeast-2", "namespace": "AWS/RDS", "metricName": "BurstBalance", "statistic": "Minimum", "period": "60", "matchExact": true, "dimensions": {"DBInstanceIdentifier": ["labbit-seoul-rds"]}}]
+    }
+  ]
+}
