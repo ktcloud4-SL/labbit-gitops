@@ -35,6 +35,8 @@ def validate(path: str, component: str) -> None:
     assert pod["serviceAccountName"] == sa["metadata"]["name"]
     assert pod.get("automountServiceAccountToken") is False
     assert sa.get("automountServiceAccountToken") is False
+    assert not pod.get("initContainers"), f"{component}: unapproved initContainer"
+    assert pod.get("hostNetwork") is not True, f"{component}: hostNetwork forbidden"
     labels = dep["spec"]["template"]["metadata"]["labels"]
     selector = svc["spec"]["selector"]
     assert selector, f"{component}: empty Service selector"
@@ -52,6 +54,7 @@ def validate(path: str, component: str) -> None:
         else "ghcr.io/ktcloud4-sl/web:sha-5a8dd06"
     )
     assert c["securityContext"]["allowPrivilegeEscalation"] is False
+    assert c["securityContext"].get("privileged") is not True, f"{component}: privileged container"
     assert "ALL" in c["securityContext"]["capabilities"]["drop"]
 
     assert not pod.get("volumes"), f"{component}: secret or data volume before approval"
