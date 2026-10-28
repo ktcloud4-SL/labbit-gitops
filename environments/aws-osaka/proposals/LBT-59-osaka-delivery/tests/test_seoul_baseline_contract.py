@@ -51,12 +51,34 @@ def test_seoul_baseline_contract_no_unreviewed_drift(component):
         seoul_env["LABBIT_PUBLIC_ORIGIN"]["value"] = (
             "https://unconfigured-dr-host.invalid"
         )
-        # DR standby MUST NOT dispatch worker operations before fencing/DB approval.
-        assert seoul_env["LABBIT_RUNTIME_ROLES"]["value"] == "api,realtime,worker"
+        # Seoul activated Preview in #92; Osaka stays inert without Preview or
+        # Worker until the separate region, host, and DB approval gates pass.
+        # The old pre-Preview baseline is also accepted for branch-only QA;
+        # any other role combination must fail rather than silently propagate.
+        roles = seoul_env["LABBIT_RUNTIME_ROLES"]["value"]
+        assert roles in ("api,realtime,worker", "api,realtime,worker,preview"), (
+            "unexpected Seoul runtime role changes; review DR dependencies"
+        )
+        seoul_preview = roles.endswith(",preview")
+        preview_env = {
+            "LABBIT_PREVIEW_ALLOWED_PORTS": "3000",
+            "LABBIT_PREVIEW_SESSION_TTL": "5m",
+            "LABBIT_PREVIEW_ORIGIN_TEMPLATE": "https://{sessionId}.preview.jinnythecloud.cloud",
+        }
+        for key, approved_value in preview_env.items():
+            if seoul_preview:
+                assert seoul_env[key]["value"] == approved_value, (
+                    f"unreviewed Seoul Preview setting: {key}"
+                )
+            else:
+                assert key not in seoul_env, f"Preview env without Seoul Preview role: {key}"
         seoul_env["LABBIT_RUNTIME_ROLES"]["value"] = "api,realtime"
-        # Tracing endpoint is Seoul-specific and awaits Osaka Alloy routing.
+        # Tracing/Preview endpoints and DNS are Seoul-specific, not Osaka
+        # activation inputs. Removing these from the expected candidate is
+        # deliberate; worker and Preview must stay off in Osaka Draft.
         expected["env"] = [
-            value for key, value in seoul_env.items() if not key.startswith("OTEL_")
+            value for key, value in seoul_env.items()
+            if not key.startswith(("OTEL_", "LABBIT_PREVIEW_"))
         ]
         normalize_env(candidate["env"])
         assert candidate["secretFileMounts"] == []
