@@ -100,6 +100,43 @@ def test_seoul_baseline_contract_no_unreviewed_drift(component):
     )
 
 
+
+@pytest.mark.parametrize("component", ["backend", "web"])
+def test_seoul_image_delivery_does_not_implicitly_promote_osaka_image(monkeypatch, component):
+    """Only the Seoul source image changes; inert Osaka stays explicitly pinned."""
+    original = read_yaml
+    seoul_path = SEOUL / f"{component}-values.yaml"
+    reviewed_image = original(PROPOSAL / "values" / f"{component}-values.yaml")["image"]
+
+    def with_new_seoul_image(path):
+        config = original(path)
+        if path == seoul_path:
+            config["image"]["tag"] = "sha-unreviewed-delivery"
+        return config
+
+    monkeypatch.setitem(globals(), "read_yaml", with_new_seoul_image)
+    test_seoul_baseline_contract_no_unreviewed_drift(component)
+    assert original(PROPOSAL / "values" / f"{component}-values.yaml")["image"] == reviewed_image
+
+
+@pytest.mark.parametrize("component", ["backend", "web"])
+def test_non_image_seoul_drift_still_requires_review_after_image_delivery(monkeypatch, component):
+    """Do not use the image exemption to silently absorb ports or runtime drift."""
+    original = read_yaml
+    seoul_path = SEOUL / f"{component}-values.yaml"
+
+    def with_unreviewed_changes(path):
+        config = original(path)
+        if path == seoul_path:
+            config["image"]["tag"] = "sha-unreviewed-delivery"
+            config["service"]["targetPort"] = 9999
+        return config
+
+    monkeypatch.setitem(globals(), "read_yaml", with_unreviewed_changes)
+    with pytest.raises(AssertionError, match="drifted from current Seoul baseline"):
+        test_seoul_baseline_contract_no_unreviewed_drift(component)
+
+
 def test_known_activation_blockers_are_still_explicit():
     backend = read_yaml(PROPOSAL / "values/backend-values.yaml")
     apps = []
