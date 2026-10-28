@@ -14,7 +14,7 @@ affinity:
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
-  tag: "sha-da63cb3"
+  tag: "sha-aba0155"
 serviceAccount:
   create: true
   name: "web"
