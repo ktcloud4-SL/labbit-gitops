@@ -1,0 +1,28 @@
+name: Repository Structure Lint
+
+on:
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check-root-dirs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify No Disallowed Root Directories Added
+        run: |
+          ALLOWED="\.github|apps|bootstrap|charts|environments|platform|\.gitignore|\.gitattributes|CONTRIBUTING\.md|README\.md|AGENTS\.md|CLAUDE\.md|\.cursorrules"
+          
+          # PR에서 변경/추가된 파일 중 최상위 디렉터리 추출
+          DISALLOWED=$(git diff --name-only origin/main...HEAD | awk -F/ '{print $1}' | sort -u | grep -vE "^($ALLOWED)$" || true)
+          
+          if [ -n "$DISALLOWED" ]; then
+            echo "[ERROR] 허용되지 않은 최상위 디렉터리/파일이 발견되었습니다:"
+            echo "$DISALLOWED"
+            echo "허용된 최상위 디렉터리만 사용하십시오: (apps, bootstrap, charts, environments, platform)"
+            exit 1
+          fi
+          echo "✅ 최상위 디렉터리 구조 검증 완료!"
