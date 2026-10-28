@@ -50,7 +50,7 @@ def fixture(component):
                                           "seccompProfile": {"type": "RuntimeDefault"}},
                       "containers": [{"name": "common-app",
                                       "image": f"ghcr.io/ktcloud4-sl/{component}:" + (
-                                          "sha-aaa99d8" if component == "backend" else "sha-5a8dd06"
+                                          "sha-019ff7e" if component == "backend" else "sha-5a8dd06"
                                       ), "securityContext": {"allowPrivilegeEscalation": False,
                                                             "runAsUser": 100 if component == "backend" else 101,
                                                             "runAsGroup": 101,
