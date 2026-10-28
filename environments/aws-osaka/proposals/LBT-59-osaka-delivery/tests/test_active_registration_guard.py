@@ -1,0 +1,132 @@
+"""Reject accidental Argo Osaka activation while LBT-59 remains an inert Draft.
+
+This is a read-only, *source-tree* guard. No AWS, Argo, Kubernetes or live
+infrastructure is accessed, and passing does not authorize a G5 deployment.
+"""
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+import yaml
+
+
+REPO = Path(__file__).resolve().parents[5]
+SEOUL_ROOT = Path("bootstrap/root-app-aws-seoul.yaml")
+ACTIVE_DIRS = ("bootstrap", "apps", "platform/applications")
+APPROVED_SOURCE = {
+    "repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
+    "targetRevision": "main",
+    "path": "apps/aws-seoul",
+    "directory": {"recurse": True},
+}
+APPROVED_DESTINATION = {
+    "server": "https://kubernetes.default.svc",
+    "namespace": "argocd",
+}
+
+
+def read_seoul_root(repo: Path) -> dict:
+    doc = yaml.safe_load((repo / SEOUL_ROOT).read_text(encoding="utf-8"))
+    assert isinstance(doc, dict)
+    return doc
+
+
+def validate_seoul_root(doc: dict) -> None:
+    """One reviewed Seoul source, not merely a matching first source."""
+    assert doc.get("apiVersion") == "argoproj.io/v1alpha1"
+    assert doc.get("kind") == "Application"
+    assert doc.get("metadata", {}).get("name") == "root-app-seoul"
+    assert doc.get("metadata", {}).get("namespace") == "argocd"
+    spec = doc["spec"]
+    assert spec.get("sources") == [APPROVED_SOURCE], (
+        "An unapproved Root-App source was added or Seoul was retargeted"
+    )
+    assert spec.get("source") is None, "Root-App single-source bypass"
+    assert spec.get("destination") == APPROVED_DESTINATION, (
+        "Root-App destination changed; review the cluster/namespace separately"
+    )
+
+
+def validate_inert_active_tree(repo: Path) -> None:
+    """Do not put Osaka apps or values references into active Argo paths."""
+    validate_seoul_root(read_seoul_root(repo))
+    assert not (repo / "apps/aws-osaka").exists(), (
+        "Osaka app files belong only in inert proposals until G5 approval"
+    )
+    for base in ACTIVE_DIRS:
+        folder = repo / base
+        if not folder.exists():
+            continue
+        for path in sorted((*folder.rglob("*.yaml"), *folder.rglob("*.yml"))):
+            for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+                if doc is None:
+                    continue
+                assert isinstance(doc, dict), f"Invalid active manifest: {path}"
+                # Inspect parsed values, not comments, so ordinary review notes
+                # may mention Osaka without causing a false positive.
+                active_values = yaml.safe_dump(doc, allow_unicode=True).lower()
+                assert "osaka" not in active_values, (
+                    f"Unapproved Osaka reference in active manifest {path.relative_to(repo)}"
+                )
+
+
+def test_current_gitops_tree_contains_no_active_osaka_registration():
+    validate_inert_active_tree(REPO)
+
+
+def test_adding_a_second_root_source_fails_even_if_seoul_is_first():
+    root = read_seoul_root(REPO)
+    root["spec"]["sources"].append({
+        "repoURL": APPROVED_SOURCE["repoURL"],
+        "targetRevision": "main",
+        "path": "apps/aws-osaka",
+        "directory": {"recurse": True},
+    })
+    with pytest.raises(AssertionError, match="Root-App source"):
+        validate_seoul_root(root)
+
+
+def test_retargeting_root_to_osaka_fails():
+    root = read_seoul_root(REPO)
+    root["spec"]["sources"][0]["path"] = "apps/aws-osaka"
+    with pytest.raises(AssertionError, match="Root-App source"):
+        validate_seoul_root(root)
+
+
+def test_changing_seoul_root_target_revision_fails():
+    root = read_seoul_root(REPO)
+    root["spec"]["sources"][0]["targetRevision"] = "unreviewed-branch"
+    with pytest.raises(AssertionError, match="Root-App source"):
+        validate_seoul_root(root)
+
+
+def test_new_osaka_app_directory_is_rejected(tmp_path: Path):
+    (tmp_path / SEOUL_ROOT.parent).mkdir()
+    (tmp_path / SEOUL_ROOT).write_text(
+        (REPO / SEOUL_ROOT).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (tmp_path / "apps/aws-osaka").mkdir(parents=True)
+    with pytest.raises(AssertionError, match="Osaka app files"):
+        validate_inert_active_tree(tmp_path)
+
+
+@pytest.mark.parametrize("location", ["apps/aws-seoul", "platform/applications", "bootstrap"])
+def test_active_manifests_cannot_reference_osaka_values(tmp_path: Path, location: str):
+    (tmp_path / SEOUL_ROOT.parent).mkdir()
+    (tmp_path / SEOUL_ROOT).write_text(
+        (REPO / SEOUL_ROOT).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    folder = tmp_path / location
+    folder.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "Application",
+        "metadata": {"name": "backend", "namespace": "argocd"},
+        "spec": {"source": {
+            "path": "charts/common-app",
+            "helm": {"valueFiles": ["../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/backend-values.yaml"]},
+        }},
+    }
+    (folder / "accidental.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
+    with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
+        validate_inert_active_tree(tmp_path)
