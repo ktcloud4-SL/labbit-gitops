@@ -1,6 +1,6 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
-> **NOT DEPLOYABLE — DRAFT / REVIEW ONLY**. This folder is outside the existing Seoul Root App scope (`apps/aws-seoul`); it is deliberately not placed under `apps/aws-osaka`, `environments/aws-osaka`, or `bootstrap`. Do not register, apply, or copy into those active paths before G5 authorization.
+> **NOT DEPLOYABLE — DRAFT / REVIEW ONLY**. This proposal lives under `environments/aws-osaka/proposals/` to comply with the repository's five top-level directories. It is **not** under the active `apps/aws-seoul` Root-App, and there is no registered `apps/aws-osaka` Root-App. Never register, sync, or promote it to active manifests before separate G5 authorization.
 
 ## Verified baseline
 - Seoul GitOps commit `9bf005e51d7e957b70ca82ea34496a193ddc5202` after PR #88: Backend **1 replica**, `api,realtime,worker`; web **2 replicas**. App SHA `aaa99d80c434910357007882bdbc614de8f1109d` and web tag `sha-5a8dd06`. The tags below are **snapshot references**, not DR golden-release approval.
@@ -8,7 +8,7 @@
 - D-24 Pilot Light vs Warm Standby **not decided**. LBT-56 #10808 recommends Warm Standby, marked as proposal. LBT-55 G4 remains IN PROGRESS.
 
 ## Draft structure
-- `argocd/*-application.yaml`: unique application names `osaka-backend` / `osaka-web`, no `syncPolicy` or prune/finalizer; revision and destination are **unresolved sentinels** that must never be replaced without approval. They refer to the **existing** `proposals/LBT-59-osaka-delivery/values/*-values.yaml` files in this Draft branch. Future activation must use a separately reviewed `environments/aws-osaka/apps/` layout, not silently inherit these sentinels.
+- `argocd/*-application.yaml`: unique application names `osaka-backend` / `osaka-web`, no `syncPolicy` or prune/finalizer; revision and destination are **unresolved sentinels** that must never be replaced without approval. They refer to the **existing** `environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/*-values.yaml` files in this Draft branch. Future activation must use a separately reviewed `environments/aws-osaka/apps/` layout, not silently inherit these sentinels.
 - `values/*-values.yaml`: `replicaCount: 0`, no Osaka secrets/CSI, no live DNS binding. Backend Origin uses intentionally invalid `.invalid` host. Thus **do not scale up**. Image tags are the 10/27 source snapshot.
 - The existing Helm chart binds Service/Selectors to `.Release.Name`. No `helm.releaseName` override: Argo instance/service names may differ from Seoul `backend/web`. Validate rendered Service Names, Selector labels and Osaka VirtualService after the actual Argo topology is chosen.
 
@@ -28,7 +28,7 @@
 ## Draft QA 2026-10-27 — valueFiles 경로 보정
 
 - 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
-- 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. **실제 Helm lint/template + manifest guard는 GitHub Actions에서 PASS**. 다만 Argo CD API에 해당 Application을 등록하거나 Argo의 manifest generation / cluster target을 검증하지는 않았음.
+- 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. **실제 Helm lint/template + manifest guard는 GitHub Actions에서 PASS**. 다만 Argo CD API에 해당 Application을 등록하거나 Argo의 manifest generation / cluster target을 검증하지는 않았음.
 - **최신 HEAD 총 71개 pytest PASS** (이전 60 + CI 트리거·의존성 검증 11), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
 - 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
 
@@ -70,7 +70,7 @@
 ## 2026-10-27 · Argo Application 경로와 실제 Helm CI 정합성 검증
 
 - **확인한 빈틈:** 이전 CI는 Proposal의 values 경로를 직접 Helm에 전달하여 렌더했으므로, 같은 PR의 `argocd/*-application.yaml`에서 `spec.source.path/helm.valueFiles`가 잘못 바뀌더라도 Helm 명령 자체는 다른 값을 사용할 수 있었다. `test_proposal.py`의 경로 확인은 있었지만 CI의 *실제 렌더 입력*은 Argo 선언에서 파생되지 않았다.
-- **수정 범위:** PR-only [Workflow](https://github.com/ktcloud4-SL/labbit-gitops/blob/feat/LBT-59-osaka-delivery-proposal/.github/workflows/lbt59-osaka-render-qa.yml)의 Bash/Python Read-only 단계가 Argo Application 2개 YAML을 읽어 `source.path`, `helm.valueFiles`를 실제 Git 경로로 해석한다. 확인할 사항은 chart=`charts/common-app`, values=`proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`, 현재 승인 전 targetRevision/cluster sentinel 유지다. 이후 **해석된 chart/values를 그대로** `helm lint`와 `helm template`에 사용한다. `test_ci_triggers.py`는 이 계약과 무배포 명령을 회귀 검사한다.
+- **수정 범위:** PR-only [Workflow](https://github.com/ktcloud4-SL/labbit-gitops/blob/feat/LBT-59-osaka-delivery-proposal/.github/workflows/lbt59-osaka-render-qa.yml)의 Bash/Python Read-only 단계가 Argo Application 2개 YAML을 읽어 `source.path`, `helm.valueFiles`를 실제 Git 경로로 해석한다. 확인할 사항은 chart=`charts/common-app`, values=`environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`, 현재 승인 전 targetRevision/cluster sentinel 유지다. 이후 **해석된 chart/values를 그대로** `helm lint`와 `helm template`에 사용한다. `test_ci_triggers.py`는 이 계약과 무배포 명령을 회귀 검사한다.
 - **검증:** [PR HEAD Actions #40515554053](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40515554053) `pytest 89/89 PASS`; Backend/Web Lint 0 failed + Template/Render Guard PASS. Test 수 증가는 없지만 **CI 검증 입력이 실제 Argo 선언과 일치하도록 개선**했다.
 - **범위의 경계:** 이것은 Argo Application 구조를 읽는 오프라인 Helm 검증일 뿐, Argo CD server-side manifest generation, Repository auth, EKS IAM/CSI/Ingress, DR 실측은 수행하지 않았다. Replica 0, invalid Origin, 승인 전 Cluster/Git SHA sentinel과 Draft 상태는 유지한다.
 
@@ -103,7 +103,7 @@
 4. Restored DB Schema & single Writer; migration PreSync must NOT run automatically until a specific run/skip decision.
 5. Route53 FQDN retained versus separate DR Host; ACM TLS, ALB/Istio, Connector persisted `LABBIT_SAAS_BASE_URL`, WSS reconnect/HELLO/Terminal + File reattach.
 6. ProviderResource exact UUID Reconciliation and controlled mutation reopen; failback reverse sync, re-protection, cost cleanup.
-7. **Offline QA implemented**: `python -m pytest -q proposals/LBT-59-osaka-delivery/tests` (pytest/PyYAML), plus PR-only GitHub Actions Helm Lint/Template + actual rendered manifest guard. Before activation, the approved revision/cluster and role/data contract still require an additional deployable implementation, Argo diff/manual Sync review, live K8s validation and separate G5/G6 Drill.
+7. **Offline QA implemented**: `python -m pytest -q environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests` (pytest/PyYAML), plus PR-only GitHub Actions Helm Lint/Template + actual rendered manifest guard. Before activation, the approved revision/cluster and role/data contract still require an additional deployable implementation, Argo diff/manual Sync review, live K8s validation and separate G5/G6 Drill.
 
 ## Jira/source linkage
 - LBT-152 predesign: https://samsunglions.atlassian.net/browse/LBT-152

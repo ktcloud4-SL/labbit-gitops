@@ -14,7 +14,7 @@ spec:
     path: charts/common-app
     helm:
       valueFiles:
-        - ../../proposals/LBT-59-osaka-delivery/values/web-values.yaml
+        - ../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/web-values.yaml
   destination:
     name: REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER
     namespace: labbit

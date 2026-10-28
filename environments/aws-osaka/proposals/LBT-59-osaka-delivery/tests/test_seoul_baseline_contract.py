@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 PROPOSAL = Path(__file__).resolve().parents[1]
-REPO = PROPOSAL.parents[1]
+REPO = PROPOSAL.parents[3]
 SEOUL = REPO / "environments/aws-seoul/apps"
 
 

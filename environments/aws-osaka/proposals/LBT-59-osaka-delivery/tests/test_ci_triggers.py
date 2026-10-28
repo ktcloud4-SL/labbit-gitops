@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[5]
 WORKFLOW = REPO / ".github/workflows/lbt59-osaka-render-qa.yml"
 
 
@@ -28,7 +28,7 @@ def test_only_pull_request_to_main_can_trigger_this_offline_gate():
 @pytest.mark.parametrize(
     "required",
     [
-        "proposals/LBT-59-osaka-delivery/**",
+        "environments/aws-osaka/proposals/LBT-59-osaka-delivery/**",
         ".github/workflows/lbt59-osaka-render-qa.yml",
         "charts/common-app/**",
         "environments/aws-seoul/apps/backend-values.yaml",
@@ -46,7 +46,7 @@ def test_changes_to_each_test_dependency_trigger_gate(required):
 def test_ci_still_renders_both_components_and_checks_manifests():
     steps = workflow()["jobs"]["render"]["steps"]
     commands = "\n".join(str(item.get("run", "")) for item in steps)
-    assert "pytest -q proposals/LBT-59-osaka-delivery/tests/" in commands
+    assert "pytest -q environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/" in commands
     assert 'helm lint "$chart" --values "$values"' in commands
     assert 'helm template "osaka-$name" "$chart"' in commands
     assert 'source["helm"]["valueFiles"]' in commands

@@ -1,6 +1,6 @@
 """Offline assertions for an inert LBT-59 proposal, NOT real DR acceptance.
 
-From repo root: python -m pytest -q proposals/LBT-59-osaka-delivery/tests
+From repo root: python -m pytest -q environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests
 Requires pytest and PyYAML.
 """
 from pathlib import Path
@@ -35,7 +35,7 @@ def test_inert_application_and_unresolved_target(name):
     assert a["spec"]["source"]["targetRevision"] == "REPLACE_WITH_APPROVED_SHA"
     assert a["spec"]["destination"]["name"] == "REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER"
     assert a["spec"]["source"]["helm"]["valueFiles"] == [
-        f"../../proposals/LBT-59-osaka-delivery/values/{name}-values.yaml"
+        f"../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/{name}-values.yaml"
     ]
     assert "releaseName" not in a["spec"]["source"]["helm"]
 
@@ -74,13 +74,15 @@ def test_exact_image_snapshots_are_not_arbitrary():
 
 def test_proposal_is_not_linked_from_active_gitops_manifests():
     """Check the actual repository, not subfolders of the proposal itself."""
-    repo_root = ROOT.parents[1]
+    repo_root = ROOT.parents[3]
     root_app = (repo_root / "bootstrap/root-app-aws-seoul.yaml").read_text(
         encoding="utf-8"
     )
     assert "path: apps/aws-seoul" in root_app
-    assert "path: proposals/" not in root_app
-    forbidden = ("proposals/LBT-59-osaka-delivery", "osaka-backend", "osaka-web")
+    assert ROOT == repo_root / "environments/aws-osaka/proposals/LBT-59-osaka-delivery"
+    assert not (repo_root / "proposals").exists()
+    assert "path: environments/aws-osaka/proposals/" not in root_app
+    forbidden = ("environments/aws-osaka/proposals/LBT-59-osaka-delivery", "osaka-backend", "osaka-web")
     # Any reference here could unexpectedly register this draft in a watched root.
     for active in ("bootstrap", "apps"):
         # Argo CD and Kubernetes repositories also use .yml; scan both.
@@ -107,11 +109,11 @@ def test_nonroot_baseline_is_retained():
 def test_valuefiles_point_to_existing_proposal_not_future_activation_path(name):
     app = load(f"argocd/{name}-application.yaml")
     values = app["spec"]["source"]["helm"]["valueFiles"]
-    assert values == [f"../../proposals/LBT-59-osaka-delivery/values/{name}-values.yaml"]
+    assert values == [f"../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/{name}-values.yaml"]
     # The actual file is reviewed in this PR; avoid an intentionally missing
-    # future environments/aws-osaka file hiding Helm renderer problems.
+    # future active environments/aws-osaka/apps values hiding Helm renderer problems.
     proposal_values = ROOT / "values" / f"{name}-values.yaml"
-    repo_root = ROOT.parent.parent
+    repo_root = ROOT.parents[3]
     # Verify the exact relative path from the Argo source chart to values.
     resolved = (repo_root / app["spec"]["source"]["path"] / values[0]).resolve()
     assert resolved == proposal_values.resolve()
