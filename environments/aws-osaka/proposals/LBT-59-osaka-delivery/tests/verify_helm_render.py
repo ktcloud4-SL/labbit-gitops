@@ -78,7 +78,8 @@ def validate(path: str, component: str) -> None:
         "name": "http", "containerPort": 8080, "protocol": "TCP",
     }], f"{component}: unapproved container or host port"
     assert c["image"] == (
-        "ghcr.io/ktcloud4-sl/backend:sha-aaa99d8"
+        # Source snapshot synced to Seoul main, not DR release approval.
+        "ghcr.io/ktcloud4-sl/backend:sha-019ff7e"
         if component == "backend"
         else "ghcr.io/ktcloud4-sl/web:sha-5a8dd06"
     )
