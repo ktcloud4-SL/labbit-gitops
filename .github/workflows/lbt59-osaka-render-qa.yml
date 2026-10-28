@@ -86,3 +86,8 @@ jobs:
         run: |
           python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_helm_render.py \
             /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
+      - name: Check inert Osaka VirtualService against rendered Services
+        run: |
+          python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_virtualservice.py \
+            environments/aws-osaka/proposals/LBT-59-osaka-delivery/networking/virtualservice-proposal.yaml \
+            /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
