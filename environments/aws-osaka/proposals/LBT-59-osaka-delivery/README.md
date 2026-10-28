@@ -5,7 +5,7 @@
 ## Verified baseline
 - Seoul GitOps commit `9bf005e51d7e957b70ca82ea34496a193ddc5202` after PR #88: Backend **1 replica**, `api,realtime,worker`; web **2 replicas**. App SHA `aaa99d80c434910357007882bdbc614de8f1109d` and web tag `sha-5a8dd06`. The tags below are **snapshot references**, not DR golden-release approval.
 - With updated Connector / 2 Backend pods, 10/27 G4 test had **READY 2/2** but Terminal `connector_unavailable/not_connected` due to process-local WSS ownership. After 1-pod change, a separate 17:02 Provision attempt ended `ERR_INFRA_OPENSTACK`; Terminal was **not retested**. Connector CIDR reservation pool was 4/4 used; do not infer it is the sole error cause.
-- D-24 Pilot Light vs Warm Standby **not decided**. LBT-56 #10808 recommends Warm Standby, marked as proposal. LBT-55 G4 remains IN PROGRESS.
+- **10/28 Infra-owner confirmation:** latest feedback-reflected architecture selects **Warm Standby**. D-24/AWS Gate still show earlier undecided text; their owners should reconcile the official Decision record. This does NOT authorize G5 or deployable changes. LBT-55 G4 remains IN PROGRESS.
 
 ## Draft structure
 - `argocd/*-application.yaml`: unique application names `osaka-backend` / `osaka-web`, no `syncPolicy` or prune/finalizer; revision and destination are **unresolved sentinels** that must never be replaced without approval. They refer to the **existing** `environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/*-values.yaml` files in this Draft branch. Future activation must use a separately reviewed `environments/aws-osaka/apps/` layout, not silently inherit these sentinels.
@@ -95,6 +95,28 @@
 - **보완:** 승인 전 Snapshot Pod에서 `imagePullSecrets=[{"name":"ghcr-secret"}]`만 허용, `imagePullPolicy=IfNotPresent` 확인, Backend Requests(cpu 100m / memory 128Mi)·Limits(memory 256Mi), Web Requests(cpu 50m / memory 64Mi)·Limits(memory 128Mi)를 렌더 결과에서 비교. 미승인 `nodeSelector/affinity/tolerations`를 거부한다.
 - **부정 회귀:** Secret Ref 제거/추가, Pull Policy 변경, Resource 요청·제한 임의 변경, Placement 주입 등 Backend/Web 각각 8개 = 16개 추가. [Actions #40540389494](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40540389494)에서 **113/113 PASS + 두 컴포넌트 Helm Lint/Template/Render Guard PASS**.
 - **해석 제한:** Registry Secret의 **실제 Osaka 존재·권한·GHCR 인증 성공·ImagePullBackOff 해소**, Scheduler 배치 가능, RDS/CSI/WSS/DR 정상 동작은 **미검증**. PR은 Root 경로 밖 Draft / Replica 0 / 실제 배포 0건이며, 실배포시 Infra 담당의 Pull Secret 준비 및 전략별 Placement 결정이 필수다.
+
+## 2026-10-28 · LBT-56/57 technical handoff — DB Secret and shared SaaS FQDN
+
+> **DESIGN REVIEW ONLY.** Warm Standby is the latest architecture direction, but actual G5 approval, cost and infrastructure outputs remain required. Do not alter replicaCount=0, invalid Public Origin, empty CSI mount, Root registration or sync settings in this Draft.
+
+### A. DB Promote / Secret / Backend deployment contract (item 2)
+
+1. In standby, Osaka RDS is read-only. Backend /readyz checks DB schema compatibility, **not writer status**; Auth Login and Logout actually write AuthSession data. Do not equate Pod Ready with user Auth recovery.
+2. LBT-56/57: after approved Seoul DB/Worker/Provider fencing, promote/verify Osaka single DB writer, update **Osaka-region** Secrets Manager DSN and validate CSI SecretProviderClass, Pod Identity/ServiceAccount and mount file identity. Send GitOps only non-sensitive reference names, never DSN/Secret contents.
+3. LBT-59: Helm common-app supports secretFileMounts[].csi, and backend has LABBIT_DATABASE_DSN_FILE=/var/secrets/labbit/db-dsn. Current Osaka secretFileMounts: [] is deliberately inert. After approval, wire the Osaka SPC in a separate activation PR and perform controlled Backend restart/redeploy. Backend reads the DSN **once at process startup** (app.LoadConfig → postgres.LoadDSN → pgxpool), so updated mounted file alone does **not** switch an existing DB connection pool.
+4. Validate restarted Pod DB identity, actual RW capability, schema, Auth login/me/logout and /readyz separately; do not enable migrations automatically. DB migration is a separate labbit-migrate command and requires explicit Data/Backend approval.
+5. Reconnection and Mutation are separate stages: DB RW → App/Auth/HTTP health → public traffic → Connector HELLO/Terminal → Provider reconciliation → approved Worker/API Mutation open. Read-only reconciliation with Worker off is still a **Backend-owner implementation question**.
+
+### B. Shared FQDN / Route 53 + ALB contract (item 3)
+
+1. Proposed stable public Host: https://labbit.jinnythecloud.cloud. Seoul Backend uses the same LABBIT_PUBLIC_ORIGIN; Web API calls are relative /api/v1; Connector derives its WSS endpoints from LABBIT_SAAS_BASE_URL. Keeping the public name supports client config reuse but **does not transfer existing WSS sockets**.
+2. Osaka needs its own regional ALB and **Osaka-region ACM certificate** valid for the shared Host, HTTPS/WSS routing, corresponding Gateway/VirtualService Host configuration and matching browser Origin. AWS ACM certificates are regional: https://docs.aws.amazon.com/en_en/acm/latest/userguide/acm-overview.html.
+3. **Actual service-name mismatch to resolve:** Seoul VirtualService routes to backend.labbit.svc.cluster.local and web.labbit.svc.cluster.local. Draft Argo Apps use osaka-backend / osaka-web and common-app names services by Helm Release.Name. Osaka VirtualService must route to actual approved Helm Service names; copying Seoul YAML unchanged is not validated.
+4. Keep Draft LABBIT_PUBLIC_ORIGIN=unconfigured-dr-host.invalid until G5 and ALB/ACM/route review. Verify separate Host/TLS/SNI, /api/v1, /connector/v1, /realtime/v1, SPA, Connector reconnect and old-region DNS cache/WSS drain **before approved Route 53 cutover**. DNS INSYNC is not complete user migration.
+5. Infra LBT-57 supplies ALB/ACM/EKS/Secret references and DB promote evidence; Delivery LBT-59 wires approved Helm/Ingress/DSN reload; PM/Backend owns safe standby API/Worker fencing and G5 Go/No-Go. Secrets Store CSI updates do not restart application Pods: https://secrets-store-csi-driver.sigs.k8s.io/getting-started/usage.
+
+**All above remain plans; no live Osaka resources, Route 53 changes, or actual RTO/RPO validation have been performed.**
 
 ## Must settle before any deployment
 1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
