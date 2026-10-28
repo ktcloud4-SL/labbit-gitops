@@ -68,7 +68,8 @@ def test_no_seoul_configuration_copied():
 
 
 def test_exact_image_snapshots_are_not_arbitrary():
-    assert load("values/backend-values.yaml")["image"]["tag"] == "sha-aaa99d8"
+    # 10/28 Seoul main source snapshot; NOT an approved G5 image/digest.
+    assert load("values/backend-values.yaml")["image"]["tag"] == "sha-019ff7e"
     assert load("values/web-values.yaml")["image"]["tag"] == "sha-5a8dd06"
 
 
