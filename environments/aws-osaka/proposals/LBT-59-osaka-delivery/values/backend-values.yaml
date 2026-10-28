@@ -5,7 +5,7 @@ affinity: {}
 image:
   repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
-  tag: sha-aaa99d8
+  tag: sha-019ff7e
 serviceAccount:
   create: true
   name: osaka-backend
