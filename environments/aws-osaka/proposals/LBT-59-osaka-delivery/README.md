@@ -1,0 +1,137 @@
+# LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
+
+> **NOT DEPLOYABLE — DRAFT / REVIEW ONLY**. This proposal lives under `environments/aws-osaka/proposals/` to comply with the repository's five top-level directories. It is **not** under the active `apps/aws-seoul` Root-App, and there is no registered `apps/aws-osaka` Root-App. Never register, sync, or promote it to active manifests before separate G5 authorization.
+
+## Verified baseline
+- Seoul GitOps commit `9bf005e51d7e957b70ca82ea34496a193ddc5202` after PR #88: Backend **1 replica**, `api,realtime,worker`; web **2 replicas**. App SHA `aaa99d80c434910357007882bdbc614de8f1109d` and web tag `sha-5a8dd06`. The tags below are **snapshot references**, not DR golden-release approval.
+- With updated Connector / 2 Backend pods, 10/27 G4 test had **READY 2/2** but Terminal `connector_unavailable/not_connected` due to process-local WSS ownership. After 1-pod change, a separate 17:02 Provision attempt ended `ERR_INFRA_OPENSTACK`; Terminal was **not retested**. Connector CIDR reservation pool was 4/4 used; do not infer it is the sole error cause.
+- **10/28 Infra-owner confirmation:** latest feedback-reflected architecture selects **Warm Standby**. D-24/AWS Gate still show earlier undecided text; their owners should reconcile the official Decision record. This does NOT authorize G5 or deployable changes. LBT-55 G4 remains IN PROGRESS.
+
+## Draft structure
+- `argocd/*-application.yaml`: unique application names `osaka-backend` / `osaka-web`, no `syncPolicy` or prune/finalizer; revision and destination are **unresolved sentinels** that must never be replaced without approval. They refer to the **existing** `environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/*-values.yaml` files in this Draft branch. Future activation must use a separately reviewed `environments/aws-osaka/apps/` layout, not silently inherit these sentinels.
+- `values/*-values.yaml`: `replicaCount: 0`, no Osaka secrets/CSI, no live DNS binding. Backend Origin uses intentionally invalid `.invalid` host. Thus **do not scale up**. Image tags are the 10/27 source snapshot.
+- The existing Helm chart binds Service/Selectors to `.Release.Name`. No `helm.releaseName` override: Argo instance/service names may differ from Seoul `backend/web`. Validate rendered Service Names, Selector labels and Osaka VirtualService after the actual Argo topology is chosen.
+
+## Standby roles vs DR recovery activation (LBT-59)
+
+**Backend source verification:** [app.go](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/app/app.go) parses `LABBIT_RUNTIME_ROLES`. When `worker` is present, it constructs a Provision Executor through the co-located Connector Router. This is not a cloud-region Fencing mechanism.
+
+| Phase | Draft roles / replicas | What is actually permitted |
+| --- | --- | --- |
+| Current unregistered proposal | `api,realtime` / **0 replicas** | No pods, no background Worker; Argo cluster and revision unresolved. **NOT deployable.** |
+| Future Warm Standby (design only) | Worker remains **absent** until explicit approval | Health/readiness and limited service scope must be agreed. API/readiness/Connector may still mutate shared state: **role split alone is not safe DB/Provider fencing**. |
+| Operator-approved Failover (not implemented here) | Worker inclusion/activation only after fencing + DB authority + Reconciliation Gate | Must use separately approved manifest/PR, verified single Writer and no duplicate Provider Mutation. Do not change this draft's replicas alone. |
+| Failback (not implemented here) | Suspend/Drain active Worker and Provider Mutation BEFORE reverse DB cutover | Requires explicit single-writer validation, state replay, DNS/WSS recovery and reprotection evidence. |
+
+**CI controls:** current proposal values must use `api,realtime` exactly, and actual rendered backend container must not include `worker`. Negative fixture with `api,realtime,worker` is rejected. These tests safeguard the **proposal** only; they do not implement distributed fencing or guarantee client API writes are disabled.
+
+## Draft QA 2026-10-27 — valueFiles 경로 보정
+
+- 초기 Application YAML은 아직 존재하지 않는 `environments/aws-osaka/apps/*-values.yaml`을 가리켰음. 실제 적용이 불가능한 것은 의도된 제한이지만, 리뷰 대상 파일 자체를 Helm이 읽지 못하는 결함이므로 정정함.
+- 현재 Argo source `charts/common-app`의 `helm.valueFiles` 상대 경로를 실제 브랜치의 `../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`로 변경. Argo CD 공식 [Helm Values Files](https://argo-cd.readthedocs.io/en/latest/user-guide/helm/)에서는 같은 Git repository 내 chart 외부 상대경로 지정이 지원됨. **실제 Helm lint/template + manifest guard는 GitHub Actions에서 PASS**. 다만 Argo CD API에 해당 Application을 등록하거나 Argo의 manifest generation / cluster target을 검증하지는 않았음.
+- **최신 HEAD 총 71개 pytest PASS** (이전 60 + CI 트리거·의존성 검증 11), `helm lint` Backend/Web 0 errors, `helm template` 실제 Deployment/Service/ServiceAccount 렌더 검사 PASS. CI 최신 성공 결과는 PR #89 Checks를 참조. **실제 클러스터/Argo·G5/G6 운영 실증은 미실행**. 이는 클러스터 미사용 오프라인 QA이며 G5/G6 운영 PASS가 아니다.
+- 절대로 이 proposal Argo Application을 운영에서 직접 생성하지 말 것. replicas=0, invalid Origin, no DB CSI, unset cluster/revision, no automated/prune/finalizer는 유지. PR은 계속 Draft.
+
+
+### ServiceAccount 충돌 완화
+
+- 기존 proposal의 `serviceAccount.name: backend/web`은 동일 Kubernetes namespace를 쓰는 선택지에서 서울 ServiceAccount와 이름이 겹칠 수 있음.
+- **별도 Osaka 검토용 이름 `osaka-backend` / `osaka-web`을 제안**하여 리소스 충돌을 방지하되, 정식 운영 설정에서 이 이름을 유지할지는 **서빈님 Pod Identity/CSI association 설계와 맞춰 결정**. 아직 IAM/SA 생성·권한 승인 없음.
+- 로컬 회귀 테스트에는 두 이름 충돌 검사가 포함됨. 이 수정에도 replicas=0, Argo cluster/revision 미확정, 직접 Root 경로 밖 배치 등 비배포 정책은 유지.
+
+## Seoul → Osaka configuration drift contract (offline QA)
+
+- `tests/test_seoul_baseline_contract.py` compares current `environments/aws-seoul/apps/{backend,web}-values.yaml` with this PR's proposal values, **blocking unreviewed drift** in image tags, HTTP/metrics probe ports, service ports, runtime role/environment variables, resource requests/limits, Pod security context and pull secrets.
+- Known and **deliberately excluded** proposal differences: `replicaCount=0`, undecided `nodeSelector/affinity`, `osaka-*` ServiceAccount, Backend `metrics.enabled=false` and missing Seoul-specific `OTEL_*` env, absent Osaka DB CSI mount, invalid `.invalid` public origin. **These are incomplete features, not approved DR deployment defaults.**
+- **Before G5**, owner must configure Osaka observability/trace receiver, read-only-or-fenced standby Worker/Provider behavior, Pod Identity/CSI and DB URI, region-specific scheduling/Ingress/TLS/DNS, approve release SHA and test real Connector Terminal readiness. Copying Seoul Alloy/S3/Secrets endpoints without review is prohibited.
+- The inactive-Root check now scans the **real repository's** `bootstrap/` and `apps/` manifests rather than only checking nested proposal folders. It will fail if this proposal is unexpectedly wired into an active root. When reviewing against a newer Seoul `main` baseline, update/rebase and rerun the checks; an old successful run is not a guarantee against later production changes.
+
+## Additional fail-closed network/IAM render checks
+
+- Earlier CI only checked `Service.type=ClusterIP` and ignored **`Service.spec.externalIPs`**, which can still direct externally routed traffic to the Service. The actual offline Render Guard now rejects any nonempty `externalIPs`.
+- Also rejects **container `hostPort`**, unapproved Service/Deployment/ServiceAccount annotations (notably `eks.amazonaws.com/role-arn` and ExternalDNS hostname annotation), Pod annotations, out-of-scope namespace, `hostPID`/`hostIPC`, and unexpected Service/container port mappings.
+- New negative fixtures cover each of these bypass paths. They only assert the **draft** stays inert. An authorized Osaka implementation will need separately reviewed IAM/Pod Identity annotations and service exposure/ingress rules.
+- [GitHub Actions run #40495407493](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40495407493) **SUCCESS**: 60/60 pytest, Backend/Web `helm lint` 0 errors, `helm template` + rendered manifests validation PASS. This is NOT a Kubernetes API-server dry-run, Argo CD Sync, IAM policy evaluation, or DR test.
+## CI dependency coverage and revalidation rule
+
+- **Reason:** previously the PR-only workflow path filter watched only the proposal and workflow YAML. A change to the shared Helm chart or Seoul baseline values in the same PR could bypass tests that depend on those inputs.
+- The PR workflow now watches `charts/common-app/**`, both `environments/aws-seoul/apps/{backend,web}-values.yaml`, `bootstrap/**`, `apps/**`, `environments/aws-osaka/**`, the proposal tree and its own YAML. This increases CI coverage **when those files change in the PR**.
+- The active-manifest link detector now scans both `*.yaml` and `*.yml` in the real `bootstrap/` and `apps/` roots.
+- `tests/test_ci_triggers.py` ensures required paths, read-only permissions, PR-only trigger, offline Helm steps and absence of cloud credentials/deployment commands stay enforced.
+- **Important limitation:** A separate merge into the default branch does not guarantee automatic reruns on an already-open PR. Before review/merge or conversion to deployable artifacts, **synchronize with latest `main`, compare the reviewed source SHA, and verify PR HEAD checks again**. This workflow is still a **draft-proposal CI, not required production DR gate**.
+- [Latest validated run #40496452699](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40496452699): **71/71 pytest PASS**; Helm Lint Backend/Web 0 errors, Helm Template + rendered Deployment/Service/SA guard PASS. No AWS/EKS/Argo Sync/G5/G6 executed.
+## 2026-10-27 · Render Guard 추가 보강 (89건)
+
+- **새로 확인한 범위 공백:** 공통 Helm Chart는 `extraEnv`를 지원하고, 이전 Render Guard는 `env`를 dictionary로 변환하여 마지막 `LABBIT_RUNTIME_ROLES` 값만 검사했다. 중복 환경변수나 `envFrom`, 실행 `command/args` override는 불분명하거나 위험한 런타임 구성인데도 통과할 수 있었다. 이는 **검사기의 누락**이지 실제 운영 취약점이 발생했다는 증거가 아니다.
+- **보완:** Backend의 승인되지 않은 환경변수·중복 이름·`valueFrom`·`envFrom`을 차단하고, Web에는 임의 환경변수를 허용하지 않는다. 컨테이너 실행 명령/인자 재정의, Linux 추가 capability, `runAsUser/runAsGroup`, Pod `runAsNonRoot/seccompProfile` 임의 변경도 거부한다. 이 값은 **배포 가능한 운영 정책이 아니라 현재 비배포 Draft의 고정 기준**이다.
+- **검증:** 새 음성/양성 Fixture 18건 포함, 기존 71 → **89/89 pytest PASS**. [Actions #40513206210](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40513206210)에서 Backend/Web Helm Lint·Template·렌더 manifest guard 모두 SUCCESS.
+- **활성화 판단:** 아직 Replica 0, Worker 없음, invalid Origin, 승인된 Osaka Argo target/DB CSI/IAM 미확정. 실제 Region DR/G5/G6 실행·Fencing·RTO/RPO는 **미실행**. 팀 승인 후 새로운 배포 구현과 별도 검증이 필요하다.
+
+## 2026-10-27 · Argo Application 경로와 실제 Helm CI 정합성 검증
+
+- **확인한 빈틈:** 이전 CI는 Proposal의 values 경로를 직접 Helm에 전달하여 렌더했으므로, 같은 PR의 `argocd/*-application.yaml`에서 `spec.source.path/helm.valueFiles`가 잘못 바뀌더라도 Helm 명령 자체는 다른 값을 사용할 수 있었다. `test_proposal.py`의 경로 확인은 있었지만 CI의 *실제 렌더 입력*은 Argo 선언에서 파생되지 않았다.
+- **수정 범위:** PR-only [Workflow](https://github.com/ktcloud4-SL/labbit-gitops/blob/feat/LBT-59-osaka-delivery-proposal/.github/workflows/lbt59-osaka-render-qa.yml)의 Bash/Python Read-only 단계가 Argo Application 2개 YAML을 읽어 `source.path`, `helm.valueFiles`를 실제 Git 경로로 해석한다. 확인할 사항은 chart=`charts/common-app`, values=`environments/aws-osaka/proposals/LBT-59-osaka-delivery/values/{backend,web}-values.yaml`, 현재 승인 전 targetRevision/cluster sentinel 유지다. 이후 **해석된 chart/values를 그대로** `helm lint`와 `helm template`에 사용한다. `test_ci_triggers.py`는 이 계약과 무배포 명령을 회귀 검사한다.
+- **검증:** [PR HEAD Actions #40515554053](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40515554053) `pytest 89/89 PASS`; Backend/Web Lint 0 failed + Template/Render Guard PASS. Test 수 증가는 없지만 **CI 검증 입력이 실제 Argo 선언과 일치하도록 개선**했다.
+- **범위의 경계:** 이것은 Argo Application 구조를 읽는 오프라인 Helm 검증일 뿐, Argo CD server-side manifest generation, Repository auth, EKS IAM/CSI/Ingress, DR 실측은 수행하지 않았다. Replica 0, invalid Origin, 승인 전 Cluster/Git SHA sentinel과 Draft 상태는 유지한다.
+
+## 추가 교차 감사 · Release Security Scan / Argo Bootstrap (2026-10-27)
+
+> **비배포 Draft에 적용할 '승인 전 확인사항'일 뿐, G5 Entry 자체를 이 PR에서 확정하지 않는다.**
+
+- **Upstream 보안 스캔과 Helm QA를 구별:** 이 Draft가 참조하는 Backend 이미지 스냅샷 `sha-aaa99d8`은 `labbit-app` 커밋 `aaa99d80c434910357007882bdbc614de8f1109d`을 가리킨다. 같은 커밋의 [Security Scan #40459389763](https://github.com/ktcloud4-SL/labbit-app/actions/runs/40459389763)은 Trivy/Hadolint PASS, **Gitleaks FAIL**. 스캔 로그의 809개 탐지는 대부분 증거 폴더(804건)로, **실제 비밀 유출 809건으로 확정된 것이 아니다**. 그러나 원인 분류/비밀정보 교체 필요 여부가 확인되기 전까지 이미지를 **G5 승인 완료 릴리스로 격상하지 않는다**. CI 89/89 PASS는 LBT-59의 오프라인 *렌더 설정*만 검증한다. [Jira LBT-33 후속 댓글 #10817](https://samsunglions.atlassian.net/browse/LBT-33?focusedCommentId=10817)에 민감값 없는 분석과 담당 검토 요청 기록.
+- **Argo 관리 주체 미확정:** [Infra PR #27](https://github.com/ktcloud4-SL/labbit-infra/pull/27)은 서울 EKS Terraform `helm_release.argocd` 설치·gitops 노드 배치를 제안한 **미병합** 변경이다. 이미 수동 설치된 Argo CD 리소스와 Terraform 리소스 소유권 충돌 가능성을 PR 자체가 명시한다. 이 작업은 `Seoul 02-cluster`에 관한 것이며 **Osaka Argo bootstrap이 구현/승인됐다는 뜻이 아니다**. G5 전 진욱·서빈 Infra Owner가 기존/신규 Argo 설치, State/Helm Release 소유권, Root App 및 각 target Cluster를 구체적으로 결정해야 한다.
+- **후속 판단:** G4 기준선 → 실제 배포할 digest/상위 CI 보안결과 검토 → Osaka Argo 설치/관리/대상 합의 → 별도 승인된 활성화 PR + 환경 실증. 이번 문서 변경은 코드 배포나 AWS 접속을 수행하지 않는다.
+
+## 2026-10-27 · 렌더된 Health Probe 보호 (97개 테스트)
+
+- **실제 검사 공백:** 기존 `test_seoul_baseline_contract.py`는 values의 Probe 설정이 Seoul과 같은지 비교했지만, `verify_helm_render.py`는 **Helm이 최종 Deployment에 liveness/readiness HTTP Probe를 출력했는지** 검증하지 않았다. 공통 Chart의 템플릿이 실수로 Probe 블록을 누락하면 이전 Render Guard에서는 PASS할 수 있었다.
+- **보완:** 실제 Helm Manifest에서 Backend liveness `/livez:9090` (지연 10초·주기 10초), readiness `/readyz:9090` (지연 5초·주기 5초), Web liveness `/healthz:8080` (지연 5초·주기 10초), readiness `/healthz:8080` (지연 3초·주기 5초)를 **정확히 일치 비교**한다. 값 임의 변경은 이 비배포 초안에서 Fail-Closed.
+- **시험:** Backend/Web 각각 Probe 누락 2종과 Path/Port 변조 2종, 총 **8개 부정 회귀 테스트 추가**. [GitOps PR #89 HEAD Actions #40525227727](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40525227727) **97/97 pytest PASS**, Backend/Web Helm Lint·Template·Rendered Guard SUCCESS. 이전 89개 통과는 변경 전 HEAD의 이력이다.
+- **범위 제한:** Pod replica 0이고 실제 애플리케이션 기동·Probe endpoint 응답·Osaka Argo/EKS/DB/TLS/DNS/WSS/DR G5/G6 **미검증**. 장애 복구 RTO/RPO 성공 근거로 쓰지 않는다.
+
+## 2026-10-28 · Registry Pull·Placement·Resource 렌더 보호 (113개 테스트)
+
+- **실제 차이:** 기존 values 비교는 `imagePullSecrets: ghcr-secret`, `image.pullPolicy: IfNotPresent`, 요청량·메모리 제한, 승인 전 node/affinity/toleration 설정을 검토했지만, Helm Chart 수정 후 **실제 Deployment/Pod 최종 렌더링에서 그 값이 누락·변경되는 경우**는 Render Guard가 직접 거부하지 않았다.
+- **보완:** 승인 전 Snapshot Pod에서 `imagePullSecrets=[{"name":"ghcr-secret"}]`만 허용, `imagePullPolicy=IfNotPresent` 확인, Backend Requests(cpu 100m / memory 128Mi)·Limits(memory 256Mi), Web Requests(cpu 50m / memory 64Mi)·Limits(memory 128Mi)를 렌더 결과에서 비교. 미승인 `nodeSelector/affinity/tolerations`를 거부한다.
+- **부정 회귀:** Secret Ref 제거/추가, Pull Policy 변경, Resource 요청·제한 임의 변경, Placement 주입 등 Backend/Web 각각 8개 = 16개 추가. [Actions #40540389494](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40540389494)에서 **113/113 PASS + 두 컴포넌트 Helm Lint/Template/Render Guard PASS**.
+- **해석 제한:** Registry Secret의 **실제 Osaka 존재·권한·GHCR 인증 성공·ImagePullBackOff 해소**, Scheduler 배치 가능, RDS/CSI/WSS/DR 정상 동작은 **미검증**. PR은 Root 경로 밖 Draft / Replica 0 / 실제 배포 0건이며, 실배포시 Infra 담당의 Pull Secret 준비 및 전략별 Placement 결정이 필수다.
+
+## 2026-10-28 · LBT-56/57 technical handoff — DB Secret and shared SaaS FQDN
+
+> **DESIGN REVIEW ONLY.** Warm Standby is the latest architecture direction, but actual G5 approval, cost and infrastructure outputs remain required. Do not alter replicaCount=0, invalid Public Origin, empty CSI mount, Root registration or sync settings in this Draft.
+
+### A. DB Promote / Secret / Backend deployment contract (item 2)
+
+1. In standby, Osaka RDS is read-only. Backend /readyz checks DB schema compatibility, **not writer status**; Auth Login and Logout actually write AuthSession data. Do not equate Pod Ready with user Auth recovery.
+2. LBT-56/57: after approved Seoul DB/Worker/Provider fencing, promote/verify Osaka single DB writer, update **Osaka-region** Secrets Manager DSN and validate CSI SecretProviderClass, Pod Identity/ServiceAccount and mount file identity. Send GitOps only non-sensitive reference names, never DSN/Secret contents.
+3. LBT-59: Helm common-app supports secretFileMounts[].csi, and backend has LABBIT_DATABASE_DSN_FILE=/var/secrets/labbit/db-dsn. Current Osaka secretFileMounts: [] is deliberately inert. After approval, wire the Osaka SPC in a separate activation PR and perform controlled Backend restart/redeploy. Backend reads the DSN **once at process startup** (app.LoadConfig → postgres.LoadDSN → pgxpool), so updated mounted file alone does **not** switch an existing DB connection pool.
+4. Validate restarted Pod DB identity, actual RW capability, schema, Auth login/me/logout and /readyz separately; do not enable migrations automatically. DB migration is a separate labbit-migrate command and requires explicit Data/Backend approval.
+5. Reconnection and Mutation are separate stages: DB RW → App/Auth/HTTP health → public traffic → Connector HELLO/Terminal → Provider reconciliation → approved Worker/API Mutation open. Read-only reconciliation with Worker off is still a **Backend-owner implementation question**.
+
+### B. Shared FQDN / Route 53 + ALB contract (item 3)
+
+1. Proposed stable public Host: https://labbit.jinnythecloud.cloud. Seoul Backend uses the same LABBIT_PUBLIC_ORIGIN; Web API calls are relative /api/v1; Connector derives its WSS endpoints from LABBIT_SAAS_BASE_URL. Keeping the public name supports client config reuse but **does not transfer existing WSS sockets**.
+2. Osaka needs its own regional ALB and **Osaka-region ACM certificate** valid for the shared Host, HTTPS/WSS routing, corresponding Gateway/VirtualService Host configuration and matching browser Origin. AWS ACM certificates are regional: https://docs.aws.amazon.com/en_en/acm/latest/userguide/acm-overview.html.
+3. **Actual service-name mismatch to resolve:** Seoul VirtualService routes to backend.labbit.svc.cluster.local and web.labbit.svc.cluster.local. Draft Argo Apps use osaka-backend / osaka-web and common-app names services by Helm Release.Name. Osaka VirtualService must route to actual approved Helm Service names; copying Seoul YAML unchanged is not validated.
+4. Keep Draft LABBIT_PUBLIC_ORIGIN=unconfigured-dr-host.invalid until G5 and ALB/ACM/route review. Verify separate Host/TLS/SNI, /api/v1, /connector/v1, /realtime/v1, SPA, Connector reconnect and old-region DNS cache/WSS drain **before approved Route 53 cutover**. DNS INSYNC is not complete user migration.
+5. Infra LBT-57 supplies ALB/ACM/EKS/Secret references and DB promote evidence; Delivery LBT-59 wires approved Helm/Ingress/DSN reload; PM/Backend owns safe standby API/Worker fencing and G5 Go/No-Go. Secrets Store CSI updates do not restart application Pods: https://secrets-store-csi-driver.sigs.k8s.io/getting-started/usage.
+
+**All above remain plans; no live Osaka resources, Route 53 changes, or actual RTO/RPO validation have been performed.**
+
+## Must settle before any deployment
+1. Approver for G5/G6, fixed DR mode and budget; exact G4 source release/actual Ready+Terminal+Cleanup.
+2. 서빈 LBT-56/57 Osaka EKS/ALB/cluster name, RDS/Replica/PITR + KMS, Terraform State, Secrets Manager CSI, service/node capacity.
+3. **Proven fencing** of former Seoul DB Writer and API Worker claims/Provider Mutations/in-flight WSS; DNS switch or Pod scale down alone does not fence.
+4. Restored DB Schema & single Writer; migration PreSync must NOT run automatically until a specific run/skip decision.
+5. Route53 FQDN retained versus separate DR Host; ACM TLS, ALB/Istio, Connector persisted `LABBIT_SAAS_BASE_URL`, WSS reconnect/HELLO/Terminal + File reattach.
+6. ProviderResource exact UUID Reconciliation and controlled mutation reopen; failback reverse sync, re-protection, cost cleanup.
+7. **Offline QA implemented**: `python -m pytest -q environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests` (pytest/PyYAML), plus PR-only GitHub Actions Helm Lint/Template + actual rendered manifest guard. Before activation, the approved revision/cluster and role/data contract still require an additional deployable implementation, Argo diff/manual Sync review, live K8s validation and separate G5/G6 Drill.
+
+## Jira/source linkage
+- LBT-152 predesign: https://samsunglions.atlassian.net/browse/LBT-152
+- LBT-59 implementation: https://samsunglions.atlassian.net/browse/LBT-59
+- LBT-153 & LBT-60 drill: https://samsunglions.atlassian.net/browse/LBT-153 and https://samsunglions.atlassian.net/browse/LBT-60
+- Team spec / latest evidence: https://samsunglions.atlassian.net/wiki/spaces/SL/pages/45842435 and https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46333961
+- **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 이전 71개는 과거 HEAD 검증 수치이며, 현재 HEAD는 **113/113 Python 테스트 + Helm Lint/Template/Render Guard PASS** ([Actions #40540389494](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40540389494)). PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
+
+**Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
