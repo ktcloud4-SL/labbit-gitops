@@ -135,3 +135,16 @@
 - **Automated CI performed:** GitHub Actions workflow `LBT-59 Osaka DR inert Helm render QA` on PR #89. 이전 71개는 과거 HEAD 검증 수치이며, 현재 HEAD는 **113/113 Python 테스트 + Helm Lint/Template/Render Guard PASS** ([Actions #40540389494](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40540389494)). PR HEAD마다 GitHub Actions를 재조회하여 최신 성공 여부를 판정. **No real Osaka Argo CD cluster, DB, DNS, VM or Connector interaction was performed.**
 
 **Review only**; this proposal creates **zero actual Osaka resources and zero Argo registrations**. Do not merge into an active deployment tree without documented authorization.
+
+
+## 2026-10-28 · Reconciliation 이중 Read-only 경계 (Backend 소스 추가 감사)
+
+**검토 결과 — 새로 확인된 선행조건; 운영 배포/실측 아님.** 서빈 LBT-56/57의 평시 Standby `Read Replica + 내부 Health` 원칙에서 **Provider read-only Reconciliation**과 **PostgreSQL read-only 실행 가능성**은 별도로 판단해야 한다.
+
+1. [Backend `app.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/app/app.go)에서 `stackOptions.Worker = slices.Contains(cfg.Roles, "worker")`; `control_stack.go`는 `opts.Worker`일 때만 `provision.NewExecutor`를 만들고, `app.go`는 `stack.Provisions != nil`인 경우에만 Executor.Run을 시작한다. **현 proposal `api,realtime` 구성에는 기존 자동 Reconciliation Worker 경로가 기동되지 않는다.**
+2. [`provision/reconciliation.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/provision/reconciliation.go)는 `ClaimReconciliation`, `RenewReconciliation`, `WriteReconciliation`과 작업 Lease를 사용한다. [`executor.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/provision/executor.go)의 `RECONCILING` 분기에서만 일반 Worker가 이를 호출한다. **Provider에 조회만 요청하더라도 SaaS DB 쪽은 Claim/결과/Lease 쓰기를 수행하므로 RDS Read Replica에 그대로 연결해 성공한다고 주장할 수 없다.**
+3. Connector의 OpenStack `Reconcile` API 자체는 알려진 리소스 상태 조회를 지원한다. 그러나 **Connector 조회 기능 존재 = Worker-off 자동 검증 가능 = Read Replica에서 전체 정상 실행**은 각각 다른 주장이다. 빌드 태그를 요구하는 테스트 Harness도 실제 Standby 운영경로의 대체 증거가 아니다.
+4. **Backend Owner 결정 요청:** (A) 평시에는 DB/Schema/Replica/Pod 내부 Health만 보고 Provider Reconciliation은 Promote 이후 수행할지, (B) 별도 **Provider read-only + DB write-free** preflight 경로를 명시적으로 제공할지; (C) Promote 이후 기존 Worker가 Reconciliation을 돌릴 때 **Mutation Claim을 동시에 수행하지 않도록** 제어·감사하는 방법. 서울 Writer·Provider Fencing 및 Single Writer 전까지 자동 작업/Mutation 활성화 금지.
+5. **LBT-59 Delivery 역할:** 인프라/Backend로부터 운영 허용 상태·Pod 역할 및 Fencing Evidence를 받은 뒤 GitOps에 반영하고 승인된 대상/환경에서 각 경계를 분리 검증. 이 PR의 `replicaCount=0`, `secretFileMounts=[]`, `.invalid` Origin, Argo Revision/Cluster sentinel, Root 미등록 및 Draft 상태는 **변경하지 않는다.**
+
+이 추가 감사는 새 Go 기능 구현, DB 조회, EKS/Argo 접근, Failover 승인 또는 G5 배포 완료를 뜻하지 않는다.
