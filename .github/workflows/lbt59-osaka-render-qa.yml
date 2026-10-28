@@ -13,7 +13,7 @@ name: LBT-59 Osaka DR inert Helm render QA
       # Route-chain source contracts: ALB Ingress -> Istio Gateway/VirtualService.
       - 'environments/aws-seoul/networking/**'
       - 'platform/01-networking/**'
-      - 'platform/applications/networking.yaml'
+      - 'platform/applications/**'
       # Catch accidental activation paths in this PR.
       - 'bootstrap/**'
       - 'apps/**'
