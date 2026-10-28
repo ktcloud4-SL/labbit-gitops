@@ -151,3 +151,19 @@
 5. **LBT-59 Delivery 역할:** 인프라/Backend로부터 운영 허용 상태·Pod 역할 및 Fencing Evidence를 받은 뒤 GitOps에 반영하고 승인된 대상/환경에서 각 경계를 분리 검증. 이 PR의 `replicaCount=0`, `secretFileMounts=[]`, `.invalid` Origin, Argo Revision/Cluster sentinel, Root 미등록 및 Draft 상태는 **변경하지 않는다.**
 
 이 추가 감사는 새 Go 기능 구현, DB 조회, EKS/Argo 접근, Failover 승인 또는 G5 배포 완료를 뜻하지 않는다.
+
+
+## 2026-10-28 · Osaka VirtualService 비배포 라우팅 초안 및 Render 연결
+
+**추가 구현 (배포 아님):** `networking/virtualservice-proposal.yaml`에 Seoul Public Host `labbit.jinnythecloud.cloud`를 유지하는 **검토 전용** Osaka VirtualService 후보를 작성했다. `Gateway=REPLACE_WITH_APPROVED_OSAKA_GATEWAY` 미결정 sentinel, `metadata.annotations.labbit.io/dr-status=proposal-not-deployable`, Root 미등록, 실제 ALB/ACM/Ingress 리소스 없음. 이 후보는 기존 서울 VirtualService를 그대로 복사하지 않고, Osaka Draft의 Helm Release 기반 Service 이름을 정확히 사용한다.
+
+| 후보 HTTP/WSS Prefix | 연결 대상 (Osaka 후보) | 렌더 Service Port |
+| --- | --- | --- |
+| `/api/v1` | `osaka-backend.labbit.svc.cluster.local` | 8080 |
+| `/connector/v1` | `osaka-backend.labbit.svc.cluster.local` | 8080 |
+| `/realtime/v1` | `osaka-backend.labbit.svc.cluster.local` | 8080 |
+| `/` (마지막 catch-all) | `osaka-web.labbit.svc.cluster.local` | 80 |
+
+**확인 방법:** CI의 `verify_virtualservice.py`는 **Argo Application의 실제 source/valueFiles를 사용해 Helm template한 Backend/Web Service** 이름·포트를 이 후보의 경로·목적지와 비교한다. 서로 다른 소스를 따로 하드코딩해 성공하는 것을 피하고, 잘못된 서울 `backend` Service 복사, 누락/오염된 Connector·Realtime Prefix, 포트 변경, Gate sentinel 조기 해제는 `test_virtualservice_contract.py`의 독립 반례로 차단한다. `test_ci_triggers.py`는 이 검사 실행이 CI에서 빠지지 않도록 보호한다.
+
+**미구현/승인 대기:** Osaka Gateway의 실제 이름·Ingress/ALB/ACM/TLS 및 Route53 목표, Backend `LABBIT_PUBLIC_ORIGIN`·CSI/Secrets/DB Fencing, Argo Root/Revision/Cluster 및 G5 승인. 승인된 별도 활성화 PR에서 실제 서비스·권한·TLS/WSS 및 DNS 잔류/재연결을 실증해야 한다. **이 파일을 `apps/`·`platform/` 활성 경로로 복사하거나 Gateway sentinel을 해제하지 말 것.**
