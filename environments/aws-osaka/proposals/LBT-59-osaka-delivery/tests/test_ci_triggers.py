@@ -4,6 +4,7 @@ The guard itself must rerun when changed inputs would make old PASS evidence
 stale. A new merge into main alone does not guarantee rerunning an old PR;
 reviewers must synchronize the PR branch and check its latest HEAD.
 """
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
@@ -35,7 +36,7 @@ def test_only_pull_request_to_main_can_trigger_this_offline_gate():
         "environments/aws-seoul/apps/web-values.yaml",
         "environments/aws-seoul/networking/**",
         "platform/01-networking/**",
-        "platform/applications/networking.yaml",
+        "platform/applications/**",
         "bootstrap/**",
         "apps/**",
         "environments/aws-osaka/**",
@@ -45,6 +46,23 @@ def test_changes_to_each_test_dependency_trigger_gate(required):
     patterns = workflow()["on"]["pull_request"]["paths"]
     assert required in patterns
 
+
+
+@pytest.mark.parametrize(
+    "new_active_file",
+    [
+        "platform/applications/networking.yaml",
+        "platform/applications/new-osaka-backend.yaml",
+        "platform/applications/new-osaka-web.yml",
+        "platform/applications/additional/accidental.yaml",
+    ],
+)
+def test_future_active_argo_files_also_trigger_osaka_guard(new_active_file):
+    """Avoid a single-file trigger while active-tree guard scans the whole dir."""
+    patterns = workflow()["on"]["pull_request"]["paths"]
+    assert any(fnmatchcase(new_active_file, pattern) for pattern in patterns), (
+        f"Unreviewed active Argo registration could skip PR QA: {new_active_file}"
+    )
 
 def test_ci_still_renders_both_components_and_checks_manifests():
     steps = workflow()["jobs"]["render"]["steps"]
