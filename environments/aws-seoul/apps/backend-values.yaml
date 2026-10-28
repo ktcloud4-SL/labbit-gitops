@@ -1,9 +1,7 @@
 # Backend (Go API Server) AWS Seoul Values
-replicaCount: 2
-
+replicaCount: 1
 nodeSelector:
   labbit.io/node-role: service
-
 affinity:
   podAntiAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:
@@ -13,21 +11,17 @@ affinity:
             matchLabels:
               app.kubernetes.io/instance: backend
           topologyKey: "kubernetes.io/hostname"
-
 image:
   repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
-  tag: "sha-ff3d0cf"
-
+  tag: "sha-aaa99d8"
 serviceAccount:
   create: true
   name: "backend"
-
 podSecurityContext:
   runAsNonRoot: true
   seccompProfile:
     type: RuntimeDefault
-
 securityContext:
   runAsUser: 100
   runAsGroup: 101
@@ -35,12 +29,10 @@ securityContext:
   capabilities:
     drop:
       - ALL
-
 service:
   type: ClusterIP
   port: 8080
   targetPort: 8080
-
 metrics:
   enabled: true
   port: 9090
@@ -50,14 +42,12 @@ metrics:
     enabled: true
     additionalLabels:
       monitoring.labbit.io/enabled: "true"
-
 resources:
   requests:
     cpu: 100m
     memory: 128Mi
   limits:
     memory: 256Mi
-
 probes:
   liveness:
     enabled: true
@@ -71,7 +61,6 @@ probes:
     port: 9090
     initialDelaySeconds: 5
     periodSeconds: 5
-
 # 백엔드 필수 환경변수 (runtime/contract.yaml 규격)
 env:
   - name: LABBIT_ENVIRONMENT
@@ -105,12 +94,10 @@ env:
     value: "http/protobuf"
   - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
     value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
-
 config:
   enabled: false
   mountPath: /etc/config
   data: {}
-
 # DB Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
 secretFileMounts:
   - name: db-dsn-volume
@@ -121,6 +108,5 @@ secretFileMounts:
       readOnly: true
       volumeAttributes:
         secretProviderClass: labbit-db-secret-provider
-
 imagePullSecrets:
   - name: ghcr-secret
