@@ -167,3 +167,19 @@
 **확인 방법:** CI의 `verify_virtualservice.py`는 **Argo Application의 실제 source/valueFiles를 사용해 Helm template한 Backend/Web Service** 이름·포트를 이 후보의 경로·목적지와 비교한다. 서로 다른 소스를 따로 하드코딩해 성공하는 것을 피하고, 잘못된 서울 `backend` Service 복사, 누락/오염된 Connector·Realtime Prefix, 포트 변경, Gate sentinel 조기 해제는 `test_virtualservice_contract.py`의 독립 반례로 차단한다. `test_ci_triggers.py`는 이 검사 실행이 CI에서 빠지지 않도록 보호한다.
 
 **미구현/승인 대기:** Osaka Gateway의 실제 이름·Ingress/ALB/ACM/TLS 및 Route53 목표, Backend `LABBIT_PUBLIC_ORIGIN`·CSI/Secrets/DB Fencing, Argo Root/Revision/Cluster 및 G5 승인. 승인된 별도 활성화 PR에서 실제 서비스·권한·TLS/WSS 및 DNS 잔류/재연결을 실증해야 한다. **이 파일을 `apps/`·`platform/` 활성 경로로 복사하거나 Gateway sentinel을 해제하지 말 것.**
+
+
+## 2026-10-28 · Seoul ALB→Istio 전 구간과 Osaka 후보 간 정적 연결 감사
+
+기존 `tests/verify_virtualservice.py`는 Osaka `VirtualService → Helm Service` 목적지와 포트를 검증한다. 그러나 실제 선언형 **Ingress→Gateway→VirtualService** 연결의 변경을 따라잡지 못할 수 있어 `tests/test_network_chain.py`를 추가했다.
+
+**현재 팀 Git 기준(실제 적용/Sync 여부 아님):**
+- Seoul `environments/aws-seoul/networking/ingress.yaml`: `labbit.jinnythecloud.cloud` ALB Ingress가 `istio-system/istio-ingressgateway:80`을 대상 서비스로 가리킴.
+- `platform/01-networking/gateway.yaml`: `istio-system/labbit-gateway`, Port 80, 동일 Host. `platform/01-networking/virtualservice.yaml`: `/api/v1`, `/connector/v1`, `/realtime/v1`, `/`을 서울 `backend/web`으로 연결.
+- Osaka 비배포 후보는 동일 Host/route 순서를 유지하되 `osaka-backend/osaka-web` Service로 전환. 실제 Osaka Gateway ID는 여전히 sentinel이고 ALB/ACM/Ingress는 만들지 않음.
+- **Argo 관리 경계 주의:** `platform/applications/networking.yaml`은 `platform/01-networking`을 바라보지만 `bootstrap/root-app-aws-seoul.yaml`이 감시하는 디렉터리는 `apps/aws-seoul`뿐이다. 파일 존재만으로 `platform-networking`이 실제 클러스터에 등록·Sync됐다고 증명할 수 없다. Osaka 활성화 시 누가 Gateway/Ingress/VS 등록을 담당할지 별도 승인·실환경 Evidence 필수.
+- `labbit-infra/README.md`에는 이전 G1/G2의 ALB→Backend/Web 직접 경로 설명도 남아 있다. 현재 위 GitOps 소스는 ALB→Istio Gateway를 선언하므로, 둘 중 어느 토폴로지가 **실제로 적용됐는지**는 진욱님/인프라 담당의 현장 확인이 필요하다. 문서 서술만으로 정상 배포를 판정하지 않는다.
+
+**CI 범위:** `test_network_chain.py`가 두 리전의 대상 Host, ALB Ingress Service 포트, Gateway/VS 연결, 순서와 최종 Service 매핑을 비교하고, 잘못된 Ingress 대상·Gateway Host·VS Gateway 참조·Realtime/Connector 경로 등 6개 부정 반례를 포함한다. PR QA `paths`는 `environments/aws-seoul/networking/**`, `platform/01-networking/**`, `platform/applications/networking.yaml`을 포함하도록 확장했고 자기검사로 변경을 감시한다. 최초 실행 [Actions #40625920809](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40625920809) **129/129 pytest PASS**, [Structure #40625920799](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40625920799) PASS. 새 README 커밋 후 최종 HEAD CI는 별도 확인한다.
+
+**비배포 경계:** `replicaCount=0`, inactive Root, unresolved Osaka Gateway/Argo destination/revision, invalid Backend Origin, Secret/CSI 미마운트는 그대로다. AWS·DB·DNS 변경 또는 실제 G5/G6 검증 없음.
