@@ -135,6 +135,30 @@ def test_non_image_seoul_drift_still_requires_review_after_image_delivery(monkey
         test_seoul_baseline_contract_no_unreviewed_drift(component)
 
 
+
+@pytest.mark.parametrize("component", ["backend", "web"])
+@pytest.mark.parametrize("image_field", ["repository", "pullPolicy"])
+def test_seoul_image_repository_and_pull_policy_drift_still_fail(
+    monkeypatch, component, image_field
+):
+    """The tag is pinned separately, NOT the whole security-sensitive image block."""
+    original = read_yaml
+    seoul_path = SEOUL / f"{component}-values.yaml"
+
+    def with_unreviewed_image_policy(path):
+        config = original(path)
+        if path == seoul_path:
+            config["image"]["tag"] = "sha-unreviewed-delivery"
+            config["image"][image_field] = (
+                "unapproved.invalid/alternate-image"
+                if image_field == "repository" else "Always"
+            )
+        return config
+
+    monkeypatch.setitem(globals(), "read_yaml", with_unreviewed_image_policy)
+    with pytest.raises(AssertionError, match="drifted from current Seoul baseline"):
+        test_seoul_baseline_contract_no_unreviewed_drift(component)
+
 def test_known_activation_blockers_are_still_explicit():
     backend = read_yaml(PROPOSAL / "values/backend-values.yaml")
     apps = []
