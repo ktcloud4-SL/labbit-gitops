@@ -86,8 +86,14 @@ def test_seoul_baseline_contract_no_unreviewed_drift(component):
         assert seoul["secretFileMounts"] == []
         assert candidate["secretFileMounts"] == []
 
-    # Every field not deliberately changed above must match the latest Seoul
-    # image, ports, health probes, privileges, resource limits and contracts.
+    # Image tags in this unregistered, zero-replica proposal are explicit
+    # REVIEWED SNAPSHOTS, not automatic mirrors of Seoul's delivery tags.
+    # Keep the proposal image fixed by test_proposal.test_exact_image_snapshots_
+    # are_not_arbitrary; require independent release/digest approval at G5.
+    # Dynamic Seoul image promotions must not force a DR candidate to adopt
+    # an unreviewed binary. All other chart/ports/probes/security/env drift
+    # must still fail this source contract and require explicit human review.
+    expected["image"] = deepcopy(candidate["image"])
     assert candidate == expected, (
         f"{component}: Osaka proposal drifted from current Seoul baseline; "
         "review the difference and explicitly update this contract"
