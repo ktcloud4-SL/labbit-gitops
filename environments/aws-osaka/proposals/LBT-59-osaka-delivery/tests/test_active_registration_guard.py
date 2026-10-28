@@ -12,7 +12,15 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[5]
 SEOUL_ROOT = Path("bootstrap/root-app-aws-seoul.yaml")
-ACTIVE_DIRS = ("bootstrap", "apps", "platform/applications")
+# Include declared Seoul ingress and platform-networking manifests, not just
+# the Argo Application which points at them. Registration/sync is not implied.
+ACTIVE_DIRS = (
+    "bootstrap",
+    "apps",
+    "platform/applications",
+    "platform/01-networking",
+    "environments/aws-seoul/networking",
+)
 APPROVED_SOURCE = {
     "repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
     "targetRevision": "main",
@@ -128,5 +136,45 @@ def test_active_manifests_cannot_reference_osaka_values(tmp_path: Path, location
         }},
     }
     (folder / "accidental.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
+    with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
+        validate_inert_active_tree(tmp_path)
+
+@pytest.mark.parametrize(
+    "location",
+    ["platform/01-networking", "environments/aws-seoul/networking"],
+)
+def test_active_network_manifests_cannot_add_osaka_destination(tmp_path: Path, location: str):
+    """A new route file must not bypass checks of the known Seoul route file.
+
+    This checks Git declarations only, not actual Argo installation/sync.
+    """
+    (tmp_path / SEOUL_ROOT.parent).mkdir()
+    (tmp_path / SEOUL_ROOT).write_text(
+        (REPO / SEOUL_ROOT).read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    folder = tmp_path / location
+    folder.mkdir(parents=True)
+    new_route = {
+        "apiVersion": "networking.istio.io/v1beta1",
+        "kind": "VirtualService",
+        "metadata": {"name": "unapproved-osaka-route", "namespace": "istio-system"},
+        "spec": {
+            "hosts": ["labbit.jinnythecloud.cloud"],
+            "gateways": ["labbit-gateway"],
+            "http": [{
+                "match": [{"uri": {"prefix": "/connector/v1"}}],
+                "route": [{
+                    "destination": {
+                        "host": "osaka-backend.labbit.svc.cluster.local",
+                        "port": {"number": 8080},
+                    }
+                }],
+            }],
+        },
+    }
+    (folder / "new-connector-route.yaml").write_text(
+        yaml.safe_dump(new_route), encoding="utf-8"
+    )
     with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
         validate_inert_active_tree(tmp_path)
