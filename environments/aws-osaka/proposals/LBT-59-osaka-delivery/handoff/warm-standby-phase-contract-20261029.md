@@ -43,3 +43,24 @@
 - **제안 검토 4:** 잠재적 Istio Header/Upgrade/Host/Route 동작은 실제 Gateway/ALB+Authenticator WSS 핸드셰이크의 허용·거절 실험으로 검증. 소스 YAML/Helm PASS를 실제 Envoy 보안 정책 PASS로 격상하지 말 것.
 
 **현재 결론:** D-24 **전략 선택은 완료**, 그러나 인프라·용량·비용·G4 전체 및 **G5 운영 실행 승인·Backend Phase/Fencing 구현**이 남아 있습니다. 소스·비배포 Draft만 작업했으며 AWS/KT Cloud/VM/DB/DNS/Route53·개인 인증정보·비용 변경 없음.
+
+
+## 5. LBT-57 Terraform 실제 저장소 인수 갭 (읽기 전용 대조 · 2026-10-29)
+
+**확인한 GitHub `labbit-infra/main` 실물:** Osaka용 `aws/terraform/environments/osaka/{01-network,02-cluster,03-data}` 세 스택 **디렉터리 자체는 존재**합니다. 각각의 `provider.tf`는 `region = "ap-northeast-3"`과 `Environment = "osaka"` 태그를 선언합니다. 그러나 해당 세 스택의 **`main.tf`, `outputs.tf`, `backend.tf`, `variables.tf`는 모두 0바이트**입니다. 따라서 이 경로만으로는 VPC/EKS/Replica를 **정의·생성·연결했다고 판단할 수 없으며**, 승인된 Plan/State/Output이 제공된 것도 아닙니다. 담당자 [LBT-57](https://samsunglions.atlassian.net/browse/LBT-57)은 계속 *아이디어* 상태입니다.
+
+| 담당 Stack (현재 실물) | Seoul에 실제 존재하는 출력 계약 (참고용) | LBT-59가 Osaka에서 인수해야 하는 계약 / 검증 |
+| --- | --- | --- |
+| [Osaka `01-network`](https://github.com/ktcloud4-SL/labbit-infra/tree/main/aws/terraform/environments/osaka/01-network) | [Seoul outputs.tf](https://github.com/ktcloud4-SL/labbit-infra/blob/main/aws/terraform/environments/seoul/01-network/outputs.tf): `vpc_id`, `public_subnets`, `private_subnets`, `database_subnets`, `database_subnet_group_name`, `private_route_table_ids`, `s3_vpc_endpoint_id` | Osaka VPC/서브넷/AZ별 Route/NAT/Endpoint·DB subnet group **실제 존재 여부와 식별자**. 명칭·CIDR·AZ 수는 Infra 승인 전 임의 복제 금지. 기본 provider만 있고 출력 미정 |
+| [Osaka `02-cluster`](https://github.com/ktcloud4-SL/labbit-infra/tree/main/aws/terraform/environments/osaka/02-cluster) | [Seoul outputs.tf](https://github.com/ktcloud4-SL/labbit-infra/blob/main/aws/terraform/environments/seoul/02-cluster/outputs.tf): `route53_name_servers`, `route53_zone_id`, `acm_certificate_arn`, `waf_web_acl_arn`, `eks_kms_admin_role_arn`. **이 목록은 EKS API/Argo 등록/CSI 설정을 전부 제공하는 것은 아님** | Osaka EKS Cluster ARN/endpoint/접근 방식, 대상 Argo CD가 클러스터를 관리할 주체/실제 Cluster name, NodeGroup 최소·최대/배치, Pod Identity/CSI/Secret/Ingress Gateway, **Osaka 지역 ACM 인증서와 ALB DNS**, 승인된 Git SHA. Global Route53 Zone과 리전별 Certificate는 혼동 금지 |
+| [Osaka `03-data`](https://github.com/ktcloud4-SL/labbit-infra/tree/main/aws/terraform/environments/osaka/03-data) | [Seoul outputs.tf](https://github.com/ktcloud4-SL/labbit-infra/blob/main/aws/terraform/environments/seoul/03-data/outputs.tf): `rds_endpoint`, `loki_s3_bucket_name`, `tempo_s3_bucket_name` | Osaka PostgreSQL Cross-Region Read Replica의 **식별자·endpoint·복제 지연 관측·Promote 후 단일 Writer 증거**, Secret DSN 연계/비용·재보호 절차. Seoul `rds_endpoint`를 복사해 **Osaka DB가 존재한다는 뜻으로 쓰지 않음** |
+
+**연결·승인 체크포인트(Infra Owner가 출력 제공 전까지 전부 미충족):**
+
+1. 세 Stack의 `backend.tf`가 0바이트이므로 **Osaka Terraform Remote State key/lock/소유 범위 미정**. Seoul은 Network→Cluster 의존 시 `terraform_remote_state.network.outputs.vpc_id/private_subnets`를 사용합니다. Osaka용 `remote_state`와 조직이 승인한 state 접근 IAM 및 참조 키를 **Infra Owner가** 결정해야 함. Seoul state를 Osaka state로 오인하거나 덮어쓰기 금지.
+2. Osaka `main.tf` / `outputs.tf`가 비어 있으므로 **현재 빈 provider-only Terraform 파일만으로 VPC/Cluster/Replica를 만든다는 주장이나 RDS Cross-Region 복제 완료 판정 금지**. `terraform init -backend=false`·`validate` 통과만으로 자원 존재/복제 구성/비용·권한이 검증되지는 않음.
+3. 민감정보 제외 **출력 표**에 실행한 `region/account`, Stack 경로와 커밋, Plan 검토 및 Apply 여부, VPC/Subnet, EKS/Argo, DB Replica/lag/Promote, ALB/ACM/Gateway, CSI/Secret Provider 식별자, 통상 비용과 Cleanup/유지 승인자를 분리. 비밀번호·Private Key·DSN 원문/Session Token/TF state 원문은 인수 문서에 복사하지 않음.
+4. **실제 Warm Standby 평시 최소 자원 계획**(복제 상태·Backend/Web 가용성·Node/AZ 및 Private health·ALB/NAT 비용)을 먼저 선택. 현재 GitOps 비배포 0 Replica는 Warm Standby를 이미 구현했다는 주장의 근거가 될 수 없음.
+5. LBT-59 Delivery는 승인된 실물 출력이 도착하면 **새 활성화 PR에서** Argo Cluster/Gateway/Service/CSI/DSN/Revision을 연결해 `diff`→승인된 Apply/수동 Sync→독립 검증. 이 Draft를 Merge/등록/Scale하는 방식으로 대체하지 않음.
+
+**담당 경계:** 위 항목은 현재 저장소 코드에서 확인한 **빈 스택과 Seoul 유사 출력에 기반한 요구 인터페이스 제안**입니다. Osaka 운영 자원을 조회·생성·수정하거나 Terraform Plan/Apply를 실행하지 않았으며, 출력의 새 키 이름·실제 리소스 수·비용·구성 결정을 대신하지 않습니다.
