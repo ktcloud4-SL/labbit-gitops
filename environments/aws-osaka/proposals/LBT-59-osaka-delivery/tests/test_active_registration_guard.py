@@ -62,9 +62,92 @@ def validate_seoul_root(doc: dict) -> None:
     )
 
 
+# Resolve effective Helm valueFiles from active Argo Applications rather than
+# maintaining an ever-growing list of hardcoded overlay directories. This
+# includes chart-relative values and Argo multi-source "$values/" references.
+ACTIVE_APPLICATION_DIRS = ("apps", "platform/applications")
+REPO_GIT_URLS = {
+    "https://github.com/ktcloud4-SL/labbit-gitops.git",
+    "git@github.com:ktcloud4-SL/labbit-gitops.git",
+}
+
+
+def active_helm_values(repo: Path):
+    root = repo.resolve()
+    for directory in ACTIVE_APPLICATION_DIRS:
+        folder = repo / directory
+        if not folder.exists():
+            continue
+        for app_file in sorted((*folder.rglob("*.yaml"), *folder.rglob("*.yml"))):
+            for application in yaml.safe_load_all(app_file.read_text(encoding="utf-8")):
+                if application is None:
+                    continue
+                assert isinstance(application, dict), f"Malformed Argo YAML: {app_file}"
+                if application.get("kind") != "Application":
+                    continue
+                spec = application["spec"]
+                sources = spec.get("sources")
+                if sources is None:
+                    sources = [spec["source"]] if "source" in spec else []
+                assert isinstance(sources, list), f"Invalid sources in {app_file}"
+                aliases = {
+                    source["ref"]: source
+                    for source in sources
+                    if isinstance(source, dict) and source.get("ref")
+                }
+                for source in sources:
+                    assert isinstance(source, dict), f"Invalid source in {app_file}"
+                    value_files = (source.get("helm") or {}).get("valueFiles") or []
+                    assert isinstance(value_files, list), f"Invalid valueFiles in {app_file}"
+                    for value_file in value_files:
+                        assert isinstance(value_file, str) and value_file, (
+                            f"Invalid Helm valueFile in {app_file}"
+                        )
+                        if value_file.startswith("$"):
+                            alias, separator, relative = value_file.partition("/")
+                            provider = aliases.get(alias[1:])
+                            assert separator and relative and provider is not None, (
+                                f"Unresolved Helm values alias in {app_file}: {value_file}"
+                            )
+                            assert provider.get("repoURL") in REPO_GIT_URLS, (
+                                f"Unreviewed external values source in {app_file}"
+                            )
+                            target = (root / relative).resolve()
+                        else:
+                            assert source.get("repoURL") in REPO_GIT_URLS, (
+                                f"Unexpected repo for relative values in {app_file}"
+                            )
+                            chart_path = source.get("path")
+                            assert isinstance(chart_path, str) and chart_path, (
+                                f"Missing chart path in {app_file}"
+                            )
+                            target = (root / chart_path / value_file).resolve()
+                        assert target.is_relative_to(root), (
+                            f"Helm values escaped repository: {app_file} {value_file}"
+                        )
+                        assert target.is_file(), (
+                            f"Active Argo Helm values file not found: {app_file} {value_file}"
+                        )
+                        yield app_file, target
+
+
+def validate_no_unapproved_active_helm_values(repo: Path) -> None:
+    for app_file, target in active_helm_values(repo):
+        for value_doc in yaml.safe_load_all(target.read_text(encoding="utf-8")):
+            if value_doc is None:
+                continue
+            assert isinstance(value_doc, dict), f"Invalid Helm values: {target}"
+            values = yaml.safe_dump(value_doc, allow_unicode=True).lower()
+            assert "osaka" not in values, (
+                f"Unapproved Osaka reference in Helm values {target.relative_to(repo)} "
+                f"(used by {app_file.relative_to(repo)})"
+            )
+
+
 def validate_inert_active_tree(repo: Path) -> None:
-    """Do not put Osaka apps or values references into active Argo paths."""
+    """Reject Osaka paths in active declarations AND effective Helm values."""
     validate_seoul_root(read_seoul_root(repo))
+    validate_no_unapproved_active_helm_values(repo)
     assert not (repo / "apps/aws-osaka").exists(), (
         "Osaka app files belong only in inert proposals until G5 approval"
     )
@@ -204,6 +287,82 @@ def test_active_local_backend_helm_overlay_cannot_reference_osaka(
     )
     with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
         validate_inert_active_tree(tmp_path)
+
+
+def _temp_active_root(tmp_path: Path) -> None:
+    (tmp_path / SEOUL_ROOT.parent).mkdir(parents=True, exist_ok=True)
+    (tmp_path / SEOUL_ROOT).write_text(
+        (REPO / SEOUL_ROOT).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("source_kind", ["chart-relative", "multi-source-alias"])
+def test_active_argo_source_resolves_unlisted_values_and_rejects_osaka(
+    tmp_path: Path, source_kind: str
+):
+    """Unknown valueFile paths cannot escape review by moving under new dirs."""
+    _temp_active_root(tmp_path)
+    overlay = tmp_path / "environments/local/ops/other-team/config.yaml"
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text(
+        yaml.safe_dump({"extraEnv": [
+            {"name": "LABBIT_ROUTE", "value": "https://unsafe-osaka.example.invalid"}
+        ]}), encoding="utf-8"
+    )
+    if source_kind == "chart-relative":
+        app_dir = tmp_path / "apps/local"
+        source = {
+            "repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+            "path": "charts/common-app",
+            "helm": {"valueFiles": [
+                "../../environments/local/ops/other-team/config.yaml"
+            ]},
+        }
+        spec = {"source": source}
+    else:
+        app_dir = tmp_path / "platform/applications"
+        spec = {"sources": [
+            {"repoURL": "https://example.invalid/helm", "chart": "alloy",
+             "helm": {"valueFiles": [
+                 "$values/environments/local/ops/other-team/config.yaml"
+             ]}},
+            {"repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+             "ref": "values"},
+        ]}
+    app_dir.mkdir(parents=True)
+    (app_dir / "synthetic.yaml").write_text(
+        yaml.safe_dump({"kind": "Application", "spec": spec}), encoding="utf-8"
+    )
+    with pytest.raises(AssertionError, match="Unapproved Osaka reference in Helm values"):
+        validate_inert_active_tree(tmp_path)
+
+
+@pytest.mark.parametrize("broken", ["missing-values", "bad-alias", "escape-root"])
+def test_active_argo_helm_reference_fail_closed(tmp_path: Path, broken: str):
+    _temp_active_root(tmp_path)
+    app_dir = tmp_path / "apps/local"
+    app_dir.mkdir(parents=True)
+    path = (
+        "$unknown/environments/local/values.yaml"
+        if broken == "bad-alias" else
+        "../../../../../outside.yaml" if broken == "escape-root" else
+        "../../environments/local/ops/absent.yaml"
+    )
+    source = {
+        "repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+        "path": "charts/common-app", "helm": {"valueFiles": [path]},
+    }
+    (app_dir / "synthetic.yaml").write_text(
+        yaml.safe_dump({"kind": "Application", "spec": {"source": source}}),
+        encoding="utf-8"
+    )
+    with pytest.raises(AssertionError, match=(
+        "Unresolved Helm values alias" if broken == "bad-alias" else
+        "escaped repository" if broken == "escape-root" else
+        "file not found"
+    )):
+        validate_inert_active_tree(tmp_path)
+
 
 
 @pytest.mark.parametrize(
