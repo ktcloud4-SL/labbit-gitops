@@ -279,3 +279,11 @@ The inert Osaka proposal QA originally inspected Argo Root, active Applications 
 - **Negative regression coverage:** Test fixtures insert invalid Osaka image/Origin into existing-looking and new `.yaml/.yml` values at both Seoul/Local locations; the guard must reject each. No active application, Gateway, ConfigMap or Secret was changed.
 - **Interpretation:** This checks unapproved references in a Git working tree *when this PR's CI runs*. It does not guarantee a future protected `main` enforcement after the Draft PR closes, nor prove Argo has synced any manifest. The existing proposal remains Replica 0, unregistered Root, unresolved Osaka revision/cluster and invalid Origin. Owner-approved G5 scope/CI promotion will be a separate decision.
 
+## 2026-10-29 · Local Backend secondary Helm values overlay source guard
+
+**New concrete dependency:** The active `apps/local/backend.yaml` Application has **two** Helm `valueFiles`: `environments/local/apps/backend-values.yaml` and `environments/local/ops/lbt167/profiles/storage-values.yaml`. The second renders `StorageClass` and `PersistentVolumeClaim` through `extraObjects`; the previous active app-values tree scan did **not** inspect this active overlay. An Osaka reference there could therefore bypass that particular source-tree guard.
+
+- `test_active_registration_guard.py` now scans `environments/local/ops/lbt167/profiles/` YAML content as well, preserving comments as non-semantic; active storage overlay and a new `.yml` overlay get negative regression cases.
+- PR-only `lbt59-osaka-render-qa.yml` `paths` adds `environments/local/ops/lbt167/profiles/**`, independently checked by `test_ci_triggers.py` for both the actual file and future overlay names.
+- **Strict limit:** This is an offline guard for `osaka` references and a CI trigger on changed source. It does **not** assert StorageClass/PVC live state, turn on the DR proposal or justify changing an authorized Local backend. A later addition of another active Helm overlay outside these reviewed paths must undergo separate source/trigger review.
+
