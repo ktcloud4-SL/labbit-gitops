@@ -335,6 +335,7 @@ def test_active_argo_source_resolves_unlisted_values_and_rejects_osaka(
         source = {
             "repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
             "path": "charts/common-app",
+            "targetRevision": "main",
             "helm": {"valueFiles": [
                 "../../environments/local/ops/other-team/config.yaml"
             ]},
@@ -348,7 +349,7 @@ def test_active_argo_source_resolves_unlisted_values_and_rejects_osaka(
                  "$values/environments/local/ops/other-team/config.yaml"
              ]}},
             {"repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
-             "ref": "values"},
+             "targetRevision": "main", "ref": "values"},
         ]}
     app_dir.mkdir(parents=True)
     (app_dir / "synthetic.yaml").write_text(
@@ -371,7 +372,8 @@ def test_active_argo_helm_reference_fail_closed(tmp_path: Path, broken: str):
     )
     source = {
         "repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
-        "path": "charts/common-app", "helm": {"valueFiles": [path]},
+        "path": "charts/common-app", "targetRevision": "main",
+        "helm": {"valueFiles": [path]},
     }
     (app_dir / "synthetic.yaml").write_text(
         yaml.safe_dump({"kind": "Application", "spec": {"source": source}}),
