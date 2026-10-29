@@ -85,3 +85,22 @@
 - **Owner 인계 뒤 가능:** Backend의 **실제 Admission Gate 동작**, LBT-57의 **이전 Writer 차단 수단**과 승인된 Osaka Plan/Output을 받으면 LBT-59 Delivery 호환성 재검토. 안전조건이 구현/승인되면 별도 실환경 G5/G6로 통합검증.
 - **D-24 / LBT-57 순서 유의:** D-24의 Warm Standby는 *평시 최소 서비스 경로 상시 가동 상태*를 뜻하지만 LBT-57은 G5 이전에 코드/Plan, G5 승인 후 실제 리소스 Apply를 계획합니다. **실제 G5 이전에 Warm Standby가 이미 운영됐다고 기록하면 안 됨**. 장애 직전 관측은 그 당시 실제 상시 운영 실물에서만 수집하며, 승인되지 않은 유료 인프라 사전 구동은 하지 않음.
 - **G4 구분:** LBT-191의 학생 동시성 PASS는 보존, LBT-197의 강사 BootTimeout/강사 Terminal과 LBT-189 부하, LBT-55 전체 Gate는 별도로 남음. G4/DR 실행 승인 없는 추가 VM 생성·장애 주입/Failover 불가.
+
+
+## 7. 시험 중 Web 롤아웃과 실행 윈도 보호 (2026-10-29 · 실제 증거)
+
+**확인한 운영 변경과 독립적인 VM 실패를 분리한다.**
+
+- **11:28:39 KST** [Web PR #168](https://github.com/ktcloud4-SL/labbit-app/pull/168) Squash Merge(App main `cd8a7f1`). [main push Web Delivery #40806575010](https://github.com/ktcloud4-SL/labbit-app/actions/runs/40806575010)는 11:28:41 시작→11:29:19 SUCCESS. [GitOps 커밋 `9d730f8`](https://github.com/ktcloud4-SL/labbit-gitops/commit/9d730f8086f86862aec318bb1e2c849a175ae3a9)은 11:29:13 Local·AWS Seoul Web `sha-cd8a7f1` 목표로 갱신. 현재 두 values에서 동일 태그 확인. **이번 갱신의 목표 태그 역행은 없음**, 실제 Pod 적용과는 별개의 주장.
+- 같은 시간 [LBT-197 #10908](https://samsunglions.atlassian.net/browse/LBT-197?focusedCommentId=10908) **11:27~11:49 승인된 강사 Provision 시험 중** 새 Web `sha-cd8a7f1` Pod 생성 11:30:53, Web 롤아웃 중 Service Pod **Ready 3/4**를 11:30:54 관측하여 시험 Health Gate HOLD. 새 Pod Ready 시각은 11:31:07·11:31:16. **Web 배포와 시험 중단이 겹친 실측**이나 새 Web 코드가 결함이 있거나 Provider BootTimeout을 일으켰다는 뜻은 아님.
+- 별개 강사 VM Server 11:34:23 생성→11:39:23.872 `ERR_VM_BOOT_TIMEOUT`(300.872초), 실패 직후 BUILD, Provider `launched_at` 11:39:49 / ACTIVE 첫 관측 11:40:00.362. **ACTIVE 대기 Timeout 경계에 관한 강한 증거**지만 내부 상세 stage/하위 원인은 여전히 미확인. LBT-197 Owner의 구현·재시험 판단에 속하며 무단 Timeout 수정·추가 VM 생성 금지.
+- 같은 시험의 Cloud 자원 9개 **exact-ID 잔여 0**, 기존 Provider baseline 보존 확인. 그러나 **강사 CIDR reservation 1·intent 1 잔존**. Cloud Cleanup PASS와 운영 원장 회수는 별도. CIDR 파일이나 원장을 임의로 삭제/재할당하지 않고 해당 Owner의 안전한 회수·차단 판단을 기다림.
+
+**LBT-59 Delivery / LBT-60 Drill에서 독립적으로 준비할 실행 전/중 확인 절차** (새로운 공식 G5 Entry Gate가 아님):
+
+1. 승인된 실제 Drill·G4 테스트 윈도에서 **Web/Backend/Connector 이미지 변경, GitOps/Argo Sync, Node·Migration 등 서비스 가용성에 영향 주는 배포와 충돌하는지 운영·CD·실행 DRI가 사전 조율**. 승인 없이 팀 `main` 병합/CI 워크플로/Auto-sync를 임의로 동결·변경하지 않음.
+2. **시험 시작 직전 시점별 증거 고정:** App main commit, GitOps revision 및 Local/Seoul desired Web tag, 실제 Argo Sync/Health, Deployment observedGeneration·desired/updated/ready/available, Pod image digest/노드·rollout 상태, Connector version, active Operations·Sessions, CIDR reservation/intent 및 기존 baseline. GitHub Actions SUCCESS/목표 tag 최신만으로 실제 Pod Running/제품 기능 PASS 주장 금지.
+3. **시험 중 단계 경계마다 읽기 전용으로 재확인:** Provision/Traffic/Failback 전에 미승인 Web/Backend rollout, Pod 부족·revision mismatch, CIDR 원장 잔존·진행 중 Provider 상태가 있으면 해당 단계 **HOLD**; 기존 작업은 Owner가 승인한 정식 종료/Cleanup만 사용. 시험 중단·회복 시간을 Timeline에 남기고 Provider BootTimeout과 원인 혼동 금지.
+4. **재개 판단:** Rollout 후 실제 Pod 정상화 및 인증된 제품 핵심기능, DB/Connector 원장과 승인·자원/비용 상한을 Owner가 다시 확인한 후 재개. 이미 중단된 시험에 **사후 정상 스냅샷을 소급 적용해 PASS 선언 금지**. DR RTO/RPO는 실제 시험 당시의 변화와 중단을 숨기지 않고 기록.
+
+**책임/범위:** 운영 배포 정책은 [LBT-51](https://samsunglions.atlassian.net/browse/LBT-51) CD 담당 소유, 강사 BootTimeout 및 CIDR 잔존 처리는 [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197) 원 담당과 협력. LBT-59·60은 사전 조율·중단·독립 증거 검증을 맡음. 팀 코드/운영 AWS/EKS/DB/KT Provider/VM/DNS·배포 설정 변경 없음.
