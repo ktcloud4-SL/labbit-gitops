@@ -147,7 +147,6 @@ def validate_no_unapproved_active_helm_values(repo: Path) -> None:
 def validate_inert_active_tree(repo: Path) -> None:
     """Reject Osaka paths in active declarations AND effective Helm values."""
     validate_seoul_root(read_seoul_root(repo))
-    validate_no_unapproved_active_helm_values(repo)
     assert not (repo / "apps/aws-osaka").exists(), (
         "Osaka app files belong only in inert proposals until G5 approval"
     )
@@ -166,6 +165,9 @@ def validate_inert_active_tree(repo: Path) -> None:
                 assert "osaka" not in active_values, (
                     f"Unapproved Osaka reference in active manifest {path.relative_to(repo)}"
                 )
+    # Preserve the original direct-manifest error contract, then traverse all
+    # effective Helm valueFiles (including multi-source $values aliases).
+    validate_no_unapproved_active_helm_values(repo)
 
 
 def test_current_gitops_tree_contains_no_active_osaka_registration():
