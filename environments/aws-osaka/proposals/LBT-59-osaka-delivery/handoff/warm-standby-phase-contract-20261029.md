@@ -177,3 +177,41 @@
 - **희철 LBT-59/60:** 위 입력을 수신하면 Activation PR 생성·라우트/CSI/SA·Istio/TLS/Origin/배포·Rollback 검증과 실제 Drill 타임라인을 연결. 이번 인수 자체로 AWS Apply/Argo Sync/Route53·DB Promote/Worker ON 허가 아님.
 
 **테스트 결과 구분:** 서빈 공유의 24 작업 묶음·72 항목 성공은 **서빈의 로컬 Worker ON 테스트 보고**. 이 PR의 GitOps 정적 QA PASS는 **비배포 렌더/가드 검증**. 서로 다른 시험이고, AWS 실제 리소스/DR/G5·G6 PASS는 모두 NOT VERIFIED.
+
+## 10. 10/29 서빈·팀장 후속 회신 — 최소 변경 DR 실행·책임 분리 (아직 제안/미승인)
+
+> **출처:** 사용자가 전달한 10/29 Discord 순차 회신(①서빈 LBT-57, ②팀장 Backend/DR 검토). 승인된 Terraform/Backend PR, 운영 Runbook 또는 G5 GO가 아님. 이전 §9에 기재된 Warm Standby 3노드/1AZ/Service Spot 설정은 서빈님의 **현 제안 유지**이며 아직 AWS 미적용. 팀장님은 전략 방향 동의 및 *기존 lease fencing·Reconciliation 재사용 우선*을 검토하겠다는 뜻이지, 실제 쓰기 차단 구현·실측 통과를 선언한 것이 아니다.
+
+### 10-1. 서빈님의 장애 대응 타이머: 제안값만 기록
+
+| 상황/시점 | 서빈님 제안 | LBT-60 타임라인에 남길 독립 증거 | 자동 GO/HOLD |
+| --- | --- | --- | --- |
+| Service Spot 장애 **확인 시점 T_confirm** | T_confirm 이후 **5분 이내 원인 확인** | Detection 시작 시각, 최초 알림 시각, 운영자 확인 시각, 노드/Pod/EC2 및 EKS 이벤트·Spot 상태, 원인 확인된 시각을 별개 기록 | 원인 불명 또는 증거 부족이면 *원인 확인 미달*; 5분은 서비스 복구 완료/자동 Fencing 타이머가 아님 |
+| 동일 장애, T_confirm + **10분**에도 미복구 | **수동 대응으로 전환** 제안 | 실제 서비스 회복 여부, 수동 판단/호출 담당·시각, 승인 요청/회신·다음 점검 및 비용 기록 | 10분이 자동 On-Demand 생성·DNS 전환·Writer Promote 또는 RTO 달성 판정 아님. 아직 운영 승인 전 |
+| Osaka 서비스 실제 제공 중 Spot 상실 | 별도 **승인 후** 임시 On-Demand 대체 우선 검토 | 인프라 DRI가 준비된 후보 노드·가용 instance type/AZ·배치·용량·가격 및 승인자·한도·Apply 주체 확인 | 승인 없이 노드 생성·Scale/ASG 변경 금지. Service 한 대가 유일한 Spot일 때 Pod Ready 공백/복구 지연이 발생할 수 있음 |
+| Compute AZ 장애 | **즉시** 다른 AZ 복구 가능성 판단 | VPC Subnet 2AZ 여부와 **실제** 다른 AZ NodeGroup/Pod scheduling·Storage/ALB/DB 가능 여부 분리 | Network 2AZ는 Compute Multi-AZ가 아님. 기존 제안 Node 1AZ이면 다른 AZ 대체가 바로 실행 가능하다는 보장 없음 |
+| DB·기수락 작업 또는 이전 Writer 상태 불명확 | **Worker와 신규 Mutation HOLD 유지** | Phase/Writer/Lease·in-flight/accepted/UNKNOWN Provider Operation, 실제 차단·Reconciliation 결과, Operator 수용 ID와 시각 | 어떤 5/10분 시점에도 HOLD 자동 해제 금지. 승인·정합 증거 확보 전 Worker on/Provider dispatch 금지 |
+
+**시계 해석:** 5분·10분은 서빈님이 제안한 **확인 이후 운영 대응 기준**이며 실제 RTO의 출발점·도착점과 같지 않다. DR RTO/RPO 목표·측정 시각은 공식 Gate/Drill Protocol에서 별도로 정하고, Detection 지연·수동 승인·노드 생성 및 Recreate·DNS/Terminal 복구 시간을 숨기지 않는다. 첫 승인된 AWS Drill 후 실제 결과에 따라 제안 타이머를 재검토한다.
+
+**서울 DB 종료 입력:** 진희 Data Owner가 현재 데이터를 재사용할지 먼저 분류: 초기화 허용 테스트 데이터면 별도 삭제 승인을 검토, 보존 필요 시 **삭제 전 Snapshot/복원 검증 계획**. 차기 생성 시 백업 7일은 기존 DB 보존과 독립. 어떤 경우에도 무단 RDS 삭제/복제본 승격 금지. 실제 Seoul 삭제 후 Osaka가 예전부터 Warm이었다고 소급 금지(§8–9).
+
+### 10-2. 팀장 검토 요청 3축 → Delivery에서 가능한 범위와 Backend 필수 증거
+
+| 검토 축 | GitOps/Ingress/Delivery가 할 수 있는 최소 변경 | **GitOps만으로 입증할 수 없는 것** / 담당 |
+| --- | --- | --- |
+| **(1) Standby 접근 제한** | §2의 S2 control-only VS 예시: 오직 GET exact /connector/v1/control만 backend로 전달, 그 외 Public API·Realtime·Connector Data WSS·Web는 **명시적 503**. 평시 Standby S0는 공용 DNS/외부 접근 미승인, 별도 activation PR에서 실제 ALB→Istio 적용 및 HTTP GET/POST, WSS Upgrade 허용/거부 시험 | 특정 경로만 허용해도 Control WSS 내부 **COMMAND vs RECONCILE** 권한이나 API/Worker DB 쓰기, 내부/직접 우회 포트·Pod-to-Pod 접근, 기존 서울 Worker/Provider의 기수락 작업은 차단되지 않음. **팀장/Backend DRI와 보안·Infra**가 Phase별 Mutation Admission, 인증/권한·NetworkPolicy/내부 Egress·Control 메시지 증거 제공 |
+| **(2) Failover 안전성** | Fencing 완료 전 **Public traffic 변경/범용 VS·Worker 역할 ON 보류**, 승인 후 Control-only→Business-open 단일 후보 VS, TLS/Origin·DNS·Service/SA·Gateway 정합, 실제 경로별 증거 기록 | **서울 DB Old Writer fencing, Seoul Worker lease/Claim/Dispatch 중지, Connector Accepted/UNKNOWN 작업과 Provider 상태, Osaka Single Writer**는 Backend·Infra/Data·Connector DRI 실제 차단·승인·증거가 필요. Route53만 변경한 뒤 DR GO 금지 |
+| **(3) Reconciliation·Recreate** | 진욱님의 공통 Chart **선택형 Recreate**가 승인·반영되면 Osaka에만 적용; 드레인/배포창·Pod 종료/새 Ready, API/WSS 유휴/연결/재연결 및 rollback 시각 기록. Seoul 기본 Strategy 미변경·정적 테스트 유지 | 역할은 **LABBIT_RUNTIME_ROLES 환경변수**로 프로세스 시작 시 해석되므로 worker 추가는 단순 네트워크 토글이 아니라 Backend 새 시작/rollout 필요. 그 전에 **pending/in-flight/accepted/UNKNOWN** 상태를 정확히 고정·대조하고, 기존 Worker lease fencing·Reconciliation 경로 재사용/부족함을 Backend DRI가 검증. Recreate·Pod 재시작 또는 이미지 rollback만으로 기수락 Provider 작업 종료·DB 원복 입증 불가 |
+
+**중요한 Phase 구분:** S0 Standby Worker OFF와 외부 접근 차단, S2 제한적 Control-only Recovery, S4 Public Business Open, 그리고 **Worker ON/신규 Mutation 재개**는 각각 별도의 승인·증거가 있는 단계. 현재 control-only VS는 **미등록 정적 후보**이고, 테스트가 통과해도 Envoy 런타임/Backend 허용·거부 검증은 아직 아니다. 내부 API 호출·Connector Control 메시지·DB Writer 같은 Ingress 우회 경로는 반드시 별도 음성 테스트가 필요하다.
+
+### 10-3. Sprint 03에서 내가 검증할 최소 인수·드릴 케이스
+
+1. **LBT-57 서빈:** 최종 audit 후 Draft PR 공유되면 별도 승인된 Node/Cost·label/taint/Spot/AZ 가능성, DB 데이터 보존 결정, Terraform Plan/출력(비밀정보 제외)·미적용 상태 확인. 로컬 결과만으로 승인된 Output을 창작하지 않음.
+2. **LBT-59 진욱·희철:** 공통 Chart 선택형 Recreate의 Seoul 비영향+Osaka render 검증, Control-only의 Public API GET/POST·Realtime WSS·Terminal/File WSS·Web 거부 및 인증된 Control GET의 실제 Backend 거부/허용, Host/SNI/TLS/Origin·Istio injection 및 SA/Secret·내부 bypass 경로를 **승인된 환경에서** 검증. Route 503은 Backend Mutation deny의 간접 증거가 아님.
+3. **Backend 팀장/광근 + Infra/Data 진희:** 기존 Worker lease fencing과 Reconciliation 재사용 평가, old Seoul Writer·Worker·Connector/Provider dispatch & accepted/UNKNOWN 실측 차단, Osaka 단일 Writer/Lease·Operation·DB 허용/거부·Failback 역방향 검증. 새로운 DR 시스템을 별도로 만들지 않고 **기존 코드로 충족되는 것과 필요한 변경**을 표로 인수.
+4. **LBT-60 희철:** 첫 승인된 실제 Drill에서 **T_alarm/T_confirm/T_cause/T_manual/T_approval/T_restore(서비스 핵심기능)/T_worker_on**을 별도로 기록. 5분/10분 제안 검증과 RTO/RPO 계산 및 Fencing/Worker GO를 서로 독립 판정. Spot 회수·AZ 상실·Recreate·WSS 60초 유지(이전 LBT-197 idle FAIL 후속), cleanup, 반대 방향 Failback 중 실제 실행 범위/미실행을 명확히 구분.
+5. **중단/보류:** 직접 AWS 장애주입, Node On-Demand 대체, Terraform Apply, Argo Sync, DNS/ALB, DB 승격, Worker ON은 G5·비용·운영자 승인과 해당 Owner 환경에서만. 승인 범위 밖의 AZ/Spot 장애 시험을 임의로 확대하지 않음.
+
+**현 시점 상태:** LBT-57 로컬 구현 공유/PR 예고, 타이머·On-Demand·데이터 보존 전략은 검토 제안. 팀장은 Backend 기존 메커니즘 재사용 **검토 예정**. LBT-59 PR #89은 Draft/0 Replica/Root 미등록/미배포, LBT-60 실제 Drill 미실행. 제안값을 승인 정책·구현 완료 또는 실측 RTO/RPO로 표기하지 않는다.
