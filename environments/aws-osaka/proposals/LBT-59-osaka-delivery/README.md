@@ -2,7 +2,14 @@
 
 > **NOT DEPLOYABLE — DRAFT / REVIEW ONLY**. This proposal lives under `environments/aws-osaka/proposals/` to comply with the repository's five top-level directories. It is **not** under the active `apps/aws-seoul` Root-App, and there is no registered `apps/aws-osaka` Root-App. Never register, sync, or promote it to active manifests before separate G5 authorization.
 
-## 2026-10-29 · D-24 전략 확정 및 G4 신규 실측 (최신 상태)
+## 2026-10-29 오후 · S2 Control-only 14개 요청 매트릭스 (현재 QA 기준)
+
+- **팀장 10/29 요청 반영:** Standby Public API/WSS는 **GitOps/Ingress 경로 제한**부터 확인하고, Backend/DB·old Worker/Provider·Connector 기수락 Operation Fencing은 별도 Owner 검증. S2 비배포 `virtualservice-control-only-proposal.yaml`은 정확한 GET `/connector/v1/control`만 Backend로 라우팅하고, 그 외 메서드·API·Terminal Data WSS·Realtime·Web 요청을 503으로 차단하도록 선언.
+- **새 코드 검증:** `tests/test_control_only_virtualservice.py`에 요청 Method/Path별 14개 회귀 사례 추가 ([commit `1619809`](https://github.com/ktcloud4-SL/labbit-gitops/commit/161980952f5cefe45588f84f585b272972d0b5eb)). [동일 HEAD Helm/정적 CI #40842657433](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40842657433) **pytest 208/208 PASS**, Helm/render/route validator PASS; [Structure #40842657370](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40842657370) SUCCESS.
+- **중요한 한계:** 이 요청 매트릭스는 로컬에서 YAML HTTP match를 해석하는 작은 모형이며 실제 Envoy/ALB, WSS Upgrade 인증, Control Message 권한, 내부 Pod-to-Pod 통신, Backend API Mutation, DB/Provider Single Writer를 검증하지 **않음**. 실제 G5 전에 approved route/Origin/TLS/직접 우회 경로와 Backend Phase/Fencing 음성 시험 필요. 서빈님 LBT-57 원격 Draft와 진욱님 Recreate Chart 변경 미수령, PR #89은 **Draft/0 Replica/Root 미등록**으로 미배포 유지.
+- **G4 최신 별도 실측:** [LBT-197 #10924](https://samsunglions.atlassian.net/browse/LBT-197?focusedCommentId=10924) 강사 READY·Terminal 첫 attach·Cleanup PASS와 60초 idle WSS hold FAIL의 PARTIAL 결과는 **아래 오전 LBT-191 BootTimeout 이력과 다른 시각**이다. G4 전체 PASS 및 G5/G6 Drill은 미실행.
+
+## 2026-10-29 · D-24 전략 확정 및 G4 신규 실측 (오전 기록 · 이후 결과는 위 최신 절 참고)
 
 - **공식 전략 업데이트:** [D-24](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/6815749)의 본문이 **Osaka Warm Standby 확정**으로 정합화됐음을 확인했습니다. 아래 10/28의 D-24 '미확정' 표기는 **과거 기록**입니다. 이제 차단되는 것은 전략 선택 자체가 아니라 **평시 최소 자원 규격·비용, LBT-57 Infra/Data 실행 출력, Backend 실제 Fencing/Reconciliation-only, G5 유료 실행/GO 승인**입니다.
 - **Warm Standby 의미:** D-24의 Warm Standby는 승인된 **최소 서비스 경로를 상시 유지하는 용량**이므로, 이 PR의 `replicaCount: 0` / Argo Root 미등록 / invalid Origin / CSI 없음은 **현재 Warm Standby가 가동 중이라는 증거가 아닙니다.** 안전한 비배포 초안일 뿐이며 승인을 받았다고 해서 이 파일의 Replica만 올려서는 안 됩니다.
