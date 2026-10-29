@@ -102,3 +102,8 @@ jobs:
           python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_virtualservice.py \
             environments/aws-osaka/proposals/LBT-59-osaka-delivery/networking/virtualservice-proposal.yaml \
             /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
+      - name: Verify inactive recovery Control-only route against rendered Backend
+        run: |
+          python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_control_only_virtualservice.py \
+            environments/aws-osaka/proposals/LBT-59-osaka-delivery/networking/virtualservice-control-only-proposal.yaml \
+            /tmp/lbt59-osaka-backend.yaml
