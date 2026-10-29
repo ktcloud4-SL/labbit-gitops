@@ -270,3 +270,12 @@
 
 **Independent blocking gates remain:** D-24 strategy approval, G5 GO and cost authority, LBT-57 actual Osaka Infra/Data/IAM/CSI outputs, Standby API/WSS deny-by-default and Connector Control-only enforcement, DB/Worker/Provider/accepted-inflight Fencing, single Writer, read-only Reconciliation-only implementation and ProviderResource/exact-ID reconciliation. The proposed Osaka Helm remains `replicaCount: 0`, invalid Origin, Argo Root unregistered; this PR stays **Draft, unmerged, not deployed**. No Osaka build, recovery exercise, RTO/RPO measurement or approval was performed by this documentation update.
 
+## 2026-10-29 · Active Seoul/Local Helm values guard (source-only, G5 remains HOLD)
+
+The inert Osaka proposal QA originally inspected Argo Root, active Applications and route manifests, but did **not** scan `environments/aws-seoul/apps/` or `environments/local/apps/` Helm values. A new or modified active values YAML could therefore introduce an unapproved Osaka image/Origin reference without violating that specific `test_active_registration_guard.py` scan.
+
+- **Fail-closed source-tree check:** `ACTIVE_DIRS` now includes both active app-values trees. It parses YAML values, not comments; a reference to Osaka in effective values is rejected while this DR proposal must remain inactive.
+- **No stale PR-only CI:** `.github/workflows/lbt59-osaka-render-qa.yml` now watches `environments/aws-seoul/apps/**` and `environments/local/apps/**`, including **new** files, rather than only the previously enumerated two Seoul values files. `test_ci_triggers.py` independently checks new nested paths.
+- **Negative regression coverage:** Test fixtures insert invalid Osaka image/Origin into existing-looking and new `.yaml/.yml` values at both Seoul/Local locations; the guard must reject each. No active application, Gateway, ConfigMap or Secret was changed.
+- **Interpretation:** This checks unapproved references in a Git working tree *when this PR's CI runs*. It does not guarantee a future protected `main` enforcement after the Draft PR closes, nor prove Argo has synced any manifest. The existing proposal remains Replica 0, unregistered Root, unresolved Osaka revision/cluster and invalid Origin. Owner-approved G5 scope/CI promotion will be a separate decision.
+
