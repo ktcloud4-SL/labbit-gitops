@@ -4,7 +4,10 @@ No real terraform output was provided, no AWS connection, no deployment.
 Matching an offline fixture NEVER proves G5 readiness or writer fencing.
 """
 from copy import deepcopy
+import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 import yaml
@@ -156,3 +159,39 @@ def test_pod_annotation_and_capacity_change_need_review():
     gaps = check(f, b, backend, web)
     assert "backend.pod_annotations.sidecar.istio.io/inject" in gaps
     assert "backend.resources" in gaps
+
+def test_cli_json_reports_consistency_without_authorizing_go(tmp_path):
+    f, b, backend, web = sample()
+    args = []
+    for name, doc in (("foundation", f), ("bootstrap", b),
+                      ("backend", backend), ("web", web)):
+        p = tmp_path / (name + (".json" if name in ("foundation", "bootstrap") else ".yaml"))
+        if name in ("foundation", "bootstrap"):
+            p.write_text(json.dumps(doc), encoding="utf-8")
+        else:
+            p.write_text(yaml.safe_dump(doc), encoding="utf-8")
+        args.extend(("--" + name, str(p)))
+    script = PROPOSAL / "tests/check_infra_delivery_handoff.py"
+    result = subprocess.run(
+        [sys.executable, str(script), *args], capture_output=True, text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["status"] == "CONTRACT_MATCH_NOT_DEPLOY_APPROVED"
+    assert report["mismatch_paths"] == []
+    assert report["activation_authorized"] is False
+    assert report["aws_verified"] is False
+    assert report["g5_pass"] is False
+
+    backend["serviceAccount"]["create"] = True
+    (tmp_path / "backend.yaml").write_text(yaml.safe_dump(backend), encoding="utf-8")
+    denied = subprocess.run(
+        [sys.executable, str(script), *args], capture_output=True, text=True,
+        check=False,
+    )
+    assert denied.returncode == 1
+    report = json.loads(denied.stdout)
+    assert report["status"] == "MISMATCH"
+    assert "backend.service_account_create" in report["mismatch_paths"]
+    assert report["activation_authorized"] is False
