@@ -6,7 +6,7 @@
 
 - **전략 확정:** Seoul Primary Multi-AZ / Osaka **Warm Standby** / PostgreSQL Cross-Region Replica·PITR. 하지만 평시 최소 Node/Pod/LB/NAT/DB 용량, 비용, 장애 전환·복귀 자동화 범위, 실제 G5 실행 승인 등은 **미확정**입니다. 복제 지연이 가능하므로 RPO=0으로 쓰지 않습니다. D-24의 RPO≤1분/RTO≤30분은 **검토 후보이지 보장 또는 실측 PASS가 아닙니다.**
 - **절대 혼동 금지:** 이 PR의 `replicaCount: 0`·미등록 Root·미해결 Argo Cluster/Revision·invalid Origin·비어 있는 CSI/Secret 연결은 **Warm Standby가 구동 중이라는 증거가 아니라 오동작을 막기 위한 의도적 미배포 Sentinel**입니다. D-24의 Warm Standby는 승인 후 **축소된 실제 서비스 경로의 최소 상시 유지 용량**이 요구됩니다. 단순히 이 Draft의 Replica만 1로 바꿔 배포해서는 안 됩니다.
-- **최신 Seoul 증거:** [LBT-55 #10891](https://samsunglions.atlassian.net/browse/LBT-55?focusedCommentId=10891) 05:35 Backend/Web Ready 및 Argo Healthy. [LBT-191 #10897](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10897) 09:15~09:31 **실제** 승인된 2-VM 시험에서 학생 READY, 다른 VM Provision 중 학생 Terminal HTTP 201(690.83ms), 재연결·종료, 정식 Cleanup 및 신규 자원 10개 exact-ID 잔여 0 **부분 PASS**. 강사 VM `ERR_VM_BOOT_TIMEOUT` 실패/강사 READY·Terminal **미검증**, 전체 G4/부하 Gate·G5 GO **미승인**. 이전 05:54의 READY 0·유효 세션 0은 당시 snapshot일 뿐 이 실험을 부정하거나 시험 뒤 현재 상태를 확정하는 지표가 아닙니다.
+- **최신 Seoul 증거:** [LBT-55 #10891](https://samsunglions.atlassian.net/browse/LBT-55?focusedCommentId=10891) 05:35 Backend/Web Ready 및 Argo Healthy. [LBT-191 #10897](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10897) 09:15~09:31 **실제** 승인된 2-VM 시험에서 학생 READY, 다른 VM Provision 중 학생 Terminal HTTP 201(690.83ms), 재연결·종료, 정식 Cleanup 및 신규 자원 10개 exact-ID 잔여 0 **부분 PASS**. 강사 VM `ERR_VM_BOOT_TIMEOUT` 실패/강사 READY·Terminal **미검증**, 전체 G4/부하 Gate·G5 GO **미승인**. 다만 [LBT-191 #10903](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10903)는 동시 Provision 중 **학생 Terminal 본래 Functional Acceptance를 충족**했고, 강사 Readiness 실패는 [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197) High/Backend로 별도 분리됐습니다. [LBT-189](https://samsunglions.atlassian.net/browse/LBT-189) 부하/강사 단일 Terminal은 미검증이며 재시도는 해당 Owner Gate를 따릅니다. 이전 05:54의 READY 0·유효 세션 0은 당시 snapshot일 뿐 이 실험을 부정하거나 시험 뒤 현재 상태를 확정하는 지표가 아닙니다.
 
 ## 1. Backend 실제 코드로 확인한 경계
 
@@ -30,16 +30,16 @@
 
 ## 3. 실제 실행 전 필수 인수자료와 책임 협의
 
-1. **Infra/Data LBT-57:** Osaka Region VPC/EKS/Worker·Node/LoadBalancer/NAT·ACM·DB/Replica·Pod Identity/Secret/CSI·ALB/DNS·관측/비용/주기적 Cleanup의 **Plan과 민감정보 제거한 Output**, 평시 최소 상시용량, 중단 조건, 생성/제거 순서. 현재 Jira가 **아이디어**인 동안 이 문서는 승인된 Output이 아닙니다.
-2. **Backend/Connector Owner:** S0~S5 단계 전이와 **각 단계에 실제 적용되는** HTTP/WSS·명령 allow/deny·권한/인증, `SendOperationCommand` 출발 지점 차단, DB 단일 Writer·Worker/Provider Fencing·accepted-inflight/UNKNOWN 분류·Reconciliation-only 구현 소유와 테스트. **Control-only VS는 Backend 구현을 대신하지 않습니다.**
+1. **Infra/Data 서빈님 LBT-57:** Osaka Region VPC/EKS/Worker·Node/LoadBalancer/NAT·ACM·DB/Replica·Pod Identity/Secret/CSI·ALB/DNS·관측/비용/주기적 Cleanup의 **Plan과 민감정보 제거한 Output**, 평시 최소 상시용량, 중단 조건, 생성/제거 순서. 추가로 **기존 Seoul Primary DB 접근 차단·리전 격리·단일 Writer를 보장할 인프라 수단**을 준비하기로 10/29 회신. DB Promote 또는 Seoul Writer 차단을 실제 실행했다는 뜻은 아닙니다. 현재 Jira *아이디어*, 구현·검증 미완료.
+2. **Backend 광근님 / Connector 협업:** 광근님이 **기존 Backend 코드에서 가능한 DR 안전 제어를 먼저 점검하고 부족한 부분만 최소 구현**, 별도 작업 필요시 본인이 Jira 분리하기로 10/29 팀 회신. 이 인수 항목은 (a) 업무 API 쓰기 제한, (b) 신규 Mutation Claim/Dispatch 차단, (c) 승인된 단일 Writer 이후의 Reconciliation-only, (d) 상태·메시지 허용/거부와 테스트 증거입니다. **이미 수락한 Provider Operation 및 UNKNOWN 결과 확인은 Connector 관련 Owner와 협업**합니다. 일반 LBT-18/179 완료 또는 Control-only VS로 DR 전용 기능 완료 판정 불가.
 3. **Delivery/GitOps LBT-59:** Owner가 제공한 승인된 Cluster/Revision, Helm Role/DSN/Secret/CSI, 실제 Gateway/ALB/ACM·Host, 승인된 배포 방법, `kubectl diff`/Argo Diff 및 수동 Sync/rollback 단계. **PR #89의 sentinel·0 Replica를 임의로 교체하지 않음.**
-4. **Drill LBT-60/PM·관측/보안:** G4 최신 시점 Baseline (Back+Web image digest·Pod Ready·placement/Argo·제품 E2E), G5 입장 승인 `evidence_id`/`approved_at`, 각 Freeze·single Writer·reconciliation·failback·Cleanup 증거, 실 RTO/RPO. 개인 [Evidence v1.6.5](https://github.com/wkfkeha784-pixel/KT-cloud-study/pull/14)는 **메타데이터 검사만** 하며 실제 Gate 승인 불가.
+4. **Drill LBT-60/PM·관측/보안:** G4 최신 시점 Baseline (Back+Web image digest·Pod Ready·placement/Argo·제품 E2E), G5 입장 승인 `evidence_id`/`approved_at`, 각 Freeze·single Writer·reconciliation·failback·Cleanup 증거, 실 RTO/RPO. 개인 [Evidence v1.6.7](https://github.com/wkfkeha784-pixel/KT-cloud-study/pull/16)는 **오프라인 메타데이터 검사(88/88)**만 하며 실제 Gate 승인 불가.
 
 ## 4. 범위 및 다음 검토 항목
 
 - **제안 검토 1:** Warm Standby 최소 상시 자원이 무엇인지 및 평시 유료 비용·절감·자동 종료 조건을 누가 승인하는가?
 - **제안 검토 2:** 허용된 Control 메시지의 *종류*와, 이미 받아 실행·대기·UNKNOWN인 `OPERATION_COMMAND` 결과를 누가 안전하게 정리하는가? WSS 연결 허용은 승인 명령 허용이 아님.
-- **제안 검토 3:** 실제 G4의 `ERR_VM_BOOT_TIMEOUT` 강사 준비 단계 실패 원인을 어느 Owner가 분류하고 G4 최종 범위에 반영하는가?
+- **제안 검토 3:** 강사 `ERR_VM_BOOT_TIMEOUT`는 [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197)로 **Backend(gg) 소유·진행 중**임. [LBT-191 #10903](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10903)의 동시 Provision 중 학생 Terminal **기능 성공**을 다시 시험하지 않고, [LBT-189 #10902](https://samsunglions.atlassian.net/browse/LBT-189?focusedCommentId=10902)의 별도 강사 단일 Terminal 사전검증/부하 재개 Gate와 G4 전체 수용을 구분.
 - **제안 검토 4:** 잠재적 Istio Header/Upgrade/Host/Route 동작은 실제 Gateway/ALB+Authenticator WSS 핸드셰이크의 허용·거절 실험으로 검증. 소스 YAML/Helm PASS를 실제 Envoy 보안 정책 PASS로 격상하지 말 것.
 
 **현재 결론:** D-24 **전략 선택은 완료**, 그러나 인프라·용량·비용·G4 전체 및 **G5 운영 실행 승인·Backend Phase/Fencing 구현**이 남아 있습니다. 소스·비배포 Draft만 작업했으며 AWS/KT Cloud/VM/DB/DNS/Route53·개인 인증정보·비용 변경 없음.
@@ -64,3 +64,24 @@
 5. LBT-59 Delivery는 승인된 실물 출력이 도착하면 **새 활성화 PR에서** Argo Cluster/Gateway/Service/CSI/DSN/Revision을 연결해 `diff`→승인된 Apply/수동 Sync→독립 검증. 이 Draft를 Merge/등록/Scale하는 방식으로 대체하지 않음.
 
 **담당 경계:** 위 항목은 현재 저장소 코드에서 확인한 **빈 스택과 Seoul 유사 출력에 기반한 요구 인터페이스 제안**입니다. Osaka 운영 자원을 조회·생성·수정하거나 Terraform Plan/Apply를 실행하지 않았으며, 출력의 새 키 이름·실제 리소스 수·비용·구성 결정을 대신하지 않습니다.
+
+
+## 6. 10/29 팀 회신 확정 책임에 따른 **인수/통합검증 매핑** (비배포)
+
+> 아래는 10/29 Discord에서 서빈님·광근님이 답한 책임 **방향**을 인수 경계로 옮긴 것입니다. Backend 추가 Jira는 광근님이 **기존 코드를 먼저 검토한 뒤 필요시 직접 분리**하고, Infra·Backend 완성을 희철님이 대신 요구/승인하지 않습니다. 팀 D-24와 LBT-56의 실행정책은 그대로 우선합니다.
+
+| 필요한 안전 성질 / 장애 시 중단 조건 | 구현·결과 제공 담당 | 희철님 LBT-59·60에서 인수 후 검증할 증거 | 현재 |
+| --- | --- | --- | --- |
+| **업무 API 쓰기 및 신규 Mutation Claim/Dispatch deny** (Reconciliation 중 신규 작업이 실행되면 즉시 HOLD) | **광근님 Backend**, 기존 구현 재사용 여부 먼저 확인 | DR Phase별 읽기/쓰기 대표 API와 Worker Claim·Dispatch의 **허용·거부 결과**, 실제 운영 승인 후 정해진 로깅/Operation 추적, 상태 전환 전후 음성 경로. 네트워크 503만으로 Backend Mutation Gate PASS 금지 | 설계 합의, 구현/실측 미확인 |
+| **이전 Seoul Primary의 DB 접근·쓰기 실질 차단 + Osaka 단일 Writer** (동시에 쓰기 가능하면 HOLD) | **서빈님 LBT-57 Infra/Data**; Backend 접근 정책은 광근님과 연계 | **기존 Primary에서 쓰기 시도 거부**, 승격된 새 Writer의 **승인된 쓰기 성공**, 각 증거의 독립 시간·대상 Region/DB endpoint/Role/인증·접속 시점 및 DB 복제 방향을 정식 실행 결과로 확인. **자격정보·DSN 원문·쓰기 변경 내용은 공개 증거로 남기지 않음** | 도구·승인/실측 미확정 |
+| **기수락·결과 불명 Provider Operation 안전한 분류** (Blind Retry/불명확한 자원 삭제는 HOLD) | **Connector 관련 담당 협력 + 광근님 Backend** | Operation ID/Generation/ProviderResource exact UUID와 Provider 조회 결과, accepted-inflight/UNKNOWN 목록 및 완료/보류·무재전송 증거. 현재 연결을 재수립했단 이유만으로 완료 판단 금지 | 구현 인계 전 |
+| **Reconciliation-only 단계 진입/탈출** (새 Mutation이 실행되면 HOLD) | **광근님 Backend** | 이전 Writer 차단 이후 승인된 DB Promote/안전 단계에서만 Provider Reconciliation 동작, 신규 Provision/Reset/Cleanup Claim·Dispatch 차단 및 권한 확인, Owner 승인 후 단계적 재개. DR 전용 코드를 만드는지는 광근님 검토 후 결정 | 구현 인계 전 |
+| **Gateway/Traffic/Application 복구·Failback** | **희철님 LBT-59** | 오사카 GitOps/Argo Root·Gateway·Host·Route·TLS/ACM·DSN/CSI 연결은 Infra/Backend 승인된 출력값으로만 구성. Dry-run diff 및 후속 별도 활성화 PR, 승인 전 자동 Sync/DB Promote/DNS 전환 금지 | PR #89 Draft/Replica0·미배포 |
+| **실제 Failover/Failback 및 RTO·RPO** | **희철님 LBT-60**, Detection/Infra/Backend/Connector Owner 협력 | G4 직전 Primary 기준선과 Osaka **장애 이전 Warm 운영·Replica 관측 증거**, 승인 ID, 각 단계 Fencing/Writer/Reconciliation/Traffic/복귀 시각과 독립 성공·실패 관측. 수집·검증은 실제 실행 후 판단, 가공/모의수치 금지 | G5/G6 미실행 |
+
+### 현재 할 수 있는 것과 기다려야 하는 것
+
+- **현재 수행 가능:** D-24·LBT-56·LBT-152/153 설계 간 역할 정합성, PR #89의 비배포 Helm/Route 차단 검증, 승인될 인수/증거 형식 준비. **광근님 신규 Jira 생성이나 서빈님 Terraform 작업 완료 시점을 독촉할 필요 없음**.
+- **Owner 인계 뒤 가능:** Backend의 **실제 Admission Gate 동작**, LBT-57의 **이전 Writer 차단 수단**과 승인된 Osaka Plan/Output을 받으면 LBT-59 Delivery 호환성 재검토. 안전조건이 구현/승인되면 별도 실환경 G5/G6로 통합검증.
+- **D-24 / LBT-57 순서 유의:** D-24의 Warm Standby는 *평시 최소 서비스 경로 상시 가동 상태*를 뜻하지만 LBT-57은 G5 이전에 코드/Plan, G5 승인 후 실제 리소스 Apply를 계획합니다. **실제 G5 이전에 Warm Standby가 이미 운영됐다고 기록하면 안 됨**. 장애 직전 관측은 그 당시 실제 상시 운영 실물에서만 수집하며, 승인되지 않은 유료 인프라 사전 구동은 하지 않음.
+- **G4 구분:** LBT-191의 학생 동시성 PASS는 보존, LBT-197의 강사 BootTimeout/강사 Terminal과 LBT-189 부하, LBT-55 전체 Gate는 별도로 남음. G4/DR 실행 승인 없는 추가 VM 생성·장애 주입/Failover 불가.
