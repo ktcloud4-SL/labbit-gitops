@@ -4,9 +4,18 @@
 
 ## 0. 변하지 않은 사실과 실제 장애 근거
 
+### 10/29 오후 실측: 강사 최초 Terminal PASS / idle WSS FAIL — DR WSS 수용 조건 분리
+
+- **새 실제 결과:** [LBT-197 #10924](https://samsunglions.atlassian.net/browse/LBT-197?focusedCommentId=10924) 16:32–16:49 KST 승인된 **1회 Provision/2VM**, 강사·학생 READY, 강사 첫 Terminal HTTP **201**, WSS **101** 및 TERMINAL_ATTACHED, 명시적 종료 **204** 확인. 공식 Cleanup 후 새 Provider 추적 10건 exact-ID 잔여 0, 기존 baseline/held CIDR reservation·intent 보존. **최소 기능·정리 PASS**이나 **LBT-197 Done은 Owner 판단 대기**.
+- **독립 실패:** 같은 trial의 별도 60초 PTY 무입력/WS ping 미전송 WebSocket idle hold에서 예상 밖 연결 종료, k6 exit 99·hold FAIL. Backend/Web/Connector 동작을 모두 PASS로 오인하지 않는다. ALB connection idle timeout 60초와 시각이 겹치지만 close code/종료 주체가 확인되지 않아 **ALB가 원인이라고 단정 금지**. [LBT-189 #10925](https://samsunglions.atlassian.net/browse/LBT-189?focusedCommentId=10925)는 단계 부하 1→2→5→10 **0건/미실행**이고 전체 시험은 PARTIAL.
+- **LBT-59 Delivery/60 Drill 후속 Acceptance (승인 이후):** 단순 WSS Upgrade 101·1회 attach와 **연속 유지/heartbeat·idle boundary·연결 단절 후 복구**를 별도 시나리오로 측정. ALB/Gateway/Envoy/Backend/Connector 각 timeout·ping/traffic 정책의 실제 책임, close code/elapsed, Web/API/Terminal reconnect 결과를 기록. 특히 Osaka ALB 신규 구성의 timeout이 Seoul과 같다는 가정 금지. **Recreate 배포·단일 Spot 회수·DNS cutover 전후에는 WSS 단절을 원인별로 분류**하고, 실제 안전한 연결 복구 근거 없이는 RTO/G5/G6 PASS로 삼지 않는다.
+- **운영 가드:** 60초 실패 때문에 서울 ALB idle timeout을 임의 확대하거나 실환경 재시험·새 VM 생성/DR 장애주입을 실행하지 않는다. Gateway/Backend/Tester/ALB Owner 및 LBT-189 승인된 시험 범위에서 정책/원인 검증. 이번 PR은 **비배포 문서 변경**이지 활성화 허가가 아니다.
+
+
+
 - **전략 확정:** Seoul Primary Multi-AZ / Osaka **Warm Standby** / PostgreSQL Cross-Region Replica·PITR. 하지만 평시 최소 Node/Pod/LB/NAT/DB 용량, 비용, 장애 전환·복귀 자동화 범위, 실제 G5 실행 승인 등은 **미확정**입니다. 복제 지연이 가능하므로 RPO=0으로 쓰지 않습니다. D-24의 RPO≤1분/RTO≤30분은 **검토 후보이지 보장 또는 실측 PASS가 아닙니다.**
 - **절대 혼동 금지:** 이 PR의 `replicaCount: 0`·미등록 Root·미해결 Argo Cluster/Revision·invalid Origin·비어 있는 CSI/Secret 연결은 **Warm Standby가 구동 중이라는 증거가 아니라 오동작을 막기 위한 의도적 미배포 Sentinel**입니다. D-24의 Warm Standby는 승인 후 **축소된 실제 서비스 경로의 최소 상시 유지 용량**이 요구됩니다. 단순히 이 Draft의 Replica만 1로 바꿔 배포해서는 안 됩니다.
-- **최신 Seoul 증거:** [LBT-55 #10891](https://samsunglions.atlassian.net/browse/LBT-55?focusedCommentId=10891) 05:35 Backend/Web Ready 및 Argo Healthy. [LBT-191 #10897](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10897) 09:15~09:31 **실제** 승인된 2-VM 시험에서 학생 READY, 다른 VM Provision 중 학생 Terminal HTTP 201(690.83ms), 재연결·종료, 정식 Cleanup 및 신규 자원 10개 exact-ID 잔여 0 **부분 PASS**. 강사 VM `ERR_VM_BOOT_TIMEOUT` 실패/강사 READY·Terminal **미검증**, 전체 G4/부하 Gate·G5 GO **미승인**. 다만 [LBT-191 #10903](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10903)는 동시 Provision 중 **학생 Terminal 본래 Functional Acceptance를 충족**했고, 강사 Readiness 실패는 [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197) High/Backend로 별도 분리됐습니다. [LBT-189](https://samsunglions.atlassian.net/browse/LBT-189) 부하/강사 단일 Terminal은 미검증이며 재시도는 해당 Owner Gate를 따릅니다. 이전 05:54의 READY 0·유효 세션 0은 당시 snapshot일 뿐 이 실험을 부정하거나 시험 뒤 현재 상태를 확정하는 지표가 아닙니다.
+- **10/29 오전 Seoul 증거(이후 오후 재시험으로 보완됨):** [LBT-55 #10891](https://samsunglions.atlassian.net/browse/LBT-55?focusedCommentId=10891) 05:35 Backend/Web Ready 및 Argo Healthy. [LBT-191 #10897](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10897) 09:15~09:31 **실제** 승인된 2-VM 시험에서 학생 READY, 다른 VM Provision 중 학생 Terminal HTTP 201(690.83ms), 재연결·종료, 정식 Cleanup 및 신규 자원 10개 exact-ID 잔여 0 **부분 PASS**. 강사 VM `ERR_VM_BOOT_TIMEOUT` 실패/강사 READY·Terminal **미검증**, 전체 G4/부하 Gate·G5 GO **미승인**. 다만 [LBT-191 #10903](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10903)는 동시 Provision 중 **학생 Terminal 본래 Functional Acceptance를 충족**했고, 강사 Readiness 실패는 [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197) High/Backend로 별도 분리됐습니다. [LBT-189](https://samsunglions.atlassian.net/browse/LBT-189) 부하/강사 단일 Terminal은 미검증이며 재시도는 해당 Owner Gate를 따릅니다. 이전 05:54의 READY 0·유효 세션 0은 당시 snapshot일 뿐 이 실험을 부정하거나 시험 뒤 현재 상태를 확정하는 지표가 아닙니다.
 
 ## 1. Backend 실제 코드로 확인한 경계
 
