@@ -126,3 +126,38 @@
 4. **Activation 보류:** LBT-57 승인된 Osaka Output/Plan, Backend DR Phase 및 이전 Writer 차단·Single Writer/UNKNOWN, G4 새 실물 기준선과 운영·비용 GO가 모이기 전까지 **PR #89 Draft / Root 미등록 / Replica 0 / 센티넬 유지**. 별도 승인된 활성화 PR에서만 구성 반영 및 재검증. 복구 상태나 보존 증거가 불명확하면 인수 결과를 **HOLD/NOT VERIFIED**로 기록하고 통합 Drill은 실행하지 않습니다.
 
 **이 절의 범위:** 팀장 공지와 LBT-55 인계에서 발생한 새 선후관계만 반영. AWS/KT Cloud/DB/Secrets/DNS 변경, 실제 Resource 정리, G5/G6 판정 또는 새 Gate 정책 승인 없음.
+
+## 9. LBT-57 로컬 용량 제안 → LBT-59/60 Delivery·Drill 연결 (10/29 사전 리뷰)
+
+> **출처/권위:** 서빈님이 10/29 Discord에서 공유한 LBT-57 **로컬 코드 및 로컬 테스트 제안**. AWS 적용·실제 DR 실행·G5 운영 승인은 아직 없음. 아래는 인수 조건과 책임 분리이며, 승인된 배포 설정이 아니다. 이 PR의 0 Replica, Argo Root 미등록, 미해결 Gateway/Revision/Origin, 비어 있는 Secret mount 및 Draft 상태를 그대로 유지한다.
+
+### 제안 vs 실제 원격 선언 (인수 시 반드시 재검증)
+
+| 항목 | 서빈님 로컬 제안 | 현재 확인된 원격 LBT-59/공통 Chart | 후속 Owner / 결정 |
+| --- | --- | --- | --- |
+| Node/AZ/비용 | t3.medium Platform·GitOps·Service 각 1대(3대), 앞의 2대 On-Demand·Service Spot; 네트워크 2AZ, Node 1AZ | Osaka EKS/노드 실제 인수 Output 없음; Pod 0 | **서빈·진희 Infra/Data:** NodeGroup, 실제 allocatable·taint/label, Spot 회수·단일 AZ 중단 허용, 상시 비용 및 종료 조건. **Network 2AZ ≠ Compute Multi-AZ** |
+| Backend 예약 | CPU 1000m, Memory request 384Mi / limit 512Mi | Draft requests 100m/128Mi, memory limit 256Mi. Helm/static guard는 현재 기존 값으로 pin됨 | **서빈+광근:** 실제 CPU/Memory·스케줄링/프로브 예산·Load 검토; **진욱+희철:** 별도 승인된 배포 활성화 PR에서만 값/렌더 Guard 정합화. 로컬 24작업 묶음·72항목 PASS를 AWS 실측 PASS로 해석 금지 |
+| 배포 전략 | Backend Recreate, API/WSS 중단 허용 | 10/29 원격 공통 charts/common-app/templates/deployment.yaml은 .Values.strategy 또는 spec.strategy 렌더링 **미구현**. Draft에서 Recreate 설정도 없음 | **진욱:** 공통 Chart의 선택형 Recreate 및 Seoul 기본 RollingUpdate 회귀 확인 선행. **희철:** 변경 반영 후 Osaka-only Helm 렌더 검증; 즉시 기존 Draft values 변경/활성화 금지 |
+| 진입 경로 | Osaka ALB → Istio Gateway, 동일 공용 FQDN | Control-only VS exact GET /connector/v1/control 외 503; 범용 VS는 S4 전용. Gateway sentinel, Origin invalid | **서빈·진희:** 지역 ALB/ACM/TLS·Istio Gateway 및 Namespace, 외부 DNS/TLS 소유권. **진욱+희철:** actual Host/SNI/Origin/Forwarded headers, HTTP vs WSS handshake, Service/Selector/port/sidecar injection과 라우팅. 두 VS 동시 등록 금지 |
+| Secrets·보안 | Observability·Kyverno·EBS CSI 제외, PSA/VAP | ServiceAccount osaka-backend/web(미승인 명칭), automount token false. Backend env에는 DSN 파일 경로가 있지만 secretFileMounts=[] | **진희·서빈·보안:** EBS CSI(영속 PV)와 **Secrets Store CSI(DSN 파일 주입)**는 별개. Pod Identity/SA·KMS/SecretProviderClass 또는 승인된 다른 주입방식, PSA/VAP, Istio injection·NetworkPolicy, imagePullSecret 실제 적합성 확인 |
+| Worker·Recovery | 평시 api,realtime / Worker OFF. 승인된 Failover 시 api,realtime,worker 검토 | Draft api,realtime / Replica 0. Worker OFF는 API writes·기수락 Provider Mutation을 차단하지 않음 | **광근:** Backend DR Phase read/write/Claim/Dispatch deny, old Seoul Worker/Connector·Provider accepted/UNKNOWN Fencing, 승인된 Reconciliation-only 및 restart 정책. **희철:** 기능/운영 증거 없이 Route/DNS/Worker ON 금지 |
+
+### 승인 후 구현/실증 절차 (지금 실행하지 않음)
+
+1. **입력 확보:** 서빈 LBT-57 로컬 변경을 리뷰 가능한 PR/commit·비밀값 제거 Terraform Plan/Output으로 인수. 진희가 Seoul 7일 자동백업 **차기 재생성**·Osaka Replica/PITR/Single Writer·Secret/Pod Identity/KMS 계약 검토. 진욱이 선택형 Recreate Chart와 Seoul 회귀 증거 확보. 광근이 DR Phase API/Worker/Provider Fencing 코드와 금지/허용 테스트 증거 제공. 10/30 AWS 종료 전후의 실제 Seoul Primary 보존/재구축 승인도 별도 확인.
+2. **배포 가능 후보 별도 PR:** 희철+진욱은 기존 비배포 PR #89을 직접 Root에 묶지 않고, 새 승인 PR에 승인된 Argo destination/commit SHA, Node scheduling/ServiceAccount·CSI/Secret·Istio injection, Gateway/ALB/TLS/Origin, Backend resources·Recreate 구현을 결합. Helm template + Argo diff + 실제 권한/배포 승인 순서로 검토. 승인되지 않은 CIDR/비밀정보·State 원문은 기록 금지.
+3. **정상 Warm 기준선:** 최소 Pod/DB/ALB/Ingress가 장애 발생 **전부터** 실제 구동·관측되는지 측정. Replica 0 또는 로컬 예산 계산은 Warm PASS가 아님. Backend write/Mutation deny 및 Worker OFF는 별도 실제 음성 테스트. 1AZ Compute와 단일 Spot 서비스 노드의 회수/중단 위험은 Owner가 별도 승인.
+4. **Recreate의 영향 통제:** Backend Pod 교체 시 API/WSS 연결 공백을 예상. 시험·DR Cutover 시간에는 새 rollout을 중지하도록 DRI 협의(임의 GitOps 설정 변경 금지), active/UNKNOWN/세션·Provider 작업을 사전 관측, Connector 재연결/Terminal 회복을 독립 확인. Backend in-memory Router pending은 재시작 시 사라지지만 Provider 기수락 작업은 취소된 것이 아니므로 blind retry 금지. 이미지 rollback만으로 DB/Operation/Connector 상태가 원복된다고 판단 금지.
+5. **S1→S3 제한 복구:** Operator 승인 → Seoul Old Writer/Worker/Provider Dispatch·Accepted/UNKNOWN Fencing → DB Promote 및 Osaka **유일 Writer** 실증 → 새 Mutation OFF 유지, 최소 허가된 Control WSS·Reconciliation-only의 메시지 단위 안전 검증. GET 경로 라우팅·WSS 101 자체가 Mutation 차단 증거는 아님. DR 기준선 또는 기존 CIDR 소유·Generation/LOCK 불명확하면 HOLD.
+6. **S4 Business·Worker 별도 GO:** TLS/Origin/HTTP 및 실제 WSS·Auth/Class·Terminal 복구와 경로 승인, DNS cutover 후 **별도** Worker ON. Worker 활성화는 광근 Backend Owner/운영 승인자가 old Worker·Provider Fencing, accepted/UNKNOWN 정합, single writer 및 phase Gate 결과를 확인한 후에만. DNS INSYNC/Ready만으로 자동 실행 금지.
+7. **S5 Failback/Rollback:** Osaka Writer/Worker/Accepted/UNKNOWN Freeze → 복제·Schema·Ledger 정합 → Seoul Single Writer 복원, Traffic/Connector 및 주요 E2E 확인, Osaka 재보호. 재배포나 DNS 역전만으로 데이터/작업 rollback 완료 주장 금지. Recreate 중단·Spot 회수·복구 지연을 실제 RTO Timeline에 포함, 목표 RTO/RPO를 실측 성공으로 표기 금지.
+
+### 담당자별 최소 요청·남은 근거
+
+- **서빈 LBT-57:** 로컬 PR/커밋과 Plan/Output, 노드 Label/Taint/실제 allocatable, Spot·1AZ 리스크 승인, 상시 비용·종료 기준·ALB/Argo/DB 인수 포인트. **로컬 제안은 아직 원격 검증 불가능**.
+- **진욱 CD/플랫폼:** 선택형 Recreate Chart PR 및 Seoul 미영향 테스트, 승인된 Osaka Argo Application/revision/네트워크/TLS 경계.
+- **진희 Infra/Data:** Seoul 7일 백업 재생성 시 적용 여부, Osaka Replica/Restore·DB Single Writer, KMS/Pod Identity/Secret/CSI 구현·검증 소유권.
+- **광근 Backend:** DR Phase 쓰기 차단·Claim/Dispatch·Connector accepted/UNKNOWN 안전성과 Recreate 재시작 전후 처리, Worker ON 승인 시각 및 금지 케이스.
+- **희철 LBT-59/60:** 위 입력을 수신하면 Activation PR 생성·라우트/CSI/SA·Istio/TLS/Origin/배포·Rollback 검증과 실제 Drill 타임라인을 연결. 이번 인수 자체로 AWS Apply/Argo Sync/Route53·DB Promote/Worker ON 허가 아님.
+
+**테스트 결과 구분:** 서빈 공유의 24 작업 묶음·72 항목 성공은 **서빈의 로컬 Worker ON 테스트 보고**. 이 PR의 GitOps 정적 QA PASS는 **비배포 렌더/가드 검증**. 서로 다른 시험이고, AWS 실제 리소스/DR/G5·G6 PASS는 모두 NOT VERIFIED.
