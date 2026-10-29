@@ -86,6 +86,8 @@ def test_ci_still_renders_both_components_and_checks_manifests():
     assert 'targetRevision' in commands and 'REPLACE_WITH_APPROVED_SHA' in commands
     assert "verify_helm_render.py" in commands
     assert "verify_virtualservice.py" in commands
+    assert "verify_control_only_virtualservice.py" in commands
+    assert "virtualservice-control-only-proposal.yaml" in commands
     assert "networking/virtualservice-proposal.yaml" in commands
     assert "kubectl apply" not in commands
     assert "terraform apply" not in commands
