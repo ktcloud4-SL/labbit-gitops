@@ -32,8 +32,8 @@ def test_only_pull_request_to_main_can_trigger_this_offline_gate():
         "environments/aws-osaka/proposals/LBT-59-osaka-delivery/**",
         ".github/workflows/lbt59-osaka-render-qa.yml",
         "charts/common-app/**",
-        "environments/aws-seoul/apps/backend-values.yaml",
-        "environments/aws-seoul/apps/web-values.yaml",
+        "environments/aws-seoul/apps/**",
+        "environments/local/apps/**",
         "environments/aws-seoul/networking/**",
         "platform/01-networking/**",
         "platform/applications/**",
@@ -55,6 +55,10 @@ def test_changes_to_each_test_dependency_trigger_gate(required):
         "platform/applications/new-osaka-backend.yaml",
         "platform/applications/new-osaka-web.yml",
         "platform/applications/additional/accidental.yaml",
+        "environments/aws-seoul/apps/new-backend-values.yaml",
+        "environments/aws-seoul/apps/custom/unreviewed.yml",
+        "environments/local/apps/new-web-values.yaml",
+        "environments/local/apps/custom/unreviewed.yml",
     ],
 )
 def test_future_active_argo_files_also_trigger_osaka_guard(new_active_file):
