@@ -1,0 +1,158 @@
+"""PR #38 pinned *synthetic* infra-output-to-Delivery contract tests.
+
+No real terraform output was provided, no AWS connection, no deployment.
+Matching an offline fixture NEVER proves G5 readiness or writer fencing.
+"""
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+import yaml
+
+from check_infra_delivery_handoff import check
+
+PROPOSAL = Path(__file__).resolve().parents[1]
+SIDECAR = {
+    "sidecar.istio.io/inject": "true",
+    "sidecar.istio.io/proxyCPU": "100m",
+    "sidecar.istio.io/proxyMemory": "128Mi",
+    "sidecar.istio.io/proxyMemoryLimit": "256Mi",
+}
+BACKEND_RESOURCES = {
+    "requests": {"cpu": "1000m", "memory": "384Mi"},
+    "limits": {"memory": "512Mi"},
+}
+WEB_RESOURCES = {
+    "requests": {"cpu": "50m", "memory": "64Mi"},
+    "limits": {"memory": "128Mi"},
+}
+
+
+def sample():
+    """Pin reviewed PR38 handoff shape (not a fabricated live Output)."""
+    workloads = {
+        name: {"resources": resources, "podAnnotations": SIDECAR}
+        for name, resources in (
+            ("backend", BACKEND_RESOURCES), ("web", WEB_RESOURCES)
+        )
+    }
+    foundation = {"delivery_handoff": {"value": {
+        "region": "ap-northeast-3", "cluster_name": "labbit-osaka-cluster",
+        "namespace": "labbit", "service_account": "osaka-backend",
+        "capacity_contract": {"node_max_pods": 17, "workloads": workloads},
+    }}}
+    bootstrap = {"delivery_handoff": {"value": {
+        "cluster_name": "labbit-osaka-cluster", "namespace": "labbit",
+        "service_account": "osaka-backend",
+        "secret_provider_class": "labbit-db-secret-provider",
+        "secret_file": "/var/secrets/labbit/db-dsn",
+        "backend_env": "LABBIT_DATABASE_DSN_FILE",
+        "gateway_service": "istio-ingressgateway.istio-system.svc.cluster.local",
+        "ingress_enabled": False, "dns_managed": False,
+        "app_sync_configured": False,
+    }}}
+    backend = {
+        "replicaCount": 1, "nodeSelector": {"labbit.io/node-role": "service"},
+        "podAnnotations": deepcopy(SIDECAR),
+        "resources": deepcopy(BACKEND_RESOURCES),
+        "deploymentStrategy": {"type": "Recreate"},
+        "serviceAccount": {"name": "osaka-backend", "create": False},
+        "env": [{"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
+                {"name": "LABBIT_DATABASE_DSN_FILE",
+                 "value": "/var/secrets/labbit/db-dsn"}],
+        "secretFileMounts": [{
+            "name": "db-dsn", "mountPath": "/var/secrets/labbit", "readOnly": True,
+            "csi": {
+                "driver": "secrets-store.csi.k8s.io", "readOnly": True,
+                "volumeAttributes": {
+                    "secretProviderClass": "labbit-db-secret-provider",
+                },
+            },
+        }],
+    }
+    web = {
+        "replicaCount": 1, "nodeSelector": {"labbit.io/node-role": "service"},
+        "podAnnotations": deepcopy(SIDECAR), "resources": deepcopy(WEB_RESOURCES),
+        "serviceAccount": {"name": "osaka-web", "create": True},
+        "secretFileMounts": [],
+    }
+    return foundation, bootstrap, backend, web
+
+
+def test_synthetic_reviewed_pr38_handoff_is_internally_consistent():
+    # This is not proof that the Helm Chart can render Recreate or the SA/CSI
+    # exists: only the two reviewed mock handoffs and future profile agree.
+    assert check(*sample()) == []
+
+
+def test_real_current_pr89_values_still_intentionally_block_activation():
+    # The actual Draft still must not become deployable by incorporating
+    # simulated foundation/Bootstrap data into its Helm values.
+    f, b, _, _ = sample()
+    backend = yaml.safe_load(
+        (PROPOSAL / "values/backend-values.yaml").read_text(encoding="utf-8")
+    )
+    web = yaml.safe_load(
+        (PROPOSAL / "values/web-values.yaml").read_text(encoding="utf-8")
+    )
+    gaps = check(f, b, backend, web)
+    for required_gap in (
+        "backend.replicas", "web.replicas",
+        "backend.service_account_create", "backend.csi_mount",
+        "backend.resources", "backend.recreate", "backend.node_selector",
+        "backend.pod_annotations.sidecar.istio.io/inject",
+    ):
+        assert required_gap in gaps
+
+
+@pytest.mark.parametrize(("section", "field", "replacement", "marker"), [
+    ("bootstrap", "service_account", "wrong", "cross_root.service_account"),
+    ("bootstrap", "namespace", "other", "cross_root.namespace"),
+    ("bootstrap", "secret_provider_class", "wrong", "bootstrap.secret_provider_class"),
+    ("bootstrap", "secret_file", "/wrong/db", "bootstrap.secret_file"),
+    ("bootstrap", "gateway_service", "gateway-istio-wrong", "bootstrap.gateway_service"),
+    ("bootstrap", "ingress_enabled", True, "bootstrap.ingress_enabled"),
+    ("bootstrap", "dns_managed", True, "bootstrap.dns_managed"),
+    ("bootstrap", "app_sync_configured", True, "bootstrap.app_sync_configured"),
+    ("backend", "replicaCount", 0, "backend.replicas"),
+    ("backend", "deploymentStrategy", {"type": "RollingUpdate"}, "backend.recreate"),
+    ("backend", "secretFileMounts", [], "backend.csi_mount"),
+    ("backend", "nodeSelector", {}, "backend.node_selector"),
+    ("web", "nodeSelector", {}, "web.node_selector"),
+])
+def test_wrong_handoff_or_activation_input_is_rejected(section, field, replacement, marker):
+    f, b, backend, web = sample()
+    target = {"foundation": f["delivery_handoff"]["value"],
+              "bootstrap": b["delivery_handoff"]["value"],
+              "backend": backend, "web": web}[section]
+    target[field] = replacement
+    assert marker in check(f, b, backend, web)
+
+
+def test_sa_owner_ambiguity_rejected():
+    f, b, backend, web = sample()
+    backend["serviceAccount"]["create"] = True
+    assert "backend.service_account_create" in check(f, b, backend, web)
+
+
+def test_spc_mount_mismatch_rejected():
+    f, b, backend, web = sample()
+    backend["secretFileMounts"][0]["csi"]["volumeAttributes"][
+        "secretProviderClass"
+    ] = "another-provider"
+    assert "backend.csi_spc" in check(f, b, backend, web)
+
+
+def test_worker_role_is_not_enabled_by_resource_contract():
+    f, b, backend, web = sample()
+    backend["env"][0]["value"] = "api,realtime,worker"
+    assert "backend.roles" in check(f, b, backend, web)
+
+
+def test_pod_annotation_and_capacity_change_need_review():
+    f, b, backend, web = sample()
+    backend["podAnnotations"].pop("sidecar.istio.io/inject")
+    backend["resources"]["requests"]["cpu"] = "100m"
+    gaps = check(f, b, backend, web)
+    assert "backend.pod_annotations.sidecar.istio.io/inject" in gaps
+    assert "backend.resources" in gaps
