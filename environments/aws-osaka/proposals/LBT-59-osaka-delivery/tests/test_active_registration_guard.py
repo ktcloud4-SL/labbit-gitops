@@ -12,14 +12,18 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[5]
 SEOUL_ROOT = Path("bootstrap/root-app-aws-seoul.yaml")
-# Include declared Seoul ingress and platform-networking manifests, not just
-# the Argo Application which points at them. Registration/sync is not implied.
+# Include declared Seoul ingress/platform-networking AND the live Helm values
+# directories in both environments. The old guard missed these values files,
+# allowing unapproved Osaka references without an inert-proposal test failure.
+# Registration/sync of any manifest is not implied by this source scan.
 ACTIVE_DIRS = (
     "bootstrap",
     "apps",
     "platform/applications",
     "platform/01-networking",
     "environments/aws-seoul/networking",
+    "environments/aws-seoul/apps",
+    "environments/local/apps",
 )
 APPROVED_SOURCE = {
     "repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
@@ -138,6 +142,37 @@ def test_active_manifests_cannot_reference_osaka_values(tmp_path: Path, location
     (folder / "accidental.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
     with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
         validate_inert_active_tree(tmp_path)
+
+@pytest.mark.parametrize(
+    ("location", "filename"),
+    [
+        ("environments/aws-seoul/apps", "backend-values.yaml"),
+        ("environments/aws-seoul/apps", "unreviewed-values.yml"),
+        ("environments/local/apps", "backend-values.yaml"),
+        ("environments/local/apps", "unreviewed-values.yml"),
+    ],
+)
+def test_active_values_cannot_point_at_osaka_snapshot(
+    tmp_path: Path, location: str, filename: str
+):
+    """A Helm values file can inject an Osaka image/Origin without an Argo App."""
+    (tmp_path / SEOUL_ROOT.parent).mkdir()
+    (tmp_path / SEOUL_ROOT).write_text(
+        (REPO / SEOUL_ROOT).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    folder = tmp_path / location
+    folder.mkdir(parents=True)
+    # A real values-like object, not a contrived Argo Application.
+    values = {
+        "replicaCount": 1,
+        "image": {"repository": "ghcr.io/ktcloud4-sl/osaka-backend"},
+        "env": [{"name": "LABBIT_PUBLIC_ORIGIN",
+                 "value": "https://unreviewed-osaka.example.invalid"}],
+    }
+    (folder / filename).write_text(yaml.safe_dump(values), encoding="utf-8")
+    with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
+        validate_inert_active_tree(tmp_path)
+
 
 @pytest.mark.parametrize(
     "location",
