@@ -103,3 +103,55 @@ def test_recovery_does_not_accidentally_point_at_wrong_backend(name, port):
     svc["spec"]["ports"][0]["port"] = port
     with pytest.raises(AssertionError):
         verify(candidate(), svc)
+
+
+# Request/response expectation is a tiny model of the two HTTP match clauses
+# above, not an Envoy, ALB, Istio, WSS handshake or Backend authorization test.
+# This independent case matrix makes the intended PUBLIC S2 surface reviewable:
+# only exact GET Control may be routed; all other requests get a static 503.
+def _declared_public_route(doc, method: str, path: str) -> str:
+    for route in doc["spec"]["http"]:
+        for match in route.get("match", []):
+            uri = match.get("uri", {})
+            if "exact" in uri:
+                matches_path = path == uri["exact"]
+            elif "prefix" in uri:
+                matches_path = path.startswith(uri["prefix"])
+            else:
+                raise AssertionError("Unexpected URI matcher in offline route model")
+            method_clause = match.get("method", {})
+            matches_method = not method_clause or method_clause.get("exact") == method
+            if matches_path and matches_method:
+                if "directResponse" in route:
+                    return f'static-{route["directResponse"]["status"]}'
+                assert route["route"][0]["destination"]["host"] == (
+                    "osaka-backend.labbit.svc.cluster.local"
+                )
+                return "control-backend"
+    return "unmatched"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "expected"),
+    [
+        ("GET", "/connector/v1/control", "control-backend"),
+        ("POST", "/connector/v1/control", "static-503"),
+        ("DELETE", "/connector/v1/control", "static-503"),
+        ("OPTIONS", "/connector/v1/control", "static-503"),
+        ("GET", "/connector/v1/control/", "static-503"),
+        ("GET", "/connector/v1/control-extra", "static-503"),
+        ("GET", "/connector/v1/terminal-data", "static-503"),
+        ("GET", "/realtime/v1", "static-503"),
+        ("GET", "/realtime/v1/live", "static-503"),
+        ("GET", "/api/v1/me", "static-503"),
+        ("POST", "/api/v1/classes", "static-503"),
+        ("GET", "/api/v1", "static-503"),
+        ("GET", "/", "static-503"),
+        ("GET", "/healthz", "static-503"),
+    ],
+)
+def test_public_request_matrix_stays_control_only(method, path, expected):
+    # Phase S2 != business-open. A routed Control GET still requires WSS
+    # Upgrade/auth and command-level Fencing before any real activation.
+    result = _declared_public_route(candidate(), method, path)
+    assert result == expected
