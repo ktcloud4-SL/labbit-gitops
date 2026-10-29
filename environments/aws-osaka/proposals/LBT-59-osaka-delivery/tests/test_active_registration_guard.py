@@ -24,6 +24,9 @@ ACTIVE_DIRS = (
     "environments/aws-seoul/networking",
     "environments/aws-seoul/apps",
     "environments/local/apps",
+    # apps/local/backend.yaml references this secondary Helm values overlay.
+    # It renders real StorageClass/PVC objects even though it lives outside apps/.
+    "environments/local/ops/lbt167/profiles",
 )
 APPROVED_SOURCE = {
     "repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
@@ -170,6 +173,35 @@ def test_active_values_cannot_point_at_osaka_snapshot(
                  "value": "https://unreviewed-osaka.example.invalid"}],
     }
     (folder / filename).write_text(yaml.safe_dump(values), encoding="utf-8")
+    with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
+        validate_inert_active_tree(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "filename",
+    ["storage-values.yaml", "unreviewed-overlay.yml"],
+)
+def test_active_local_backend_helm_overlay_cannot_reference_osaka(
+    tmp_path: Path, filename: str
+):
+    """Local Backend's second Helm valueFile is an active input, not documentation."""
+    (tmp_path / SEOUL_ROOT.parent).mkdir()
+    (tmp_path / SEOUL_ROOT).write_text(
+        (REPO / SEOUL_ROOT).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    folder = tmp_path / "environments/local/ops/lbt167/profiles"
+    folder.mkdir(parents=True)
+    values = {
+        "extraObjects": [{
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {"name": "unapproved-route"},
+            "spec": {"externalName": "osaka-backend.labbit.svc.cluster.local"},
+        }],
+    }
+    (folder / filename).write_text(
+        yaml.safe_dump(values), encoding="utf-8"
+    )
     with pytest.raises(AssertionError, match="Unapproved Osaka reference"):
         validate_inert_active_tree(tmp_path)
 
