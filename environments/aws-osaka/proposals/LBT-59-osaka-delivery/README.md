@@ -305,3 +305,20 @@ The inert Osaka proposal QA originally inspected Argo Root, active Applications 
 - This checks the current PR's Git files against their **declared** Argo source revision. It does not fetch the live remote `main` during CI or prove an Argo Application has actually synchronized at this SHA; PR merge-base freshness, CODEOWNER review and deployed Argo revision remain separate acceptance evidence. Do not generalize this policy to unrelated external chart revisions or use this source-only QA to claim G4/G5 GO.
 - Recovery proposal still has `replicaCount: 0`, unapproved Osaka Argo cluster/revision sentinels, invalid Public Origin, no Osaka DB CSI mount, no registered Root. CI must remain offline and credential-free.
 
+## 2026-10-29 · 분리된 Control-only Recovery 라우트 비배포 후보
+
+**실제 앱 계약 확인:** [Connector Endpoint 계약](https://github.com/ktcloud4-SL/labbit-app/blob/main/runtime/contract.yaml)과 Connector WSS 구현의 정확한 Control 경로는 `/connector/v1/control`. `/connector/v1/terminal-data`, `/connector/v1/file-data`, `/connector/v1/preview-data`는 별도 Data WSS입니다. 기존 `virtualservice-proposal.yaml`은 정상 영업 단계에 필요한 네 개의 넓은 `/api/v1`, `/connector/v1`, `/realtime/v1`, `/` 라우트를 그대로 보존합니다. **복구 제한 단계에 이 넓은 라우트를 적용하지 마세요.**
+
+**추가한 검토용 별도 파일:** `networking/virtualservice-control-only-proposal.yaml`은 서로 다른 `metadata.name`/`labbit.io/dr-phase: control-only-draft`를 사용하는 **독립적인 비배포 후보**입니다. 기존 일반 경로를 덮거나 활성화하지 않습니다.
+
+| 임시 Restricted Recovery 요청 | 비배포 후보에서 의도한 동작 | 실제 운영 조건 |
+| --- | --- | --- |
+| `GET /connector/v1/control` | `osaka-backend:8080`로 정확한 URI/메서드만 전달 | Backend가 Connector Credential/HELLO·Control 명령별 권한/Phase·Fencing을 별도로 강제해야 함. WSS 101/연결 성공만으로 승인 불가 |
+| `/connector/v1/terminal-data`, `/connector/v1/file-data`, `/connector/v1/preview-data` | 첫 규칙에서 제외, 뒤 Catch-all의 `directResponse: {status: 503}` | Connector Data WSS는 정상 서비스 단계 승인 전 HOLD |
+| `/api/v1/**`, `/realtime/v1/**`, `/`, 기타 미승인 URL | 동일 Catch-all `503` | Operator-only health/RW 검증 경로는 별도 Infra/Backend Owner 설계 필요. 이 예제는 해당 경로를 만들지 않음 |
+
+- [Istio VirtualService](https://istio.io/latest/docs/reference/config/networking/virtual-service/)는 첫 번째 매칭 HTTPRoute 사용, `uri.exact`/`method.exact`, 라우팅 없는 `directResponse.status` 지원. **이 Git YAML이 라이브 Envoy에서 해당 정책을 실제 적용했다는 뜻은 아닙니다.**
+- `tests/verify_control_only_virtualservice.py`는 검증된 Backend Helm Service 명칭·포트를 사용해 두 규칙/순서/정확한 상태코드/미해결 Gateway Sentinel을 검증. `tests/test_control_only_virtualservice.py`는 Connector Data WSS 허용, Browser 경로 추가, 규칙 역순, 예기치 않은 메서드/경로/상태코드·Gateway 사전승인 등 회귀를 거부. 오프라인 PR QA에도 별도 검증 단계를 추가.
+- **중요 설계 한계:** 네트워크 Control-only는 `api,realtime` Backend의 인증/쓰기/Provider Dispatch를 안전하게 전환하는 **Backend 내부 DR Phase Gate가 아닙니다.** 또한 Control WSS로 전달된 기존/미해결 Connector 작업의 부작용을 정리하지 못합니다. 실제 G5 실행에 필요한 **단일 Writer·Fencing·Control 명령별 allow/deny·Reconciliation-only·운영자 승인**이 구현/검증되기 전에는 활성화할 수 없습니다.
+- **배포하지 않은 상태**: 기존 Osaka Root 미등록, 복구용 VirtualService도 미등록, Backend/Web Replica 0, Gateway/Argo Revision/DB/CSI/Origin 미해결. 기존 범용 라우트와 이 Restricted Recovery 후보는 **동시에 활성화하지 않는 별도 정책 단계**이며, 실제 단계 전환은 별도 Infra/Backend 승인 PR과 안전 실증이 필요합니다.
+
