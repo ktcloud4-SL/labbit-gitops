@@ -296,3 +296,12 @@ The inert Osaka proposal QA originally inspected Argo Root, active Applications 
 - **Design boundary:** This source-tree validator rejects an `osaka` reference appearing in the effective YAML of active Helm inputs. It does **not** inspect a deployed Argo Application's current live revision, guarantee the absence of every possible misconfiguration, replace CODEOWNER review, or turn standby credentials/policy into runnable assets.
 - **Approval boundary:** Osaka Root not registered; both candidate Deployments remain at `replicaCount: 0` with unapproved sentinel cluster/revision, invalid Origin and no DB CSI mount. No AWS/Kubernetes/RDS/Route53/Provider/Connector access or mutation. G5 strategy/Infra/Data, DR-safe Backend admission/fencing/reconciliation and functional G4 baselines remain separate GO/No-Go inputs.
 
+## 2026-10-29 · Reviewed Argo values revision and alias identity (static fail-closed)
+
+**Safety gap:** Source-driven `helm.valueFiles` discovery formerly read files in the current PR checkout even if an active Argo Application pointed its local Git values source to a different `targetRevision`. A source branch switch could make a clean local file pass while Argo would read different values. A duplicate multi-source `ref: values` was silently overwritten in a dictionary.
+
+- Local Git `source.targetRevision` and `$values` provider `targetRevision` must match the currently reviewed base `main` for this deliberately scoped guard; a missing or other revision fails instead of claiming coverage of an uninspected ref. External chart versions remain their existing pinned chart-specific revisions, not `main`.
+- Duplicate Argo values-source aliases fail closed; ambiguous simultaneous `source` and `sources` declarations are rejected before resolving paths. Six additional negative regression cases demonstrate all three classes.
+- This checks the current PR's Git files against their **declared** Argo source revision. It does not fetch the live remote `main` during CI or prove an Argo Application has actually synchronized at this SHA; PR merge-base freshness, CODEOWNER review and deployed Argo revision remain separate acceptance evidence. Do not generalize this policy to unrelated external chart revisions or use this source-only QA to claim G4/G5 GO.
+- Recovery proposal still has `replicaCount: 0`, unapproved Osaka Argo cluster/revision sentinels, invalid Public Origin, no Osaka DB CSI mount, no registered Root. CI must remain offline and credential-free.
+
