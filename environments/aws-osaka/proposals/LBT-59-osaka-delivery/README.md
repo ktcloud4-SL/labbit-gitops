@@ -1,5 +1,12 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-29 · Infra PR #38 인수 원문 대조 및 CLI 계약 검사 (최신)
+
+- **원본:** [Infra Draft PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38), HEAD 18af39d. 현재 Infra Output **선언**과 GitOps Draft #89을 비교한 내용은 인수계약 §11 참조. Terraform Mock 27/27, unit24 등은 Infra Owner가 PR에 첨부한 로컬 결과이며 **내가 AWS에서 재현한 결과가 아님**.
+- **후속 활성화 차이:** Infra는 Backend osaka-backend ServiceAccount와 labbit-db-secret-provider SPC를 Terraform Helm으로 소유. 별도 활성화 PR은 Backend create:false, SPC·CSI의 db-dsn 파일 마운트, node-role=service/sidecar injection, Backend 1000m/384Mi/512Mi·Recreate, Web node selector, 승인된 ALB→Gateway/Argo/Origin·Image 정합을 검증해야 한다. 현재 이 저장소의 replica0/create:true/CSI empty/selector empty/invalid Origin/Argo sentinel은 **의도된 미배포 상태이므로 직접 변경하지 않음**.
+- **새 오프라인 CLI:** tests/check_infra_delivery_handoff.py는 승인된 담당자가 제공한 **비민감 foundation/bootstrap delivery_handoff JSON**과 미래 Backend/Web YAML의 SA 소유권·CSI 경로·Sidecar/Capacity/Recreate/역할/아직 비활성인 ALB·DNS·Argo 계약을 비교한다. 예시: python tests/check_infra_delivery_handoff.py --foundation sanitized-foundation.json --bootstrap sanitized-bootstrap.json --backend proposed-backend.yaml --web proposed-web.yaml
+- **판정 의미:** 현재 GitOps inert Draft values를 전달하면 **의도대로 MISMATCH**. 미래 합성 프로파일이 일치해도 CONTRACT_MATCH_NOT_DEPLOY_APPROVED, activation_authorized:false, aws_verified:false, g5_pass:false만 반환한다. 실제 Terraform state·원문 Secrets·credential·민감 전체 Outputs는 인수자료나 커밋에 포함 금지.
+- **회귀 검증:** tests/test_infra_pr38_handoff.py는 Infra PR #38 소스 형태를 고정한 **합성 fixture**, 현재 Draft의 의도된 불일치, SA/CSI/Node/Strategy/Worker/Argo·DNS 오류 거부 및 CLI 종료코드를 검사. Infra #38 HEAD가 바뀌면 이 스냅샷을 수동 재감사해야 하고, 다른 레포 PR을 CI에서 실시간 검증한 것은 아니다. 진욱님 공통 Chart Recreate 구현·Seoul 회귀와 실 AWS SA/Secret/ALB/Pod/Writer Fencing은 별도 Owner 승인·검증 대상.
 > **NOT DEPLOYABLE — DRAFT / REVIEW ONLY**. This proposal lives under `environments/aws-osaka/proposals/` to comply with the repository's five top-level directories. It is **not** under the active `apps/aws-seoul` Root-App, and there is no registered `apps/aws-osaka` Root-App. Never register, sync, or promote it to active manifests before separate G5 authorization.
 
 ## 2026-10-29 오후 · S2 Control-only 14개 요청 매트릭스 (현재 QA 기준)
