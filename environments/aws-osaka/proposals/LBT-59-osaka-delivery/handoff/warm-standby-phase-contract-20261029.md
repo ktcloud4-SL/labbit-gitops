@@ -152,6 +152,13 @@
 6. **S4 Business·Worker 별도 GO:** TLS/Origin/HTTP 및 실제 WSS·Auth/Class·Terminal 복구와 경로 승인, DNS cutover 후 **별도** Worker ON. Worker 활성화는 광근 Backend Owner/운영 승인자가 old Worker·Provider Fencing, accepted/UNKNOWN 정합, single writer 및 phase Gate 결과를 확인한 후에만. DNS INSYNC/Ready만으로 자동 실행 금지.
 7. **S5 Failback/Rollback:** Osaka Writer/Worker/Accepted/UNKNOWN Freeze → 복제·Schema·Ledger 정합 → Seoul Single Writer 복원, Traffic/Connector 및 주요 E2E 확인, Osaka 재보호. 재배포나 DNS 역전만으로 데이터/작업 rollback 완료 주장 금지. Recreate 중단·Spot 회수·복구 지연을 실제 RTO Timeline에 포함, 목표 RTO/RPO를 실측 성공으로 표기 금지.
 
+### 10/30 서울 RDS 종료 / Osaka PostgreSQL Replica 전환 주의 — 공식 AWS 동작 확인
+
+- **현 시점 실제 상태는 미확인:** 내일 AWS 종료·데이터 백업 보존과 LBT-57의 **장래 RDS Cross-Region Replica 구성**을 같은 사실로 취급하지 않는다. 서빈님이 제안한 **차기 서울 생성 시 자동 백업 보존 7일**은 10/30 기존 RDS의 최종 Snapshot·자동 백업 보존 여부를 소급 보장하지 않는다. DB 종료 DRI(진희)는 **현재** 엔진/인스턴스 유형, 삭제 대상·복제본 존재 여부, PITR/retained automated backup/final/manual snapshot 정책, KMS/복원 가능성·유효기간·비용을 승인 문서와 실제 종료 전후 조회로 확인. [AWS 자동 백업 삭제·보존 공식 문서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html).
+- **PostgreSQL 엔진에 한정된 중요한 차이:** AWS 공식 [Cross-Region Read Replica 고려사항](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.XRgn.html)에 따르면 PostgreSQL의 *Cross-Region* Replica가 존재할 때 소스 DB를 삭제하면 해당 Replica의 복제 상태가 **terminated**가 되며 **자동 승격되지 않는다**. 승격하려면 운영자의 별도 수동 Promote와 DB Writer/Lease/Provider Fencing·Single Writer 확인이 필요하다. *이미 복제본이 있다는 증거는 아직 없으므로*, 이번 내용은 조건부 사전 경고다.
+- **DR Acceptance 차이:** 복제본 생성은 기존 Source가 준비되어야 하며 Cross-Region 복제에는 생성 시간/lag/비용이 든다. 10/30 Seoul 종료 뒤 11/02 복원한 DB와 새로 구성한 Osaka Replica를 **장애 전부터 가동된 Warm Standby**로 소급하거나, Snapshot 복원을 RPO ≤1분/RTO ≤30분 Failover 실측으로 대체하지 않는다. 비용·복구 가능성·전환 절차 승인 없으면 **HOLD**. [AWS Cross-Region Replica](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.XRgn.html).
+- **DR 운영상 노드 계약:** 현재 제안은 2AZ Network이지만 1AZ Compute + Service Spot 1대라 AZ/Spot 단절 시 상시 Warm 서비스 가용성을 보장하지 않는다. [AWS EKS는 Spot 가용성을 위해 여러 Instance Type/Node Group 사용을 권고](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html). 이 선택을 금지하는 것이 아니라 서빈/진희의 비용·복구 허용시간/회수 시 대응·실제 관측/Go 기록이 필요한 **의식된 위험 수용**으로 둔다.
+
 ### 담당자별 최소 요청·남은 근거
 
 - **서빈 LBT-57:** 로컬 PR/커밋과 Plan/Output, 노드 Label/Taint/실제 allocatable, Spot·1AZ 리스크 승인, 상시 비용·종료 기준·ALB/Argo/DB 인수 포인트. **로컬 제안은 아직 원격 검증 불가능**.
