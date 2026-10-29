@@ -8,8 +8,10 @@ name: LBT-59 Osaka DR inert Helm render QA
       - '.github/workflows/lbt59-osaka-render-qa.yml'
       # Test inputs: changing Helm or Seoul baseline must trigger PR QA too.
       - 'charts/common-app/**'
-      - 'environments/aws-seoul/apps/backend-values.yaml'
-      - 'environments/aws-seoul/apps/web-values.yaml'
+      # The inert-registration guard also scans both active Helm values trees.
+      # Include future files, not just the two existing Seoul component values.
+      - 'environments/aws-seoul/apps/**'
+      - 'environments/local/apps/**'
       # Route-chain source contracts: ALB Ingress -> Istio Gateway/VirtualService.
       - 'environments/aws-seoul/networking/**'
       - 'platform/01-networking/**'
