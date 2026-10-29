@@ -35,6 +35,7 @@ def test_only_pull_request_to_main_can_trigger_this_offline_gate():
         "environments/aws-seoul/apps/**",
         "environments/local/apps/**",
         "environments/local/ops/lbt167/profiles/**",
+        "environments/**",
         "environments/aws-seoul/networking/**",
         "platform/01-networking/**",
         "platform/applications/**",
@@ -62,6 +63,8 @@ def test_changes_to_each_test_dependency_trigger_gate(required):
         "environments/local/apps/custom/unreviewed.yml",
         "environments/local/ops/lbt167/profiles/storage-values.yaml",
         "environments/local/ops/lbt167/profiles/unreviewed-overlay.yml",
+        "environments/local/ops/other-team/config.yaml",
+        "environments/aws-seoul/other-component/new-values.yml",
     ],
 )
 def test_future_active_argo_files_also_trigger_osaka_guard(new_active_file):
