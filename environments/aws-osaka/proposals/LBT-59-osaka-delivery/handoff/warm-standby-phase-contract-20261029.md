@@ -104,3 +104,25 @@
 4. **재개 판단:** Rollout 후 실제 Pod 정상화 및 인증된 제품 핵심기능, DB/Connector 원장 유효성(잔류 예약이 있다면 별도 Baseline으로 보존)과 승인·자원/비용 상한을 Owner가 다시 확인한 후 재개. 이미 중단된 시험에 **사후 정상 스냅샷을 소급 적용해 PASS 선언 금지**. DR RTO/RPO는 실제 시험 당시의 변화와 중단을 숨기지 않고 기록.
 
 **책임/범위:** 운영 배포 정책은 [LBT-51](https://samsunglions.atlassian.net/browse/LBT-51) CD 담당 소유, 강사 BootTimeout 및 CIDR 잔존 처리는 [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197) 원 담당과 협력. LBT-59·60은 사전 조율·중단·독립 증거 검증을 맡음. 팀 코드/운영 AWS/EKS/DB/KT Provider/VM/DNS·배포 설정 변경 없음.
+
+## 8. 10/30 Sprint 02 Seoul AWS 종료 → Sprint 03 DR 재개 인수 (2026-10-29, 비배포)
+
+> **신규 업무 일정·실행 경계이며 G5/G6 승인 조건을 추가로 확정한 것이 아닙니다.** [Sprint 02 Review 작업표](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/49971201), [LBT-55 운영 인계 #10922](https://samsunglions.atlassian.net/browse/LBT-55?focusedCommentId=10922), 팀장 10/29 공지 기준. **10/30은 LBT-197 승인된 강사 VM 실증, LBT-111 Allow/Deny 대표 증거를 우선한 뒤 승인된 AWS 자원 종료**를 계획합니다. 실제 테스트 성공, Teardown 수행, 데이터 보존 여부는 내일 증거 확인 전에는 미정입니다.
+
+### 종료 전 담당자 결과에서 반드시 인계받을 사실
+
+| 10/30 증거 출처 | LBT-59 Delivery / LBT-60 Drill에 필요한 입력 | 오해·자동 진행 금지 |
+| --- | --- | --- |
+| [LBT-197](https://samsunglions.atlassian.net/browse/LBT-197)·[LBT-55](https://samsunglions.atlassian.net/browse/LBT-55) | 실험의 PASS/FAIL/HOLD, Backend/Web/Connector **실제** tag·digest/ready/Argo revision, E2E와 Cleanup 시각·exact-ID; held CIDR Owner/Generation·LOCK/UNKNOWN·Provider 기준선 | PR #169 Merge/Connector v0.1.3 배포·Pod Ready를 강사 Terminal/G4 전체 PASS로 대신하지 않음. 기존 CIDR reservation/intent 무단 회수 금지 |
+| [LBT-111](https://samsunglions.atlassian.net/browse/LBT-111)·[LBT-40](https://samsunglions.atlassian.net/browse/LBT-40) | AWS NetworkPolicy 실제 Allow/Deny 한 경로씩의 조건·증거, Local 잔여 검증의 Sprint 03 인계 | HTTP 401/403을 네트워크 DROP 증거로 오인하거나 LBT-40 전체 Done으로 승격 금지 |
+| AWS 종료 DRI (진희/진욱/Infra 협업) | **종료/보존 자원 목록과 승인 범위**, Region·Terraform State/원격 잠금 유지, RDS 데이터·Snapshot/PITR·복원 방식, Secret/CSI·IAM·EKS/ALB/DNS/ACM/Argo·Git SHA 재현에 필요한 *비민감 참조*, 실제 Teardown 시각, 남은 리소스·비용 확인 | Snapshot/State의 이름만으로 복원 성공 주장 금지. Credential/DSN/State 원문을 PR이나 공개 증거에 저장하지 않음. 운영 종료·계정 접근·비용 승인 결정을 Delivery가 대행하지 않음 |
+| Sprint Review 담당 (희철) | Jira Sprint 68/69 **실제** 이월 상태, Sprint Review의 확인된 합격/미달성, G4/HOLD 판단, 승인된 Sprint 03 재실행·비용/리소스 유지 계획 링크 | 31/32 Jira 완료 비율은 G4 Exit PASS가 아님; Sprint 종료가 G5 GO/DR 실행 허가가 아님 |
+
+### 다음 Sprint DR 진입 전 실물 기준선 재확인
+
+1. **종료가 실제로 일어났는지부터 조회:** AWS Seoul Primary가 일부/전체 종료됐다면 과거 10/29 Pod Ready·RDS/Connector 조회와 통과한 테스트는 **시점이 고정된 이력**이며, 11/02 현재 실행 가능한 Primary/Writer/ALB 또는 Cross-Region Replica가 남았다는 증거가 아닙니다. 보존된 것과 삭제된 것을 자원별로 구분합니다.
+2. **Seoul 복구 가능성·새 Primary 기준선:** Infra/Data Owner가 승인한 Terraform state/restore/DB schema·migration, endpoint/role·writer fencing, GitOps/Argo revision·Pod digest, HTTPS/WSS/Provider Operation 정합성을 **재생성 또는 재가동 뒤 다시 검증**해야 합니다. 기존 AWS 비용/승인 상한을 넘어선 리소스 재생성을 이 PR에서 실행하지 않습니다.
+3. **Warm Standby의 시간 순서:** 실제 Osaka 상시 최소 경로와 Replica가 **장애 발생 전에 활성·관측**되어 있었는지(각 원본 시각·lag·readiness)와 실제 장애·전환/복귀를 구별합니다. Sprint 종료 후 새로 만든 Osaka를 과거 시점부터 Warm 상태였다고 소급하지 않으며, 서울이 삭제된 상태에서 수행한 단순 Restore를 Seoul→Osaka **운영 Failover Drill**이라고 명명하지 않습니다.
+4. **Activation 보류:** LBT-57 승인된 Osaka Output/Plan, Backend DR Phase 및 이전 Writer 차단·Single Writer/UNKNOWN, G4 새 실물 기준선과 운영·비용 GO가 모이기 전까지 **PR #89 Draft / Root 미등록 / Replica 0 / 센티넬 유지**. 별도 승인된 활성화 PR에서만 구성 반영 및 재검증. 복구 상태나 보존 증거가 불명확하면 인수 결과를 **HOLD/NOT VERIFIED**로 기록하고 통합 Drill은 실행하지 않습니다.
+
+**이 절의 범위:** 팀장 공지와 LBT-55 인계에서 발생한 새 선후관계만 반영. AWS/KT Cloud/DB/Secrets/DNS 변경, 실제 Resource 정리, G5/G6 판정 또는 새 Gate 정책 승인 없음.
