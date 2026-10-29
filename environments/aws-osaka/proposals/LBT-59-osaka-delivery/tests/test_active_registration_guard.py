@@ -70,6 +70,9 @@ REPO_GIT_URLS = {
     "https://github.com/ktcloud4-SL/labbit-gitops.git",
     "git@github.com:ktcloud4-SL/labbit-gitops.git",
 }
+# Every local values source must target the same reviewed tree. Otherwise the
+# on-disk contents being checked may not be the contents Argo deploys.
+REVIEWED_VALUES_REVISION = "main"
 
 
 def active_helm_values(repo: Path):
@@ -86,10 +89,20 @@ def active_helm_values(repo: Path):
                 if application.get("kind") != "Application":
                     continue
                 spec = application["spec"]
+                assert not ("source" in spec and "sources" in spec), (
+                    f"Ambiguous Argo source/sources in {app_file}"
+                )
                 sources = spec.get("sources")
                 if sources is None:
                     sources = [spec["source"]] if "source" in spec else []
                 assert isinstance(sources, list), f"Invalid sources in {app_file}"
+                alias_refs = [
+                    source["ref"] for source in sources
+                    if isinstance(source, dict) and source.get("ref")
+                ]
+                assert len(alias_refs) == len(set(alias_refs)), (
+                    f"Duplicate Argo values alias in {app_file}"
+                )
                 aliases = {
                     source["ref"]: source
                     for source in sources
@@ -112,10 +125,16 @@ def active_helm_values(repo: Path):
                             assert provider.get("repoURL") in REPO_GIT_URLS, (
                                 f"Unreviewed external values source in {app_file}"
                             )
+                            assert provider.get("targetRevision") == REVIEWED_VALUES_REVISION, (
+                                f"Unreviewed values source revision in {app_file}"
+                            )
                             target = (root / relative).resolve()
                         else:
                             assert source.get("repoURL") in REPO_GIT_URLS, (
                                 f"Unexpected repo for relative values in {app_file}"
+                            )
+                            assert source.get("targetRevision") == REVIEWED_VALUES_REVISION, (
+                                f"Unreviewed values source revision in {app_file}"
                             )
                             chart_path = source.get("path")
                             assert isinstance(chart_path, str) and chart_path, (
@@ -364,6 +383,93 @@ def test_active_argo_helm_reference_fail_closed(tmp_path: Path, broken: str):
         "file not found"
     )):
         validate_inert_active_tree(tmp_path)
+
+
+
+@pytest.mark.parametrize(
+    ("source_kind", "revision"),
+    [
+        ("chart-relative", "unreviewed-values-branch"),
+        ("chart-relative", None),
+        ("multi-source-alias", "unreviewed-values-branch"),
+        ("multi-source-alias", None),
+    ],
+)
+def test_argo_values_source_must_match_reviewed_checkout_revision(
+    tmp_path: Path, source_kind: str, revision
+):
+    """A real Argo ref to another revision cannot be validated using this tree."""
+    folder = tmp_path / "environments/local/ops/extra"
+    folder.mkdir(parents=True)
+    (folder / "settings.yaml").write_text(
+        yaml.safe_dump({"replicaCount": 0}), encoding="utf-8"
+    )
+    app_dir = tmp_path / "apps/local"
+    app_dir.mkdir(parents=True)
+    if source_kind == "chart-relative":
+        source = {
+            "repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+            "path": "charts/common-app",
+            "helm": {"valueFiles": [
+                "../../environments/local/ops/extra/settings.yaml"
+            ]},
+        }
+        if revision is not None:
+            source["targetRevision"] = revision
+        spec = {"source": source}
+    else:
+        provider = {
+            "repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+            "ref": "values",
+        }
+        if revision is not None:
+            provider["targetRevision"] = revision
+        spec = {"sources": [
+            {"repoURL": "https://example.invalid/helm", "chart": "sample",
+             "helm": {"valueFiles": [
+                 "$values/environments/local/ops/extra/settings.yaml"
+             ]}},
+            provider,
+        ]}
+    (app_dir / "unsafe.yaml").write_text(
+        yaml.safe_dump({"kind": "Application", "spec": spec}),
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="Unreviewed values source revision"):
+        validate_no_unapproved_active_helm_values(tmp_path)
+
+
+def test_argo_duplicate_values_alias_fails_instead_of_using_last_source(
+    tmp_path: Path,
+):
+    folder = tmp_path / "apps/local"
+    folder.mkdir(parents=True)
+    (folder / "unsafe.yaml").write_text(
+        yaml.safe_dump({"kind": "Application", "spec": {"sources": [
+            {"repoURL": "https://example.invalid/helm", "chart": "sample",
+             "helm": {"valueFiles": ["$values/anywhere.yaml"]}},
+            {"repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+             "targetRevision": "main", "ref": "values"},
+            {"repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git",
+             "targetRevision": "main", "ref": "values"},
+        ]}}), encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="Duplicate Argo values alias"):
+        validate_no_unapproved_active_helm_values(tmp_path)
+
+
+def test_argo_source_and_sources_ambiguity_is_rejected(tmp_path: Path):
+    folder = tmp_path / "apps/local"
+    folder.mkdir(parents=True)
+    (folder / "unsafe.yaml").write_text(
+        yaml.safe_dump({"kind": "Application", "spec": {
+            "source": {"repoURL": "https://github.com/ktcloud4-SL/labbit-gitops.git"},
+            "sources": [{"repoURL": "https://example.invalid/helm", "chart": "sample"}],
+        }}), encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="Ambiguous Argo source/sources"):
+        validate_no_unapproved_active_helm_values(tmp_path)
+
 
 
 
