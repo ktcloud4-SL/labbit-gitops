@@ -14,6 +14,9 @@ name: LBT-59 Osaka DR inert Helm render QA
       - 'environments/local/apps/**'
       # apps/local/backend.yaml consumes this second Helm valueFiles tree.
       - 'environments/local/ops/lbt167/profiles/**'
+      # Dynamic active Application valueFiles can reference future overlays
+      # anywhere under environments/ (including Argo $values aliases).
+      - 'environments/**'
       # Route-chain source contracts: ALB Ingress -> Istio Gateway/VirtualService.
       - 'environments/aws-seoul/networking/**'
       - 'platform/01-networking/**'
