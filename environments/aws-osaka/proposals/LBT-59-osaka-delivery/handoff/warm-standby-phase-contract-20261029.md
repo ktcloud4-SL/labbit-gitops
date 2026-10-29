@@ -1,0 +1,45 @@
+# LBT-59 · Warm Standby 실행 계약 인계 초안 (2026-10-29)
+
+> **제안 / 승인 전 / 실행 불가.** 이 문서는 [공식 D-24](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/6815749)의 **Osaka Warm Standby 전략 확정**을 실제 Delivery/Backend/Infra 계약으로 나누어 확인하기 위한 체크리스트입니다. 정식 Backend/Infra 보안 정책, 승인된 Runbook, 새 G5 GO나 운영 배포를 대체하지 않습니다. 새 파일은 PR #89의 **비배포 proposals 경로 안에만** 있습니다.
+
+## 0. 변하지 않은 사실과 실제 장애 근거
+
+- **전략 확정:** Seoul Primary Multi-AZ / Osaka **Warm Standby** / PostgreSQL Cross-Region Replica·PITR. 하지만 평시 최소 Node/Pod/LB/NAT/DB 용량, 비용, 장애 전환·복귀 자동화 범위, 실제 G5 실행 승인 등은 **미확정**입니다. 복제 지연이 가능하므로 RPO=0으로 쓰지 않습니다. D-24의 RPO≤1분/RTO≤30분은 **검토 후보이지 보장 또는 실측 PASS가 아닙니다.**
+- **절대 혼동 금지:** 이 PR의 `replicaCount: 0`·미등록 Root·미해결 Argo Cluster/Revision·invalid Origin·비어 있는 CSI/Secret 연결은 **Warm Standby가 구동 중이라는 증거가 아니라 오동작을 막기 위한 의도적 미배포 Sentinel**입니다. D-24의 Warm Standby는 승인 후 **축소된 실제 서비스 경로의 최소 상시 유지 용량**이 요구됩니다. 단순히 이 Draft의 Replica만 1로 바꿔 배포해서는 안 됩니다.
+- **최신 Seoul 증거:** [LBT-55 #10891](https://samsunglions.atlassian.net/browse/LBT-55?focusedCommentId=10891) 05:35 Backend/Web Ready 및 Argo Healthy. [LBT-191 #10897](https://samsunglions.atlassian.net/browse/LBT-191?focusedCommentId=10897) 09:15~09:31 **실제** 승인된 2-VM 시험에서 학생 READY, 다른 VM Provision 중 학생 Terminal HTTP 201(690.83ms), 재연결·종료, 정식 Cleanup 및 신규 자원 10개 exact-ID 잔여 0 **부분 PASS**. 강사 VM `ERR_VM_BOOT_TIMEOUT` 실패/강사 READY·Terminal **미검증**, 전체 G4/부하 Gate·G5 GO **미승인**. 이전 05:54의 READY 0·유효 세션 0은 당시 snapshot일 뿐 이 실험을 부정하거나 시험 뒤 현재 상태를 확정하는 지표가 아닙니다.
+
+## 1. Backend 실제 코드로 확인한 경계
+
+| 확인 대상 | 현재 코드/계약상 확인 | DR 제한 단계의 남은 구현/승인 |
+| --- | --- | --- |
+| `GET /connector/v1/control` | [App `app.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/app/app.go)에서 해당 GET을 Connector Control Handler로 연결. [Control `handler.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/connectorwss/handler.go)는 `IsWebSocketUpgrade` 확인·Bearer Connector 인증을 Upgrade 전에 수행 | **이 GET 경로를 라우팅하는 것**은 **어떤 Control 메시지라도 승인하는 것과 다름**. 임시 WSS 라우팅 및 Backup/Failover 경로별 Credentials/Role/Origin/TLS/ACL은 Owner 증거 필요 |
+| Provider Mutation / Reconciliation | [Router `router.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/connector/router.go): `SendOperationCommand`는 OPERATION_COMMAND를, `SendReconcileRequest`는 RECONCILE_REQUEST를 전송. `pending`은 durable DB Operation이 아닌 **프로세스 메모리 상태** | Control WSS가 열려 있어도 **신규 Mutation Claim/Dispatch 거부, 기존 accepted/UNKNOWN의 정리, 단일 Writer 보장**이 별도로 필요. 재기동·재접속만으로 오래된 Provider 작업의 부작용이 사라졌다고 간주 금지 |
+| `worker` 역할 | [Control stack `control_stack.go`](https://github.com/ktcloud4-SL/labbit-app/blob/main/internal/server/app/control_stack.go)는 `Worker=true`에서 Executor 생성. Osaka Draft 역할은 `api,realtime`로 Worker 부재 | Worker off만으로 API가 새 Operation을 등록하는 것, 다른 Process/Region의 Accepted dispatch, Control을 통한 명령 발송 전부 차단을 증명하지 못함. Backend의 **Phase/Mutation admission Gate** 별도 필요 |
+| Reconciliation-only | 기존 Reconciliation/Lease DB 쓰기 계약은 정상 Worker에 묶여 있음. 작업 분류의 실제 권위는 OpenStack Provider UUID/상태와 DB 소유권/Operation 대조 | Osaka Replica read-only 시점에 기존 Worker Reconciliation 경로를 그대로 호출하여 성공 주장 금지. **승격 후 단일 Writer + 새 Mutation off**에서 승인된 Provider 조회·DB 반영 경계를 Backend Owner가 설계·검증해야 함 |
+
+## 2. 상태별 인수·허용/차단 제안 (정식 정책 미확정)
+
+| 단계 | 반드시 확인할 상태 / 허용 | 차단 유지 / GO 판단·증거 소유 |
+| --- | --- | --- |
+| **S0 · Warm Standby 평시** | Infra: 승인된 최소 Node/Pod/Private Health/Replica Lag·비용 자료, 상시 Warm 경로의 실제 Ready/Fail-safe 증거. **구체적 숫자는 정식 승인 전 미기입.** | Public Browser API/WSS·Provider mutations·임의 DB writes 금지. 현재 0 Replica Draft는 **S0 완료 상태 아님** |
+| **S1 · Seoul 사고 판단/Freeze** | 운영자 판단·승인 ID/타임스탬프, Seoul DB/Worker/Provider Fencing, 진행 중/기수락/UNKNOWN 작업 목록 및 확인 | DNS 먼저 전환, Connector reconnect만으로 Fencing PASS 처리, 불명확한 작업 자동 재시도 금지 |
+| **S2 · Osaka 제한적 Recovery** | 승인된 Cross-Region DB Promote 후 **하나의 Writer**, 실제 DB RW/Schema/Session·Backend DSN/Pool 복구를 **Operator-only route**로 점검. `virtualservice-control-only-proposal.yaml`은 **GET Control WSS 경로만** Backend에 전달하고 나머지 URL 503으로 막는 정적 후보 | API·Realtime·Terminal/File/Preview Data WSS 및 신규 Provider Mutation 계속 차단. **Control WSS 내부의 HELLO/Heartbeat/기수락 결과/RECONCILE 요청 허용 목록과 차단 구현**은 Backend·Connector Owner가 결정·테스트. 경로 503만으로 안전 입증 불가 |
+| **S3 · Reconciliation-only** | 승인된 시점부터 Provider UUID/generation/exact-ID를 DB Operation·ProviderResource와 비교, 고아/누락/UNKNOWN을 관찰 가능한 Evidence로 분류 | 새 Provision/Reset/Cleanup Claim/Dispatch 및 Blind Replay 중단 유지; Operator 확인 전 미해결 작업 재시도·삭제 금지 |
+| **S4 · Business open (분리 승인)** | 인증된 Login→Class, Terminal/Live/File/Preview 범위별 기능, Connector Data WSS, 정상 HTTP/WSS 순서대로 별도 GO & 회귀 확인 | 기존 범용 `virtualservice-proposal.yaml`은 **S4 승인 이후에만 검토 대상**. S2 Control-only VS와 두 후보를 같은 Host/Gateway에서 동시에 활성화하지 않음. Worker/Provider Mutation은 더 늦은 별도 GO |
+| **S5 · Failback/재보호** | Osaka 신규 쓰기/Provider 작업 Freeze와 accepted-inflight 완료/UNKNOWN 분류 → 마지막 WAL/Schema/ledger & 복제 일치 → Seoul Promote, 단일 Writer, 제한적 기능→전체 기능 증거→재보호 | Osaka/Seoul 동시 Writer, DNS만 변경한 뒤 복구 선언, 기존 CIDR completion/retired 원장 무검증 바이너리 단순 Rollback 금지 |
+
+## 3. 실제 실행 전 필수 인수자료와 책임 협의
+
+1. **Infra/Data LBT-57:** Osaka Region VPC/EKS/Worker·Node/LoadBalancer/NAT·ACM·DB/Replica·Pod Identity/Secret/CSI·ALB/DNS·관측/비용/주기적 Cleanup의 **Plan과 민감정보 제거한 Output**, 평시 최소 상시용량, 중단 조건, 생성/제거 순서. 현재 Jira가 **아이디어**인 동안 이 문서는 승인된 Output이 아닙니다.
+2. **Backend/Connector Owner:** S0~S5 단계 전이와 **각 단계에 실제 적용되는** HTTP/WSS·명령 allow/deny·권한/인증, `SendOperationCommand` 출발 지점 차단, DB 단일 Writer·Worker/Provider Fencing·accepted-inflight/UNKNOWN 분류·Reconciliation-only 구현 소유와 테스트. **Control-only VS는 Backend 구현을 대신하지 않습니다.**
+3. **Delivery/GitOps LBT-59:** Owner가 제공한 승인된 Cluster/Revision, Helm Role/DSN/Secret/CSI, 실제 Gateway/ALB/ACM·Host, 승인된 배포 방법, `kubectl diff`/Argo Diff 및 수동 Sync/rollback 단계. **PR #89의 sentinel·0 Replica를 임의로 교체하지 않음.**
+4. **Drill LBT-60/PM·관측/보안:** G4 최신 시점 Baseline (Back+Web image digest·Pod Ready·placement/Argo·제품 E2E), G5 입장 승인 `evidence_id`/`approved_at`, 각 Freeze·single Writer·reconciliation·failback·Cleanup 증거, 실 RTO/RPO. 개인 [Evidence v1.6.5](https://github.com/wkfkeha784-pixel/KT-cloud-study/pull/14)는 **메타데이터 검사만** 하며 실제 Gate 승인 불가.
+
+## 4. 범위 및 다음 검토 항목
+
+- **제안 검토 1:** Warm Standby 최소 상시 자원이 무엇인지 및 평시 유료 비용·절감·자동 종료 조건을 누가 승인하는가?
+- **제안 검토 2:** 허용된 Control 메시지의 *종류*와, 이미 받아 실행·대기·UNKNOWN인 `OPERATION_COMMAND` 결과를 누가 안전하게 정리하는가? WSS 연결 허용은 승인 명령 허용이 아님.
+- **제안 검토 3:** 실제 G4의 `ERR_VM_BOOT_TIMEOUT` 강사 준비 단계 실패 원인을 어느 Owner가 분류하고 G4 최종 범위에 반영하는가?
+- **제안 검토 4:** 잠재적 Istio Header/Upgrade/Host/Route 동작은 실제 Gateway/ALB+Authenticator WSS 핸드셰이크의 허용·거절 실험으로 검증. 소스 YAML/Helm PASS를 실제 Envoy 보안 정책 PASS로 격상하지 말 것.
+
+**현재 결론:** D-24 **전략 선택은 완료**, 그러나 인프라·용량·비용·G4 전체 및 **G5 운영 실행 승인·Backend Phase/Fencing 구현**이 남아 있습니다. 소스·비배포 Draft만 작업했으며 AWS/KT Cloud/VM/DB/DNS/Route53·개인 인증정보·비용 변경 없음.
