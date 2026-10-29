@@ -12,6 +12,8 @@ name: LBT-59 Osaka DR inert Helm render QA
       # Include future files, not just the two existing Seoul component values.
       - 'environments/aws-seoul/apps/**'
       - 'environments/local/apps/**'
+      # apps/local/backend.yaml consumes this second Helm valueFiles tree.
+      - 'environments/local/ops/lbt167/profiles/**'
       # Route-chain source contracts: ALB Ingress -> Istio Gateway/VirtualService.
       - 'environments/aws-seoul/networking/**'
       - 'platform/01-networking/**'
