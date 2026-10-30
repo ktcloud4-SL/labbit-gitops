@@ -87,6 +87,16 @@ def test_synthetic_review_is_not_go_or_apply_ready():
     (("security_contract", "database_access", "destination_subnet_cidrs"), ["10.0.0.0/8"], "database_access.destination_subnet_cidrs"),
     (("security_contract", "database_access", "destination_subnet_cidrs"), ["10.254.25.11/24"], "database_access.destination_subnet_cidrs"),
     (("security_contract", "database_access", "destination_subnet_cidrs"), ["8.8.8.0/24"], "database_access.destination_subnet_cidrs"),
+
+    # Python ipaddress.is_private is also True for these NON-RFC1918 blocks;
+    # review-only DB egress MUST reject them, not just public addresses.
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["127.0.0.0/24"], "database_access.destination_subnet_cidrs"),
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["169.254.0.0/24"], "database_access.destination_subnet_cidrs"),
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["192.0.2.0/24"], "database_access.destination_subnet_cidrs"),
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["198.18.0.0/24"], "database_access.destination_subnet_cidrs"),
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["240.0.0.0/24"], "database_access.destination_subnet_cidrs"),
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["0.0.0.0/24"], "database_access.destination_subnet_cidrs"),
+    (("security_contract", "database_access", "destination_subnet_cidrs"), ["127.0.0.0/24", "10.254.25.0/24"], "database_access.destination_subnet_cidrs"),
     (("security_contract", "database_access", "destination_subnet_cidrs"), ["10.254.25.0/24", "10.254.25.0/24"], "database_access.duplicate_or_overlapping_cidrs"),
     (("security_contract", "database_access", "destination_subnet_cidrs"), ["10.254.24.0/24"] * 9, "database_access.destination_subnet_cidrs"),
 ])
@@ -96,6 +106,17 @@ def test_dangerous_or_malformed_output_fails_closed(path, bad, label):
     assert label in result["errors"]
     assert result["kubernetes_network_policy_candidate"] is None
     assert result["candidate_apply_authorized"] is False
+
+
+@pytest.mark.parametrize("cidr", ["10.20.200.0/24", "172.20.16.0/24", "192.168.50.0/24"])
+def test_each_rfc1918_family_is_valid_as_synthetic_review_only(cidr):
+    doc = change(("security_contract", "database_access", "destination_subnet_cidrs"), [cidr])
+    result = review(doc)
+    assert result["status"] == "REVIEW_ONLY_NOT_APPROVED"
+    assert result["candidate_apply_authorized"] is False
+    assert result["kubernetes_network_policy_candidate"]["spec"]["egress"][0]["to"] == [
+        {"ipBlock": {"cidr": cidr}}
+    ]
 
 
 def test_missing_security_or_database_contract_cannot_be_previewed():
