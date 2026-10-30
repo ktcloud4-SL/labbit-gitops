@@ -41,7 +41,7 @@ metrics:
   path: /metrics
   interval: 30s
   serviceMonitor:
-    enabled: true
+    enabled: false
     additionalLabels:
       monitoring.labbit.io/enabled: "true"
 
@@ -83,7 +83,7 @@ env:
   - name: OTEL_SERVICE_NAME
     value: "labbit-server"
   - name: OTEL_TRACES_EXPORTER
-    value: "otlp"
+    value: "none"
   - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
     value: "http/protobuf"
   - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
