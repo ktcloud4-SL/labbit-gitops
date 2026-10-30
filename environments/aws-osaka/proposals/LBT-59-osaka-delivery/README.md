@@ -1,5 +1,8 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
-## 2026-10-30 후속 · 공식 Web/Backend CSI·GHCR·PSA 인수 누락 방지 (정적)
+## 2026-10-30 후속 · CSI·GHCR 인수 및 SA/SPC 주석 오탐 교정 (정적)
+
+- **검사기 후속 개선:** [Owner 교차검사](tests/check_official_osaka_owner_intake.py)가 Infra Chart의 `kind: ServiceAccount`·`kind: SecretProviderClass` **단순 문자열 포함 여부**를 판단하던 문제를 수정. 이제 YAML `kind` 선언 라인만 확인하여 주석 속 옛 SA 예시를 중복 생성으로 오인하거나, 주석 속 SPC 예시를 실제 리소스로 인정하지 않는다. [4개 회귀 테스트](tests/test_official_osaka_owner_intake.py) 추가, [QA #41038676364](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41038676364) **476 pytest +7 subtests PASS**, [Structure #41038676382](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41038676382) SUCCESS. Helm 템플릿을 실제 렌더한 검사가 아니므로 Owner의 Chart/Infra 통합 검증은 별개.
+
 
 - 공식 [PR #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) `828ac1a`의 **Backend CSI `secretFileMounts`(readOnly, `secrets-store.csi.k8s.io`, `labbit-db-secret-provider`) + `LABBIT_DATABASE_DSN_FILE=/var/secrets/labbit/db-dsn`**를 [교차 소유권 검사](tests/check_official_osaka_owner_intake.py)의 필수 계약으로 추가. SPC는 Infra 소유 유지이며 Secret 내용이나 운영 파일은 이 도구가 읽지 않는다.
 - Backend/Web 모두 **`imagePullSecrets: [{name: ghcr-secret}]`**를 요구하고, 컨테이너 seccomp `RuntimeDefault`·`capabilities.drop=[ALL]`를 fail-closed 대조. **이것은 GitOps 참조의 형식 검증일 뿐, `labbit` Namespace에 `ghcr-secret`이 존재하거나 Registry 접근 권한이 있는지 확인하지 않는다.** Infra #38 bootstrap [README](https://github.com/ktcloud4-SL/labbit-infra/blob/f4f431f6a45bbf42a3e8060ea49fca1f007110b8/aws/terraform/environments/osaka/bootstrap/README.md)는 GHCR pull Secret·Argo repo credential을 승인된 **out-of-band 경로로 전달**하도록 지정한다. 인증 정보를 Git/CI/로그에 적지 않고 실제 운영 인수 때만 존재·권한 확인.
