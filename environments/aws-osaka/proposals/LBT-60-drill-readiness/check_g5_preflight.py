@@ -37,7 +37,8 @@ PLAN_FIELDS = (
     "rto_start_event", "rto_end_event", "rpo_method_and_data_markers",
     "clock_source_and_sync", "failure_stop_rule", "failback_stop_rule",
 )
-COST_FIELDS = ("estimated_cost_krw", "planned_hours", "cleanup_owner", "cleanup_targets")
+COST_FIELDS = ("estimated_cost_krw", "remaining_approved_budget_krw", "budget_review_evidence_ref",
+               "planned_hours", "cleanup_owner", "cleanup_targets")
 
 
 def _text(v):
@@ -101,14 +102,26 @@ def review(doc):
     cost = _dict(doc.get("cost_cleanup"))
     for field in COST_FIELDS:
         val = cost.get(field)
-        if field in ("estimated_cost_krw", "planned_hours"):
-            if isinstance(val, bool) or not isinstance(val, (int, float)) or not (val > 0 and val < 1e9):
+        if field in ("estimated_cost_krw", "planned_hours", "remaining_approved_budget_krw"):
+            if (isinstance(val, bool) or not isinstance(val, (int, float))
+                    or not (0 <= val <= 150000 if field == "remaining_approved_budget_krw"
+                            else 0 < val < 1e9)):
+                missing.append("cost_cleanup." + field)
+        elif field == "budget_review_evidence_ref":
+            if not _text(val) or not val.startswith("https://"):
                 missing.append("cost_cleanup." + field)
         elif field == "cleanup_targets":
             if not isinstance(val, list) or not val or any(not _text(x) for x in val):
                 missing.append("cost_cleanup." + field)
         elif not _text(val):
             missing.append("cost_cleanup." + field)
+    # The official AWS paid-test ceiling is KRW 150,000 *for the project*.
+    # Do not assume its current remainder or silently accept excess spend.
+    estimate = cost.get("estimated_cost_krw")
+    remaining = cost.get("remaining_approved_budget_krw")
+    if (type(estimate) in (int, float) and type(remaining) in (int, float)
+            and 0 <= remaining <= 150000 and estimate > remaining):
+        missing.append("cost_cleanup.exceeds_approved_remaining_budget")
     if not _text(doc.get("known_risks_evidence_ref")):
         missing.append("known_risks_evidence_ref")
     if unsafe:
