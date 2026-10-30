@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -28,6 +29,21 @@ def _unwrap(x):
     if isinstance(x, dict) and "delivery_handoff" in x:
         return _get(x, "delivery_handoff", "value")
     return x
+
+def _declares_kind(source, kind):
+    """Detect literal YAML kind declarations, ignoring commented-out examples.
+
+    Helm templates are not rendered here. This only checks declarative source
+    markers; actual Helm render and cluster adoption remain owner-owned gates.
+    """
+    if not isinstance(source, str):
+        return False
+    return bool(re.search(
+        r"(?m)^[ \t]*kind[ \t]*:[ \t]*['\"]?" + re.escape(kind)
+        + r"['\"]?[ \t]*(?:#.*)?$",
+        source,
+    ))
+
 
 
 def check(backend, web, backend_app, web_app, infra_handoff,
@@ -141,9 +157,9 @@ def check(backend, web, backend_app, web_app, infra_handoff,
          "labbit-db-secret-provider")
     want("infra.namespace_owner", _get(infra, "namespace_security", "owner"),
          "infra-bootstrap")
-    if "kind: ServiceAccount" in infra_backend_chart:
+    if _declares_kind(infra_backend_chart, "ServiceAccount"):
         problems.append("infra.backend_contract.creates_duplicate_service_account")
-    if "kind: SecretProviderClass" not in infra_backend_chart:
+    if not _declares_kind(infra_backend_chart, "SecretProviderClass"):
         problems.append("infra.backend_contract.missing_infra_owned_spc")
 
     # Static reference wiring only: role trust and association must both
