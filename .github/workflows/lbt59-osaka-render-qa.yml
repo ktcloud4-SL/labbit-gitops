@@ -112,13 +112,19 @@ jobs:
         run: |
           set -euo pipefail
           checker="environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_handoff_candidate_render.py"
-          if python "$checker" /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml \
-            --require-recreate > /tmp/lbt59-recreate-check.txt 2>&1; then
+          # Only explicit exit 3 from the checker is the known missing Chart
+          # integration. A Web/CSI/SA/render failure MUST fail the workflow even
+          # when its log contains PENDING_CHART.
+          status=0
+          python "$checker" /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml \
+            --require-recreate > /tmp/lbt59-recreate-check.txt 2>&1 || status=$?
+          if [ "$status" -eq 0 ]; then
             echo "RECREATE_RENDERED_STATIC_ONLY: Owner Chart renders Recreate; Seoul regression/G5 approvals remain pending"
-          elif grep -q 'PENDING_CHART' /tmp/lbt59-recreate-check.txt; then
+          elif [ "$status" -eq 3 ] && grep -q '^PENDING_CHART:' /tmp/lbt59-recreate-check.txt; then
             echo "PENDING_CHART: Owner opt-in Recreate template not yet available; DO NOT mark Chart handoff done"
           else
             cat /tmp/lbt59-recreate-check.txt
+            echo "ERROR: Unexpected strict Recreate checker exit: $status"
             exit 1
           fi
       - name: Verify actual Helm-rendered Service and Deployment wiring
