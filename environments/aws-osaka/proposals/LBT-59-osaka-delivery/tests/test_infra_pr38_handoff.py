@@ -160,6 +160,71 @@ def test_pod_annotation_and_capacity_change_need_review():
     assert "backend.pod_annotations.sidecar.istio.io/inject" in gaps
     assert "backend.resources" in gaps
 
+def test_both_missing_cluster_names_must_fail_closed():
+    f, b, backend, web = sample()
+    del f["delivery_handoff"]["value"]["cluster_name"]
+    del b["delivery_handoff"]["value"]["cluster_name"]
+    gaps = check(f, b, backend, web)
+    assert "foundation.required_cluster_name" in gaps
+    assert "bootstrap.required_cluster_name" in gaps
+
+
+@pytest.mark.parametrize("invalid", [None, "", "  ", 123, []])
+def test_missing_or_invalid_cluster_name_does_not_count_as_same(invalid):
+    f, b, backend, web = sample()
+    f["delivery_handoff"]["value"]["cluster_name"] = invalid
+    b["delivery_handoff"]["value"]["cluster_name"] = invalid
+    gaps = check(f, b, backend, web)
+    assert "foundation.required_cluster_name" in gaps
+    assert "bootstrap.required_cluster_name" in gaps
+
+
+def test_both_missing_capacity_resources_must_fail_closed():
+    f, b, backend, web = sample()
+    del f["delivery_handoff"]["value"]["capacity_contract"]["workloads"]["backend"]["resources"]
+    del backend["resources"]
+    gaps = check(f, b, backend, web)
+    assert "capacity.workloads.backend.resources" in gaps
+    assert "backend.required_resources" in gaps
+
+
+def test_both_missing_sidecar_annotations_must_fail_closed():
+    f, b, backend, web = sample()
+    del f["delivery_handoff"]["value"]["capacity_contract"]["workloads"]["web"]["podAnnotations"]
+    del web["podAnnotations"]
+    gaps = check(f, b, backend, web)
+    assert "capacity.workloads.web.pod_annotations" in gaps
+    assert "web.required_pod_annotations" in gaps
+
+
+@pytest.mark.parametrize(
+    ("target", "bad", "marker"),
+    [
+        ("backend_sa", "unexpected", "backend.required_service_account"),
+        ("web_sa", [], "web.required_service_account"),
+        ("backend_pod_annotations", ["bad"], "backend.required_pod_annotations"),
+        ("backend_env", [{"name": {"not": "hashable"}, "value": "x"}], "backend.env"),
+        ("csi_volume_attributes", ["wrong"], "backend.csi_volume_attributes"),
+        ("capacity_backend_resources", [], "capacity.workloads.backend.resources"),
+    ],
+)
+def test_malformed_nested_contract_returns_safe_mismatch_not_exception(target, bad, marker):
+    f, b, backend, web = sample()
+    if target == "backend_sa":
+        backend["serviceAccount"] = bad
+    elif target == "web_sa":
+        web["serviceAccount"] = bad
+    elif target == "backend_pod_annotations":
+        backend["podAnnotations"] = bad
+    elif target == "backend_env":
+        backend["env"] = bad
+    elif target == "csi_volume_attributes":
+        backend["secretFileMounts"][0]["csi"]["volumeAttributes"] = bad
+    elif target == "capacity_backend_resources":
+        f["delivery_handoff"]["value"]["capacity_contract"]["workloads"]["backend"]["resources"] = bad
+    assert marker in check(f, b, backend, web)
+
+
 def test_cli_json_reports_consistency_without_authorizing_go(tmp_path):
     f, b, backend, web = sample()
     args = []
