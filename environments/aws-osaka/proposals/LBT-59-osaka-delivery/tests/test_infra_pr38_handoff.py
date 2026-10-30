@@ -171,6 +171,15 @@ def test_wrong_handoff_or_activation_input_is_rejected(section, field, replaceme
     ("foundation", ("security_contract", "database_access", "gitops_egress_approved"), True, "foundation.database_access.gitops_egress_approved"),
     ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["0.0.0.0/0"], "foundation.database_access.destination_subnet_cidrs"),
     ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["10.20.200.1/24"], "foundation.database_access.destination_subnet_cidrs"),
+
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["127.0.0.0/24"], "foundation.database_access.destination_subnet_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["169.254.0.0/24"], "foundation.database_access.destination_subnet_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["192.0.2.0/24"], "foundation.database_access.destination_subnet_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["240.0.0.0/24"], "foundation.database_access.destination_subnet_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["10.20.200.0/24", "10.20.200.0/24"], "foundation.database_access.duplicate_or_overlapping_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["10.20.200.0/24", "10.20.200.0/25"], "foundation.database_access.duplicate_or_overlapping_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_sg_id"), "sg-not-a-real-id", "foundation.database_access.destination_sg_id"),
+    ("foundation", ("security_contract", "database_access", "source_node_sg_id"), "sg-test", "foundation.database_access.source_node_sg_id"),
     ("foundation", ("security_contract", "database_access", "destination_sg_id"), "missing", "foundation.database_access.destination_sg_id"),
 ])
 def test_latest_infra_security_contract_rejects_drift(section, path, replacement, marker):
