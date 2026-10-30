@@ -42,6 +42,20 @@ def sample():
     foundation = {"delivery_handoff": {"value": {
         "region": "ap-northeast-3", "cluster_name": "labbit-osaka-cluster",
         "namespace": "labbit", "service_account": "osaka-backend",
+        "security_contract": {
+            "namespace_owner": "infra-bootstrap", "psa_profile": "restricted-v1.36",
+            "network_policy": {
+                "enabled": True, "enforcing_mode": "standard",
+                "startup_default_allow": True, "runtime_enforcement_proven": False,
+            },
+            "database_access": {
+                "destination_subnet_cidrs": ["10.20.200.0/24", "10.20.201.0/24"],
+                "destination_sg_id": "sg-0123456789abcdef0",
+                "source_node_sg_id": "sg-0123456789abcdef1",
+                "protocol": "TCP", "port": 5432,
+                "gitops_egress_approved": False,
+            },
+        },
         "capacity_contract": {"node_max_pods": 17, "workloads": workloads},
     }}}
     bootstrap = {"delivery_handoff": {"value": {
@@ -53,6 +67,16 @@ def sample():
         "gateway_service": "istio-ingressgateway.istio-system.svc.cluster.local",
         "ingress_enabled": False, "dns_managed": False,
         "app_sync_configured": False,
+        "namespace_security": {
+            "owner": "infra-bootstrap", "release": "osaka-app-namespace",
+            "release_namespace": "kube-system",
+            "psa_profile": "restricted-v1.36",
+            "admission_proven": False, "gitops_namespace_apply": False,
+        },
+        "secret_version_contract": {
+            "stage": "AWSCURRENT", "format": "raw-postgresql-dsn",
+            "value_managed_here": False, "mount_proven": False,
+        },
     }}}
     backend = {
         "replicaCount": 1, "nodeSelector": {"labbit.io/node-role": "service"},
@@ -129,6 +153,56 @@ def test_wrong_handoff_or_activation_input_is_rejected(section, field, replaceme
               "bootstrap": b["delivery_handoff"]["value"],
               "backend": backend, "web": web}[section]
     target[field] = replacement
+    assert marker in check(f, b, backend, web)
+
+
+@pytest.mark.parametrize(("section", "path", "replacement", "marker"), [
+    ("bootstrap", ("namespace_security", "owner"), "gitops", "bootstrap.namespace_security.owner"),
+    ("bootstrap", ("namespace_security", "release"), "backend-contract", "bootstrap.namespace_security.release"),
+    ("bootstrap", ("namespace_security", "psa_profile"), "baseline", "bootstrap.namespace_security.psa_profile"),
+    ("bootstrap", ("namespace_security", "gitops_namespace_apply"), True, "bootstrap.namespace_security.gitops_namespace_apply"),
+    ("bootstrap", ("namespace_security", "admission_proven"), True, "bootstrap.namespace_security.admission_proven"),
+    ("bootstrap", ("secret_version_contract", "stage"), "AWSPREVIOUS", "bootstrap.secret_version_contract.stage"),
+    ("bootstrap", ("secret_version_contract", "format"), "json", "bootstrap.secret_version_contract.format"),
+    ("bootstrap", ("secret_version_contract", "value_managed_here"), True, "bootstrap.secret_version_contract.value_managed_here"),
+    ("foundation", ("security_contract", "network_policy", "enforcing_mode"), "strict", "foundation.network_policy.enforcing_mode"),
+    ("foundation", ("security_contract", "network_policy", "startup_default_allow"), False, "foundation.network_policy.startup_default_allow"),
+    ("foundation", ("security_contract", "database_access", "port"), 9999, "foundation.database_access.port"),
+    ("foundation", ("security_contract", "database_access", "gitops_egress_approved"), True, "foundation.database_access.gitops_egress_approved"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["0.0.0.0/0"], "foundation.database_access.destination_subnet_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_subnet_cidrs"), ["10.20.200.1/24"], "foundation.database_access.destination_subnet_cidrs"),
+    ("foundation", ("security_contract", "database_access", "destination_sg_id"), "missing", "foundation.database_access.destination_sg_id"),
+])
+def test_latest_infra_security_contract_rejects_drift(section, path, replacement, marker):
+    f, b, backend, web = sample()
+    cur = f["delivery_handoff"]["value"] if section == "foundation" else b["delivery_handoff"]["value"]
+    for part in path[:-1]:
+        cur = cur[part]
+    cur[path[-1]] = replacement
+    assert marker in check(f, b, backend, web)
+
+
+@pytest.mark.parametrize(("section", "field", "marker"), [
+    ("bootstrap", "namespace_security", "bootstrap.namespace_security"),
+    ("bootstrap", "secret_version_contract", "bootstrap.secret_version_contract"),
+    ("foundation", "security_contract", "foundation.security_contract"),
+])
+def test_latest_infra_security_contract_missing_is_not_silently_accepted(section, field, marker):
+    f, b, backend, web = sample()
+    root = f if section == "foundation" else b
+    del root["delivery_handoff"]["value"][field]
+    assert marker in check(f, b, backend, web)
+
+
+@pytest.mark.parametrize(("section", "field", "bad", "marker"), [
+    ("bootstrap", "namespace_security", [], "bootstrap.namespace_security"),
+    ("bootstrap", "secret_version_contract", "x", "bootstrap.secret_version_contract"),
+    ("foundation", "security_contract", None, "foundation.security_contract"),
+])
+def test_malformed_new_contract_fields_report_mismatch_not_crash(section, field, bad, marker):
+    f, b, backend, web = sample()
+    root = f if section == "foundation" else b
+    root["delivery_handoff"]["value"][field] = bad
     assert marker in check(f, b, backend, web)
 
 
