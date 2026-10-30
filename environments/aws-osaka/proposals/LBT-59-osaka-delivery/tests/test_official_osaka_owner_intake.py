@@ -23,20 +23,31 @@ def fixture():
         "replicaCount": 0, "strategy": {"type": "Recreate"},
         "service": {"port": 8080, "targetPort": 8080},
         "serviceAccount": {"create": True, "name": "backend"},
-        "podSecurityContext": {"runAsNonRoot": True},
+        "podSecurityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
         "securityContext": {"runAsUser": 100, "runAsGroup": 101,
-                            "allowPrivilegeEscalation": False},
+                            "allowPrivilegeEscalation": False,
+                            "capabilities": {"drop": ["ALL"]}},
+        "imagePullSecrets": [{"name": "ghcr-secret"}],
+        "secretFileMounts": [{
+            "name": "db-dsn-volume", "mountPath": "/var/secrets/labbit",
+            "readOnly": True,
+            "csi": {"driver": "secrets-store.csi.k8s.io", "readOnly": True,
+                    "volumeAttributes": {"secretProviderClass": "labbit-db-secret-provider"}},
+        }],
         "metrics": {"serviceMonitor": {"enabled": False}},
         "env": [{"name": "OTEL_TRACES_EXPORTER", "value": "none"},
                 {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
+                {"name": "LABBIT_DATABASE_DSN_FILE", "value": "/var/secrets/labbit/db-dsn"},
                 {"name": "LABBIT_PUBLIC_ORIGIN", "value": "https://labbit.jinnythecloud.cloud"}],
     }
     web = {
         "replicaCount": 0, "service": {"port": 8080, "targetPort": 8080},
         "serviceAccount": {"create": True, "name": "web"},
-        "podSecurityContext": {"runAsNonRoot": True},
+        "podSecurityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
         "securityContext": {"runAsUser": 101, "runAsGroup": 101,
-                            "allowPrivilegeEscalation": False},
+                            "allowPrivilegeEscalation": False,
+                            "capabilities": {"drop": ["ALL"]}},
+        "imagePullSecrets": [{"name": "ghcr-secret"}],
     }
     def application(name):
         return {
@@ -167,7 +178,7 @@ def test_backend_security_parity_fail_closed(field, value, expected):
 ])
 def test_missing_or_unsafe_origin_holds(bad_origin):
     docs = list(fixture())
-    docs[0]["env"][2]["value"] = bad_origin
+    docs[0]["env"][-1]["value"] = bad_origin
     assert "backend.LABBIT_PUBLIC_ORIGIN" in call(tuple(docs))["problems"]
 
 
@@ -190,6 +201,84 @@ def test_missing_nonroot_flag_is_rejected():
     docs = list(fixture())
     del docs[0]["podSecurityContext"]["runAsNonRoot"]
     assert "backend.podSecurityContext.runAsNonRoot" in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize(("index", "mutation", "expected"), [
+    (0, "missing", "backend.imagePullSecrets"),
+    (1, "wrong", "web.imagePullSecrets"),
+    (0, "imagecred", "backend.imagePullSecrets"),
+])
+def test_missing_or_wrong_ghcr_pull_secret_reference_holds(index, mutation, expected):
+    docs = list(fixture())
+    if mutation == "missing":
+        docs[index].pop("imagePullSecrets")
+    elif mutation == "wrong":
+        docs[index]["imagePullSecrets"] = [{"name": "default"}]
+    else:
+        docs[index]["imagePullSecrets"] = [{"name": "ghcr-secret", "password": "unsafe"}]
+    result = call(tuple(docs))
+    assert expected in result["problems"]
+    assert result["g5_go"] is False
+
+
+@pytest.mark.parametrize(("field", "bad"), [
+    ("mountPath", "/var/secrets/other"),
+    ("readOnly", False),
+    ("name", "wrong-volume"),
+])
+def test_backend_dsn_mount_contract_drift_holds(field, bad):
+    docs = list(fixture())
+    docs[0]["secretFileMounts"][0][field] = bad
+    assert "backend.secretFileMounts" in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize(("path", "bad"), [
+    (("driver",), "hostPath"),
+    (("readOnly",), False),
+    (("volumeAttributes", "secretProviderClass"), "wrong-spc"),
+])
+def test_backend_csi_secret_contract_drift_holds(path, bad):
+    docs = list(fixture())
+    target = docs[0]["secretFileMounts"][0]["csi"]
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = bad
+    assert "backend.secretFileMounts" in call(tuple(docs))["problems"]
+
+
+def test_missing_or_duplicate_dsn_env_is_blocked():
+    for mutation in ("missing", "duplicate", "wrong"):
+        docs = list(fixture())
+        if mutation == "missing":
+            docs[0]["env"] = [x for x in docs[0]["env"] if x["name"] != "LABBIT_DATABASE_DSN_FILE"]
+        elif mutation == "duplicate":
+            docs[0]["env"].append({"name": "LABBIT_DATABASE_DSN_FILE",
+                                    "value": "/var/secrets/labbit/db-dsn"})
+        else:
+            next(x for x in docs[0]["env"] if x["name"] == "LABBIT_DATABASE_DSN_FILE")["value"] = "/tmp/other"
+        assert "backend.LABBIT_DATABASE_DSN_FILE" in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize(("index", "field", "bad", "expected"), [
+    (0, "seccompProfile", {"type": "Unconfined"}, "backend.podSecurityContext.seccompProfile.type"),
+    (1, "seccompProfile", {}, "web.podSecurityContext.seccompProfile.type"),
+    (0, "capabilities", {"drop": []}, "backend.securityContext.capabilities.drop"),
+    (1, "capabilities", {"add": ["SYS_ADMIN"]}, "web.securityContext.capabilities.drop"),
+])
+def test_security_profile_and_capabilities_drift_holds(index, field, bad, expected):
+    docs = list(fixture())
+    target = "podSecurityContext" if field == "seccompProfile" else "securityContext"
+    docs[index][target][field] = bad
+    assert expected in call(tuple(docs))["problems"]
+
+
+def test_ghcr_and_csi_presence_does_not_claim_runtime_readiness():
+    result = call()
+    assert result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+    assert result["ghcr_secret_exists_verified"] is False
+    assert result["spc_mount_verified"] is False
+    assert result["pod_identity_verified"] is False
+    assert any("out-of-band ghcr-secret" in p for p in result["prerequisites_not_verified"])
 
 
 def test_infra_contract_old_sa_creation_and_name_are_hold():
