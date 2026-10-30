@@ -8,6 +8,12 @@
 - [PR #38 보안·DSN 실제 소스 교차검토 및 G5 No-Go/담당자 표](handoff/infra-pr38-security-crosscheck-20261030.md). **Infra PR #38/Chart/Argo/Seoul/AWS는 이번 작업에서 변경하지 않음.**
 
 
+## 2026-10-30 · Infra #38 최신 f4f431f 인수 갱신 (Namespace/CSI/CNI/RDS)
+
+- **진전(정적):** Infra `app_namespace` 선행 Helm Release가 `restricted:v1.36` 라벨 포함 Namespace를 생성하고 `backend_contract.create_namespace=false`로 소유권·생성 순서를 분리. 기존의 무라벨 Namespace 자동생성 위험은 **코드상 해소**. GitOps `namespace-osaka-proposal.yaml`은 비교용이며 **Apply/Prune/Argo 생성 금지**.
+- **인수 필드 추가:** `secret_version_contract=AWSCURRENT/raw-postgresql-dsn` (값 관리/마운트 미증명), `network_policy=standard, startup_default_allow=true, runtime_enforcement_proven=false`, `database_access`는 실제 DB subnet/SG/TCP5432 참조 및 `gitops_egress_approved=false`. 테스트 `check_infra_delivery_handoff.py`가 새 출력 필드/누락·잘못된 넓은 CIDR 등 반례를 검증.
+- **여전히 HOLD:** 주희 VAP/PSA 실제 Admission·standard 초기 기본 허용 보안 수용·실 CNI L3/L4 Allow-Deny, 진욱 Web Service80→container8080·Backend Recreate, 승인 출력 RDS5432 실제 좁은 egress/DSN 파일/Writer Fencing·G5. **아직 실환경 적용/검증 아님.** [상세 변경/Owner](networking/README-osaka-security-review.md).
+
 ## 2026-10-30 Osaka Security Owner 재확인·AWS VPC CNI Service 포트 호환성 재검토
 
 - **담당자 SSOT(10/27 7인 체제):** Security 현재 **이주희**(LBT-40·미완료 Security 인수), Osaka Infra/Data **백서빈**(LBT-57), Osaka Delivery/NetworkPolicy 후보 구현 **박희철**(LBT-59), 기존 공통 Chart 리뷰·Seoul 회귀 **이진욱**(LBT-51). 과거 Security Jira의 오지은 Assignee는 완료 이력이며 현재 실행 호출 대상이 아니다. [상세 Owner/결정·검증 구분](networking/README-osaka-security-review.md#4-2026-10-30-jiraraci-확인-승인구현검증-owner를-구분).
