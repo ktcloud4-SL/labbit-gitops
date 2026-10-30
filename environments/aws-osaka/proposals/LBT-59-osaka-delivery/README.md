@@ -1,4 +1,11 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
+## 2026-10-30 후속 · 공식 Web/Backend CSI·GHCR·PSA 인수 누락 방지 (정적)
+
+- 공식 [PR #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) `828ac1a`의 **Backend CSI `secretFileMounts`(readOnly, `secrets-store.csi.k8s.io`, `labbit-db-secret-provider`) + `LABBIT_DATABASE_DSN_FILE=/var/secrets/labbit/db-dsn`**를 [교차 소유권 검사](tests/check_official_osaka_owner_intake.py)의 필수 계약으로 추가. SPC는 Infra 소유 유지이며 Secret 내용이나 운영 파일은 이 도구가 읽지 않는다.
+- Backend/Web 모두 **`imagePullSecrets: [{name: ghcr-secret}]`**를 요구하고, 컨테이너 seccomp `RuntimeDefault`·`capabilities.drop=[ALL]`를 fail-closed 대조. **이것은 GitOps 참조의 형식 검증일 뿐, `labbit` Namespace에 `ghcr-secret`이 존재하거나 Registry 접근 권한이 있는지 확인하지 않는다.** Infra #38 bootstrap [README](https://github.com/ktcloud4-SL/labbit-infra/blob/f4f431f6a45bbf42a3e8060ea49fca1f007110b8/aws/terraform/environments/osaka/bootstrap/README.md)는 GHCR pull Secret·Argo repo credential을 승인된 **out-of-band 경로로 전달**하도록 지정한다. 인증 정보를 Git/CI/로그에 적지 않고 실제 운영 인수 때만 존재·권한 확인.
+- [회귀 테스트](tests/test_official_osaka_owner_intake.py)에서 잘못된 SPC·DSN 경로, writable CSI, 누락/잘못된 Pull Secret·seccomp/capabilities를 거부하며, **실제 EKS/Secret 존재·CSI Mount·이미지 Pull은 검증되지 않았다는 플래그**를 출력한다. [Helm/pytest CI #41030387570](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41030387570) **472 pytest + 7 subtests PASS**; [Structure #41030387669](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41030387669) 성공. 현재 #89의 `HOLD_CANDIDATE_MIGRATION` / `PENDING_CHART`, #38 SA Owner 불일치 및 G5 HOLD는 그대로.
+- **이관 순서:** Infra SA 생성 제거·PodIdentity `labbit/backend` 소스 정렬 → 공식 #96 통합 Helm/Seoul/Local 검증 → #89 inert `osaka-*` 값/NP/VS 정렬 → 별도 승인된 AWS smoke에서 GHCR/CSI/DB·NetworkPolicy 실증. 팀 main/공통 Chart/#96/Infra #38/운영 Argo·AWS·DB **변경 없음**.
+
 ## 2026-10-30 · 전체 재감사 · 최신 공식 #96·#38 교차 확인 / Origin·UID 회귀 강화
 
 - **팀 소스 현황:** 공식 [GitOps PR #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) HEAD `828ac1a` Open·미병합, [Infra PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) HEAD `f4f431f` Draft·미병합. PR #96의 Namespace YAML 및 Backend/Web `CreateNamespace=true`는 **이미 제거**되어 다시 요청하지 않는다. Namespace/SPC **Infra 소유**, Backend SA **GitOps 소유 `backend`**, IAM Trust·Pod Identity **Infra** 합의. Infra #38은 아직 `osaka-backend` SA를 생성하므로 인수 **HOLD**. Root `CreateNamespace=true`는 목적 Namespace `argocd` 설정으로 구별.
