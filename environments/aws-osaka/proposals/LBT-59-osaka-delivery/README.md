@@ -1,5 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 보안 2차 교차검증 · 최종 CI (기존 상세 감사 유지)
+
+- **추가된 정상·부정 테스트:** 단독 Policy YAML 검사를 넘어 `verify_osaka_security_render.py`로 기존 inert + Infra handoff 후보의 **실제 Helm-rendered Deployment·Service 라벨/포트/0 replicas**를 비교. [Osaka Namespace 후보](networking/namespace-osaka-proposal.yaml)에 Restricted v1.36 enforce/warn/audit 세 모드를 명시하고 downgrade·등록 반례를 추가. 기존 Local·Seoul Namespace / 공통 Chart는 변경하지 않았다.
+- **최신 HEAD CI:** [Helm QA #41010397510](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41010397510) `323 passed, 7 subtests passed`, 기본/후보 Helm lint·렌더·NetworkPolicy↔Pod/Service 매칭·VirtualService 검증 성공. [Structure #41010397473](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41010397473) SUCCESS. 대상 코드 커밋 `1a91051b`.
+- **재검토 중 실패 보존:** [앞선 실행 #41010056739](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41010056739)은 새 부정 테스트의 `deepcopy` import 누락으로 `314 passed, 1 failed`. 코드 import 보완 후 [#41010146169](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41010146169) SUCCESS, 이후 Namespace 검사까지 추가하여 최신 323건 SUCCESS. 이 실패는 실제 Osaka Security Deny 테스트 실패/실환경 사고가 아니다.
+- **현재 No-Go:** Infra Draft #38 `create_namespace=true`가 최초 Namespace에 PSA Restricted 라벨을 부여한다는 증거는 없고, foundation `backend_namespace`는 별도 입력이라 `labbit` 일치가 필요하다. 기존 팀의 VAP는 조건부/P1 기준으로, Osaka에 채택된 정확한 VAP/Binding·Admisson Deny 근거가 없으므로 **NOT VERIFIED**. VPC CNI `enableNetworkPolicy:true`는 소스 선언이며 신규 Pod 초기 enforcing mode/PolicyEndpoint/Allow-Deny 미검증. Backend→RDS 5432 및 추가 필요한 인프라 egress 미설계. 보안 배포 승인 아님.
+- [Osaka 보안 인수 문서 §3](networking/README-osaka-security-review.md)에 Infra 보안 handoff 대조, VAP/Namespace/초기 집행/DB 정책/담당자 협의사항을 명시. 이 제안은 **비배포 Draft, 미병합, 0 replicas, Argo 미등록** 상태 그대로다.
+
 ## 2026-10-30 · 서빈 보안 검토 피드백 — Osaka 전용 NetworkPolicy 후보 (비배포)
 
 - [Osaka NetworkPolicy 초안](networking/networkpolicy-osaka-proposal.yaml) 4종을 분리: osaka-backend/web Ingress는 Istio IngressGateway→8080만 허용; Egress는 CoreDNS 53·Istiod 15012만 허용. **Alloy 4318·Prometheus 9090 예외 없음**, Web→Backend 직접 Pod 연결은 허용하지 않는다.
