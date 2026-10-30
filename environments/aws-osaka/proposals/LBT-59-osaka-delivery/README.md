@@ -1,5 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 · 서빈님 Infra PR #38 보안 전달사항 / CSI DSN 실제 계약 대조
+
+- **코드에서 직접 확인:** Infra `SecretProviderClass=labbit-db-secret-provider`, `objectAlias=db-dsn`, Pod Identity 사용; GitOps nondeployed Backend handoff `mountPath=/var/secrets/labbit`와 `LABBIT_DATABASE_DSN_FILE=/var/secrets/labbit/db-dsn` 정적 일치. App `internal/postgres/dsn.go`는 **파일 내 DSN 원문**을 읽어 pgx로 파싱하므로 Secret version의 형식·실제 CSI read 성공은 인수 전 필수.
+- **실제 Argo 후보는 별도:** `argocd/backend-application.yaml`가 가리키는 원래 `values/backend-values.yaml`은 `secretFileMounts=[]` 및 `serviceAccount.create=true`. 이는 0 replicas/미등록 안전 차단이고, Infra-owned SA/CSI handoff를 **실제 연결 완료했다고 말할 수 없다**.
+- **Infra 보안 변경 대조:** WAF 초기 Count, 별도 Secret/RDS 키, CSI `syncSecret.enabled=false`/file rotation, Pod Identity·관리자 CIDR 제한 Source 확인. 서빈님 로컬 Terraform/Helm 결과는 감사 기록 근거(재실행 아님). Manager CIDR은 `/0` 및 전체 IPv4 면적을 거부하지만 단일 큰 `/1`은 통과할 수 있으므로 승인 CIDR 소유/최대 범위를 **서빈 + 주희 확인** 필요. PSA/VAP/NetworkPolicy 실제 Allow-Deny는 **주희 Security**와 별도 협의.
+- [PR #38 보안·DSN 실제 소스 교차검토 및 G5 No-Go/담당자 표](handoff/infra-pr38-security-crosscheck-20261030.md). **Infra PR #38/Chart/Argo/Seoul/AWS는 이번 작업에서 변경하지 않음.**
+
+
 ## 2026-10-30 Osaka Security Owner 재확인·AWS VPC CNI Service 포트 호환성 재검토
 
 - **담당자 SSOT(10/27 7인 체제):** Security 현재 **이주희**(LBT-40·미완료 Security 인수), Osaka Infra/Data **백서빈**(LBT-57), Osaka Delivery/NetworkPolicy 후보 구현 **박희철**(LBT-59), 기존 공통 Chart 리뷰·Seoul 회귀 **이진욱**(LBT-51). 과거 Security Jira의 오지은 Assignee는 완료 이력이며 현재 실행 호출 대상이 아니다. [상세 Owner/결정·검증 구분](networking/README-osaka-security-review.md#4-2026-10-30-jiraraci-확인-승인구현검증-owner를-구분).
