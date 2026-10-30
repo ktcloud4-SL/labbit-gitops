@@ -30,7 +30,8 @@ def _unwrap(x):
 
 
 def check(backend, web, backend_app, web_app, infra_handoff,
-          infra_backend_chart, gitops_namespace_present, gitops_spc_present):
+          infra_backend_chart, infra_foundation_main,
+          gitops_namespace_present, gitops_spc_present):
     """Return a never-approved review result; all code paths are non-deploying."""
     problems = []
     reviews = []
@@ -98,6 +99,21 @@ def check(backend, web, backend_app, web_app, infra_handoff,
     if "kind: SecretProviderClass" not in infra_backend_chart:
         problems.append("infra.backend_contract.missing_infra_owned_spc")
 
+    # Static reference wiring only: role trust and association must both
+    # consume the SAME configurable backend SA/namespace variables. Does not
+    # verify the actual value, IAM role deployment, or accepted AWS identity.
+    if (not isinstance(infra_foundation_main, str)
+            or not all(x in infra_foundation_main for x in (
+                '"aws:RequestTag/kubernetes-service-account" = var.backend_service_account',
+                '"aws:RequestTag/kubernetes-namespace"       = var.backend_namespace',
+            ))):
+        problems.append("infra.foundation.backend_pod_identity_trust_mapping")
+    if (not isinstance(infra_foundation_main, str)
+            or 'resource "aws_eks_pod_identity_association" "backend"' not in infra_foundation_main
+            or "service_account = var.backend_service_account" not in infra_foundation_main
+            or "namespace       = var.backend_namespace" not in infra_foundation_main):
+        problems.append("infra.foundation.backend_pod_identity_association_mapping")
+
     if gitops_namespace_present:
         problems.append("gitops.root_app.includes_infra_owned_namespace")
     if gitops_spc_present:
@@ -124,7 +140,8 @@ def check(backend, web, backend_app, web_app, infra_handoff,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("backend", "web", "backend-app", "web-app", "infra-handoff",
-                 "infra-backend-chart", "official-app-directory", "official-spc-path"):
+                 "infra-backend-chart", "infra-foundation-main",
+                 "official-app-directory", "official-spc-path"):
         parser.add_argument("--" + name, required=True, type=Path)
     args = vars(parser.parse_args())
     try:
@@ -134,6 +151,7 @@ def main():
                        read_yaml("backend_app"), read_yaml("web_app"),
                        json.loads(args["infra_handoff"].read_text(encoding="utf-8")),
                        args["infra_backend_chart"].read_text(encoding="utf-8"),
+                       args["infra_foundation_main"].read_text(encoding="utf-8"),
                        (args["official_app_directory"] / "namespace.yaml").exists(),
                        args["official_spc_path"].exists())
     except (OSError, UnicodeError, ValueError, yaml.YAMLError):
