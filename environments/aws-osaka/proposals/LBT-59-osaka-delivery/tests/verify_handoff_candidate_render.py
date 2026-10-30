@@ -84,6 +84,14 @@ def verify(backend_path, web_path, require_recreate=False):
             else:
                 print("RECREATE_RENDERED_STATIC_ONLY: Seoul regression and approvals still pending")
         else:
+            # Only the Backend is allowed to opt into Recreate. A shared Chart
+            # update must not silently turn Web into a stop-before-start rollout.
+            # Missing strategy is Kubernetes default RollingUpdate.
+            web_strategy = spec.get("strategy")
+            assert web_strategy is None or (
+                isinstance(web_strategy, dict)
+                and web_strategy.get("type") == "RollingUpdate"
+            ), ("Web Recreate/unreviewed rollout strategy", web_strategy)
             assert pod["spec"]["serviceAccountName"] == "osaka-web"
             assert any(d.get("kind") == "ServiceAccount" and
                        d.get("metadata", {}).get("name") == "osaka-web"
