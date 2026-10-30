@@ -1,4 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
+## 2026-10-30 · PR #96 최신 변경 및 실후보 이름 드리프트 감사
+
+- **진욱 최신 공식 [PR #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) HEAD `828ac1a`:** `apps/aws-osaka/namespace.yaml` **삭제**(HEAD `2126260`)에 이어 Backend/Web Application `CreateNamespace=true` **삭제**(HEAD `828ac1a`) 확인. 따라서 이전 문서의 "**Namespace 중복 선언/옵션**" 문제는 *소스 기준으로 해결*됐고, 아래 이전 작성 절은 그 당시 이력이다. Root `bootstrap/root-app-aws-osaka.yaml`의 `CreateNamespace=true`는 **Argo의 `argocd` 목적 Namespace 설정**이지 `labbit` 앱 Namespace를 생성하라는 동일 설정이 아니므로 혼동하지 않는다. Official PR #96 연결 CI는 **Structure Lint 성공**, 실제 Chart 렌더+Seoul/Local 회귀는 아직 확인되지 않았다.
+- **서빈 [Infra PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) HEAD `f4f431f`:** 여전히 Backend `osaka-backend` SA를 Helm `backend-contract`로 생성하며 `backend`로 재정렬한 Pod Identity/IAM/Bootstrap 코드는 없음. 합의된 GitOps SA 단일 소유 계약은 *아직 코드에서 미충족*. Infra-owned Namespace·SPC는 유지, 실제 AWS/EKS 배포 없음.
+- **내 #89 기존 비배포 소스와 합의 간 차이를 직접 확인:** [`tests/check_owner_agreed_candidate_drift.py`](tests/check_owner_agreed_candidate_drift.py)가 **실제** `handoff-candidates` 2개, Argo 제안 2개, NetworkPolicy 4종, VirtualService 2개 파일을 읽어서 `osaka-*` Pod label/Service host/Argo 이름, Backend SA `create=false/name=osaka-backend`, `deploymentStrategy` 등 이관해야 할 차이를 `HOLD_CANDIDATE_MIGRATION` 경로로 출력한다. **합의된 이름을 가진 합성 복사본**과 0→1 replica·Web80·AutoSync·실제 Gateway 등 위험 입력 검사는 [회귀 테스트](tests/test_owner_agreed_candidate_drift.py)로 분리. 원본 후보는 배포로 연결하지 않았다.
+- **최신 HEAD `36d905e` 검증:** [Helm QA #41027874957](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41027874957) **443 pytest +7 subtests PASS**, [Structure #41027875004](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41027875004) 성공. CI는 현재 차이를 정확히 **HOLD**로 기록하는 오프라인 계약 검사이지 #96 통합·실제 EKS NP/DB 연결·G5 승인 결과가 아니다. 외부 PR Owner 소스, root-app, Seoul/Local·Chart·AWS/DB는 변경하지 않았다.
+- **추가 검토:** #96 Backend 이미지 태그 변경(`sha-aaa99d8`)과 `LABBIT_PUBLIC_ORIGIN=https://labbit.jinnythecloud.cloud`는 Seoul/DR 트래픽·출처 전환 계약으로 승인되었는지 별도 확인 필요. exporter는 `none`이고 ServiceMonitor는 false지만 OTel endpoint 변수는 남아 있으므로 런타임 비전송 여부는 환경변수 조합 및 실제 EKS에서 별도 검증해야 한다. 현재 웹/백엔드 replicas 0 유지.
+- **다음 단계:** #38 SA/Pod Identity 계약 업데이트 → 정식 #96 Helm/Root·Seoul/Local 정적 통합 검증 → 내가 #89의 기존 고립된 후보를 새 값/정책 이름 기준으로 이관 → Gate 승인 후 실환경 통신·RDS/CSI·DR Drill 확인. 중복 Discord 질문·무단 Apply/Sync·병합은 하지 않는다.
+
 ## 2026-10-30 17:12 · 서빈 합의·진욱 #96 후속 커밋 교차 인수
 
 - **담당자 합의(Discord 공유):** ServiceAccount는 **GitOps 생성**, Infra가 Pod Identity Association/IAM Trust를 연결한다. Namespace와 SecretProviderClass(SPC)는 **Infra 소유 유지**. 공식 Helm Release/Service `backend`·`web` 및 Backend SA `backend`로 통일한다. Release 이름과 SA 이름은 독립 개념이지만 이 경우 둘 다 `backend`로 합의됨. 실제 적용 순서/권한 검증은 G5 전 별도.
