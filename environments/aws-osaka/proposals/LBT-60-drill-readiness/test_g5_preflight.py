@@ -26,7 +26,9 @@ def complete():
     for k in doc["measurement_plan"]:
         doc["measurement_plan"][k] = "explicit fixture definition for manual owner review"
     doc["cost_cleanup"] = {
-        "estimated_cost_krw": 100, "planned_hours": 1,
+        "estimated_cost_krw": 100, "remaining_approved_budget_krw": 1000,
+        "budget_review_evidence_ref": "https://example.invalid/budget-fixture",
+        "planned_hours": 1,
         "cleanup_owner": "fixture-cleanup-reviewer",
         "cleanup_targets": ["fixture-resource-not-a-real-ARN"],
     }
@@ -77,6 +79,8 @@ class TestG5InertPreflight(unittest.TestCase):
     def test_cost_cleanup_does_not_accept_zero_or_missing_targets(self):
         for key, bad in (
             ("estimated_cost_krw", 0),
+            ("remaining_approved_budget_krw", None),
+            ("budget_review_evidence_ref", "http://example.invalid/unsafe"),
             ("planned_hours", -1),
             ("cleanup_targets", []),
             ("cleanup_owner", None),
@@ -85,6 +89,17 @@ class TestG5InertPreflight(unittest.TestCase):
                 doc = complete()
                 doc["cost_cleanup"][key] = bad
                 self.assertIn("cost_cleanup." + key, review(doc)[1])
+
+    def test_cost_greater_than_remaining_approved_budget_holds(self):
+        doc = complete()
+        doc["cost_cleanup"]["estimated_cost_krw"] = 1200
+        doc["cost_cleanup"]["remaining_approved_budget_krw"] = 1000
+        self.assertIn("cost_cleanup.exceeds_approved_remaining_budget", review(doc)[1])
+
+    def test_declared_remaining_budget_above_total_cap_is_rejected(self):
+        doc = complete()
+        doc["cost_cleanup"]["remaining_approved_budget_krw"] = 150001
+        self.assertIn("cost_cleanup.remaining_approved_budget_krw", review(doc)[1])
 
     def test_forged_go_or_recorded_drill_is_invalid(self):
         for key, bad in (
