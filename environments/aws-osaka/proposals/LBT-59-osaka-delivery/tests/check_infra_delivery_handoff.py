@@ -2,18 +2,19 @@
 
 This checks schema/value agreement ONLY. It never connects to AWS, Terraform,
 Argo, GitOps, Kubernetes, DB or secret APIs and never authorizes deployment.
-Source contract: labbit-infra Draft PR #38 head 82b493076d3a922cf7648805c3b1ae18b18e7de7.
+Source contract: labbit-infra Draft PR #38 head f4f431f6a45bbf42a3e8060ea49fca1f007110b8.
 A matching synthetic case is not proof that the real infrastructure exists.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import ipaddress
 from pathlib import Path
 
 import yaml
 
-INFRA_PR_SHA = "82b493076d3a922cf7648805c3b1ae18b18e7de7"
+INFRA_PR_SHA = "f4f431f6a45bbf42a3e8060ea49fca1f007110b8"
 SPC = "labbit-db-secret-provider"
 DSN_PATH = "/var/secrets/labbit/db-dsn"
 GATEWAY_SERVICE = "istio-ingressgateway.istio-system.svc.cluster.local"
@@ -58,6 +59,72 @@ def check(foundation, bootstrap, backend, web):
     equals("bootstrap.gateway_service", b.get("gateway_service"), GATEWAY_SERVICE)
     for key in ("ingress_enabled", "dns_managed", "app_sync_configured"):
         equals("bootstrap." + key, b.get(key), False)
+
+    # Infra PR38 f4f431f: Namespace ownership/PSA is now an explicit,
+    # pre-backend Infra-owned release, not an unresolved create_namespace=true.
+    namespace = b.get("namespace_security")
+    if not isinstance(namespace, dict):
+        issues.append("bootstrap.namespace_security")
+        namespace = {}
+    for field, want in {
+        "owner": "infra-bootstrap", "release": "osaka-app-namespace",
+        "release_namespace": "kube-system", "psa_profile": "restricted-v1.36",
+        "admission_proven": False, "gitops_namespace_apply": False,
+    }.items():
+        equals("bootstrap.namespace_security." + field, namespace.get(field), want)
+
+    secret = b.get("secret_version_contract")
+    if not isinstance(secret, dict):
+        issues.append("bootstrap.secret_version_contract")
+        secret = {}
+    for field, want in {
+        "stage": "AWSCURRENT", "format": "raw-postgresql-dsn",
+        "value_managed_here": False, "mount_proven": False,
+    }.items():
+        equals("bootstrap.secret_version_contract." + field, secret.get(field), want)
+
+    security = f.get("security_contract")
+    if not isinstance(security, dict):
+        issues.append("foundation.security_contract")
+        security = {}
+    equals("foundation.namespace_owner", security.get("namespace_owner"), "infra-bootstrap")
+    equals("foundation.psa_profile", security.get("psa_profile"), "restricted-v1.36")
+    cni = security.get("network_policy")
+    if not isinstance(cni, dict):
+        issues.append("foundation.network_policy")
+        cni = {}
+    for field, want in {
+        "enabled": True, "enforcing_mode": "standard",
+        "startup_default_allow": True, "runtime_enforcement_proven": False,
+    }.items():
+        equals("foundation.network_policy." + field, cni.get(field), want)
+
+    db = security.get("database_access")
+    if not isinstance(db, dict):
+        issues.append("foundation.database_access")
+        db = {}
+    for field, want in {
+        "protocol": "TCP", "port": 5432, "gitops_egress_approved": False,
+    }.items():
+        equals("foundation.database_access." + field, db.get(field), want)
+    # Only approved subnet *references* are accepted. No guessed IPs or
+    # 0.0.0.0/0-wide egress; this does not itself add a NetworkPolicy rule.
+    cidrs = db.get("destination_subnet_cidrs")
+    if not isinstance(cidrs, list) or not cidrs:
+        issues.append("foundation.database_access.destination_subnet_cidrs")
+    else:
+        for cidr in cidrs:
+            try:
+                net = ipaddress.ip_network(cidr, strict=True)
+                if net.version != 4 or not net.is_private or net.prefixlen < 16:
+                    raise ValueError("not a narrow private IPv4 subnet")
+            except (ValueError, TypeError):
+                issues.append("foundation.database_access.destination_subnet_cidrs")
+                break
+    for field in ("destination_sg_id", "source_node_sg_id"):
+        sg = db.get(field)
+        if not isinstance(sg, str) or not sg.startswith("sg-") or len(sg) <= 3:
+            issues.append("foundation.database_access." + field)
 
     capacity = f.get("capacity_contract")
     if not isinstance(capacity, dict):
