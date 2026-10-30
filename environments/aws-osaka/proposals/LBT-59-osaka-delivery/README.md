@@ -1,4 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
+## 2026-10-30 17:12 · 서빈 합의·진욱 #96 후속 커밋 교차 인수
+
+- **담당자 합의(Discord 공유):** ServiceAccount는 **GitOps 생성**, Infra가 Pod Identity Association/IAM Trust를 연결한다. Namespace와 SecretProviderClass(SPC)는 **Infra 소유 유지**. 공식 Helm Release/Service `backend`·`web` 및 Backend SA `backend`로 통일한다. Release 이름과 SA 이름은 독립 개념이지만 이 경우 둘 다 `backend`로 합의됨. 실제 적용 순서/권한 검증은 G5 전 별도.
+- **진욱 [PR #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) 신규 HEAD `9b157e7`:** Osaka Web `Service 8080→Pod 8080`, Backend `OTEL_TRACES_EXPORTER=none`, `metrics.serviceMonitor.enabled=false` 실제 변경 확인. Backend `strategy: Recreate`, `serviceAccount.create=true/name=backend`, Release `backend/web`. **원격 Structure Lint만 통과**, 실제 통합 Helm/AWS 검증과 구별. `apps/aws-osaka/namespace.yaml` 및 `CreateNamespace=true`는 Infra Namespace 단일 Owner와 충돌하는 인수 잔여. 별도 GitOps SPC 파일은 Root 등록 밖에 있지만 Infra 소유로 중복 관리 방지 필요.
+- **서빈 [Infra PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) HEAD `f4f431f`:** 아직 Backend SA `osaka-backend`를 `backend-contract` Helm으로 SPC와 함께 생성하며 foundation/bootstrap 기본 SA도 `osaka-backend`. 하지만 실제 IAM Trust `aws:RequestTag/kubernetes-service-account`와 `aws_eks_pod_identity_association.backend.service_account`는 모두 `var.backend_service_account` 참조. **소스 변경 후 같은 Namespace/SA로 맞출 수 있는 구조**이나 실제 PodIdentity 생성·권한 검증은 미실행.
+- **내 실제 신규 검사:** [`tests/check_official_osaka_owner_intake.py`](tests/check_official_osaka_owner_intake.py) + [부정/정상 회귀](tests/test_official_osaka_owner_intake.py). *별도 비민감 스냅샷 입력*에서 #96 Backend/Web values·App의 SA/Release/Service8080·OTEL/ServiceMonitor·Recreate/replicas0, #38 출력의 SA/Namespace, Helm Chart 중복 SA/SPC, IAM Trust+Pod Identity 변수를 동시에 대조한다. Namespace Root 중복·`CreateNamespace=true`·AutoSync도 거부. **현재 Infra 소스 그대로라면 OWNER_CONTRACT_HOLD**; 합성 정합 입력도 `INPUT_CONTRACT_ONLY_NOT_G5_GO`이지 배포 승인이 아니다. CI에서 외부 PR branch를 가져와 실제 병합·Helm 통합 검증하는 단계는 아님.
+- **검증:** [GitOps #89 CI #41024794335](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41024794335) **431 pytest + 7 subtests PASS**, [Structure #41024794300](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41024794300) SUCCESS. 실제 #89 후보는 아직 `osaka-*`·`deploymentStrategy`·Backend SA Infra 소유인 **과거 계약**이므로 #96/#38과 통합 완료 아님. [기존 strategy key guard](tests/test_strategy_key_intake.py)가 Chart 머지 후 이 차이를 CI에서 막도록 유지.
+- **다음:** Infra Owner가 #38에서 Backend SA 생성 제거·SPC 단일 소유 유지·namespace/SA=`labbit/backend`로 foundation/bootstrap/Trust/Association 출력을 변경하고 검증하면, #96 Owner가 공식 Root Namespace 중복/옵션/이미지·롤백 및 Chart 회귀를 정리한다. 그다음 내가 #89 후보의 `backend/web` label selector·VS host·strategy/SA 소유권 및 전용 정적 검증을 새 계약으로 이관한다. **양측 PR 원본 미수정, 팀 main·Root·Argo·실 AWS/DB·G5/G6 미변경.**
+
 
 ## 2026-10-30 · 16:48 인계 이후 PR #96 전략 키 전환 가드 (비배포)
 
