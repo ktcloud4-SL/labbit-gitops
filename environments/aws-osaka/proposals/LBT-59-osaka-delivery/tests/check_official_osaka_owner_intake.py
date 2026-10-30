@@ -48,6 +48,12 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         want(name + ".service.targetPort", _get(v, "service", "targetPort"), 8080)
         want(name + ".serviceAccount.create", _get(v, "serviceAccount", "create"), True)
         want(name + ".serviceAccount.name", _get(v, "serviceAccount", "name"), name)
+        want(name + ".imagePullSecrets", _get(v, "imagePullSecrets"),
+             [{"name": "ghcr-secret"}])
+        want(name + ".podSecurityContext.seccompProfile.type",
+             _get(v, "podSecurityContext", "seccompProfile", "type"), "RuntimeDefault")
+        want(name + ".securityContext.capabilities.drop",
+             _get(v, "securityContext", "capabilities", "drop"), ["ALL"])
 
     # Source-only parity to reviewed Seoul workloads and published image UID.
     # Actual image permissions and admission still need runtime evidence.
@@ -66,6 +72,18 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         problems.append("web.strategy.must_remain_default")
     if _get(backend, "deploymentStrategy") is not None:
         problems.append("backend.legacy_strategy_key")
+    # App Pod must consume the Infra-owned SPC by an exact read-only CSI file
+    # mount; never misinterpret this as proof that the actual Secret exists.
+    want("backend.secretFileMounts", _get(backend, "secretFileMounts"), [{
+        "name": "db-dsn-volume",
+        "mountPath": "/var/secrets/labbit",
+        "readOnly": True,
+        "csi": {
+            "driver": "secrets-store.csi.k8s.io",
+            "readOnly": True,
+            "volumeAttributes": {"secretProviderClass": "labbit-db-secret-provider"},
+        },
+    }])
     want("backend.metrics.serviceMonitor.enabled",
          _get(backend, "metrics", "serviceMonitor", "enabled"), False)
     env = backend.get("env") if isinstance(backend, dict) else None
@@ -75,6 +93,9 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         entries = [x for x in env if x.get("name") == "OTEL_TRACES_EXPORTER"]
         if len(entries) != 1 or entries[0].get("value") != "none":
             problems.append("backend.OTEL_TRACES_EXPORTER")
+        dsn = [x.get("value") for x in env if x.get("name") == "LABBIT_DATABASE_DSN_FILE"]
+        if dsn != ["/var/secrets/labbit/db-dsn"]:
+            problems.append("backend.LABBIT_DATABASE_DSN_FILE")
         roles = [x for x in env if x.get("name") == "LABBIT_RUNTIME_ROLES"]
         if len(roles) != 1 or roles[0].get("value") != "api,realtime":
             problems.append("backend.LABBIT_RUNTIME_ROLES.api_realtime_only")
@@ -158,6 +179,13 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         "aws_or_eks_verified": False,
         "pod_identity_verified": False,
         "spc_mount_verified": False,
+        "ghcr_secret_exists_verified": False,
+        "prerequisites_not_verified": [
+            "Infra-owned SPC must exist before backend Pod admission",
+            "GitOps-owned backend ServiceAccount must match Infra labbit/backend Pod Identity",
+            "Approved out-of-band ghcr-secret must exist in labbit before Pod image pull",
+            "CSI file mount and actual GHCR image pull require an approved live EKS smoke test",
+        ],
         "problems": sorted(set(problems)),
         "review_notes": reviews,
     }
