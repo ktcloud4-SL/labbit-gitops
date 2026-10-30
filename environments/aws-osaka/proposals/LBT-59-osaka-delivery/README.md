@@ -1,5 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 Osaka Security Owner 재확인·AWS VPC CNI Service 포트 호환성 재검토
+
+- **담당자 SSOT(10/27 7인 체제):** Security 현재 **이주희**(LBT-40·미완료 Security 인수), Osaka Infra/Data **백서빈**(LBT-57), Osaka Delivery/NetworkPolicy 후보 구현 **박희철**(LBT-59), 기존 공통 Chart 리뷰·Seoul 회귀 **이진욱**(LBT-51). 과거 Security Jira의 오지은 Assignee는 완료 이력이며 현재 실행 호출 대상이 아니다. [상세 Owner/결정·검증 구분](networking/README-osaka-security-review.md#4-2026-10-30-jiraraci-확인-승인구현검증-owner를-구분).
+- **신규 사전점검:** AWS 공식 [VPC CNI NetworkPolicy 제한사항](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html)의 Service port / Container port 일치 요구 vs 현재 Web `Service:80 → Pod:8080` 불일치를 탐지. 일반 Kubernetes Service에서는 합법적인 매핑이지만 **Osaka CNI NetworkPolicy 호환성은 NOT VERIFIED**. 진욱/주희와 영향 검토 전 임의 변경하지 않고 `PENDING_CNI_PORT_PARITY`로 명시. Backend 8080→8080 정적 일치.
+- **신규 검증기:** [Port parity 검사기](tests/check_vpc_cni_service_port.py) + [8개 회귀](tests/test_vpc_cni_port_parity.py), CI에서 inert·Infra handoff 렌더 양쪽 검토. **최신 HEAD [Helm QA #41012015772](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41012015772) `331 passed + 7 subtests passed`**, [Structure #41012015796](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41012015796) 성공. 로그에서 `PENDING_CNI_PORT_PARITY: web Service:80 != container:8080`가 두 프로필에 대해 명시적으로 표시됨. 별도 Backend 선택형 Recreate는 여전히 `PENDING_CHART`.
+- **운영 범위:** 이번 성공은 테스트/Helm/Source 검증 **정적 성공**, 실제 NetworkPolicy 실행/Pod Admission/PSA/VAP 및 G5/G6 성공이 아님. 해당 호환성 HOLD와 Namespace 최초 PSA 부착·VAP 합의·DB/SG/CNI 적용은 **주희(Sec)·서빈(Infra)·진욱(Chart 영향)** 인수 대기. PR Draft/미병합/Replica 0/Argo 미등록 유지.
+
+
 ## 2026-10-30 보안 2차 교차검증 · 최종 CI (기존 상세 감사 유지)
 
 - **추가된 정상·부정 테스트:** 단독 Policy YAML 검사를 넘어 `verify_osaka_security_render.py`로 기존 inert + Infra handoff 후보의 **실제 Helm-rendered Deployment·Service 라벨/포트/0 replicas**를 비교. [Osaka Namespace 후보](networking/namespace-osaka-proposal.yaml)에 Restricted v1.36 enforce/warn/audit 세 모드를 명시하고 downgrade·등록 반례를 추가. 기존 Local·Seoul Namespace / 공통 Chart는 변경하지 않았다.
