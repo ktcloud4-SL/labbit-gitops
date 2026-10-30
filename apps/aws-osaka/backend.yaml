@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backend
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
+    targetRevision: main
+    path: charts/common-app
+    helm:
+      releaseName: backend
+      valueFiles:
+        - ../../environments/aws-osaka/apps/backend-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: labbit
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

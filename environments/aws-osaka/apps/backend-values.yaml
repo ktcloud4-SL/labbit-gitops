@@ -1,0 +1,109 @@
+replicaCount: 0
+
+strategy:
+  type: Recreate
+
+nodeSelector:
+  labbit.io/node-role: service
+
+affinity: {}
+
+image:
+  repository: ghcr.io/ktcloud4-sl/backend
+  pullPolicy: IfNotPresent
+  tag: "sha-aaa99d8"
+
+serviceAccount:
+  create: true
+  name: "backend"
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsUser: 100
+  runAsGroup: 101
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+metrics:
+  enabled: true
+  port: 9090
+  path: /metrics
+  interval: 30s
+  serviceMonitor:
+    enabled: true
+    additionalLabels:
+      monitoring.labbit.io/enabled: "true"
+
+resources:
+  requests:
+    cpu: 1000m
+    memory: 384Mi
+  limits:
+    memory: 512Mi
+
+probes:
+  liveness:
+    enabled: true
+    path: /livez
+    port: 9090
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /readyz
+    port: 9090
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+# 백엔드 필수 환경변수 (DR 대기 모드: worker 제외)
+env:
+  - name: LABBIT_ENVIRONMENT
+    value: "production"
+  - name: LABBIT_RUNTIME_ROLES
+    value: "api,realtime"
+  - name: LABBIT_HTTP_ADDR
+    value: ":8080"
+  - name: LABBIT_ADMIN_ADDR
+    value: ":9090"
+  - name: LABBIT_DATABASE_DSN_FILE
+    value: "/var/secrets/labbit/db-dsn"
+  - name: LABBIT_SHUTDOWN_GRACE
+    value: "10s"
+  - name: OTEL_SERVICE_NAME
+    value: "labbit-server"
+  - name: OTEL_TRACES_EXPORTER
+    value: "otlp"
+  - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
+    value: "http/protobuf"
+  - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+    value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
+
+config:
+  enabled: false
+  mountPath: /etc/config
+  data: {}
+
+# DB Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
+secretFileMounts:
+  - name: db-dsn-volume
+    mountPath: /var/secrets/labbit
+    readOnly: true
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: labbit-db-secret-provider
+
+imagePullSecrets:
+  - name: ghcr-secret
