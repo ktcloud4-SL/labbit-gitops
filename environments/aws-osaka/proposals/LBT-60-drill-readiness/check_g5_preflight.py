@@ -1,0 +1,151 @@
+"""LBT-60 G5 review-only evidence preflight; NEVER executes DR or authorizes GO.
+
+It validates user-supplied, non-sensitive *references* and plans. It neither
+queries Jira/AWS nor verifies that linked evidence is true/current. Even an
+input-complete result is NOT G5 approval or a G6 drill PASS.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+SCHEMA = "labbit-g5-drill-preflight/v1"
+CHECKPOINTS = (
+    "seoul_g4_baseline",
+    "warm_standby_decision_and_capacity",
+    "detection_operator_and_stop",
+    "osaka_infra_data_and_secret",
+    "delivery_failback_definition",
+    "single_writer_fencing_and_unknown_reconciliation",
+    "drill_scope_and_validation",
+    "budget_cleanup",
+)
+ORDER = (
+    "detection_and_operator_decision",
+    "primary_writer_and_provider_fence",
+    "osaka_db_promote_and_data_check",
+    "osaka_compute_application_recovery",
+    "private_health_and_api_wss",
+    "traffic_cutover",
+    "connector_reconnect_and_reconciliation",
+    "failback_data_resync_and_writer_guard",
+    "failback_application_and_traffic",
+    "cleanup_and_cost_reconciliation",
+)
+PLAN_FIELDS = (
+    "rto_start_event", "rto_end_event", "rpo_method_and_data_markers",
+    "clock_source_and_sync", "failure_stop_rule", "failback_stop_rule",
+)
+COST_FIELDS = ("estimated_cost_krw", "planned_hours", "cleanup_owner", "cleanup_targets")
+
+
+def _text(v):
+    return isinstance(v, str) and bool(v.strip()) and not v.strip().upper().startswith(("TBD", "PENDING", "UNKNOWN"))
+
+
+def _dict(v):
+    return v if isinstance(v, dict) else {}
+
+
+def review(doc):
+    """Return (status, missing_paths, unsafe_paths), never a GO/approval result."""
+    missing, unsafe = [], []
+    if not isinstance(doc, dict):
+        return "INVALID_INERT_CONTRACT", [], ["root.not_object"]
+    if doc.get("schema") != SCHEMA:
+        unsafe.append("schema")
+    if doc.get("scope") != "LBT-60-PRE-G5-REVIEW":
+        unsafe.append("scope")
+    if doc.get("gate_decision") != "HOLD":
+        unsafe.append("gate_decision.must_remain_HOLD")
+    if doc.get("activation_authorized") is not False:
+        unsafe.append("activation_authorized.must_be_false")
+    if doc.get("g6_drill_executed") is not False:
+        unsafe.append("g6_drill_executed.must_be_false")
+    if doc.get("observed_rto_seconds") is not None:
+        unsafe.append("observed_rto_seconds.must_be_null_before_drill")
+    if doc.get("observed_rpo_seconds") is not None:
+        unsafe.append("observed_rpo_seconds.must_be_null_before_drill")
+    # Exact order is a PRE-DRILL PLAN, not an executable command sequence.
+    if doc.get("drill_sequence") != list(ORDER):
+        unsafe.append("drill_sequence.unreviewed")
+    checkpoints = _dict(doc.get("checkpoints"))
+    if set(checkpoints) != set(CHECKPOINTS):
+        unsafe.append("checkpoints.keys")
+    for name in CHECKPOINTS:
+        entry = checkpoints.get(name)
+        if not isinstance(entry, dict):
+            missing.append("checkpoints." + name)
+            continue
+        state = entry.get("state")
+        if state not in ("PENDING", "EVIDENCED"):
+            unsafe.append("checkpoints." + name + ".state")
+            continue
+        if state == "PENDING":
+            missing.append("checkpoints." + name + ".evidence")
+        else:
+            if not _text(entry.get("owner")):
+                missing.append("checkpoints." + name + ".owner")
+            # This only validates reference syntax; does NOT open links.
+            link = entry.get("evidence_ref")
+            if not _text(link) or not link.startswith("https://"):
+                missing.append("checkpoints." + name + ".evidence_ref")
+    measurement = _dict(doc.get("measurement_plan"))
+    for field in PLAN_FIELDS:
+        if not _text(measurement.get(field)):
+            missing.append("measurement_plan." + field)
+    # RPO <=1m / RTO <=30m are still *candidate* thresholds, not SLAs.
+    if doc.get("numeric_target_status") != "CANDIDATE_NOT_APPROVED":
+        unsafe.append("numeric_target_status")
+    cost = _dict(doc.get("cost_cleanup"))
+    for field in COST_FIELDS:
+        val = cost.get(field)
+        if field in ("estimated_cost_krw", "planned_hours"):
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not (val > 0 and val < 1e9):
+                missing.append("cost_cleanup." + field)
+        elif field == "cleanup_targets":
+            if not isinstance(val, list) or not val or any(not _text(x) for x in val):
+                missing.append("cost_cleanup." + field)
+        elif not _text(val):
+            missing.append("cost_cleanup." + field)
+    if not _text(doc.get("known_risks_evidence_ref")):
+        missing.append("known_risks_evidence_ref")
+    if unsafe:
+        return "INVALID_INERT_CONTRACT", sorted(set(missing)), sorted(set(unsafe))
+    if missing:
+        return "HOLD", sorted(set(missing)), []
+    return "INPUT_COMPLETE_NOT_GATE_GO", [], []
+
+
+def _no_duplicate_keys(pairs):
+    result = {}
+    for k, v in pairs:
+        if k in result:
+            raise ValueError("duplicate JSON key")
+        result[k] = v
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path, help="Non-sensitive G5 review inputs, NOT Terraform/Secret")
+    args = parser.parse_args()
+    try:
+        doc = json.loads(args.plan.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicate_keys)
+        status, missing, unsafe = review(doc)
+    except (OSError, ValueError, UnicodeError):
+        status, missing, unsafe = "INVALID_INERT_CONTRACT", [], ["input.invalid_json_or_unreadable"]
+    print(json.dumps({
+        "status": status,
+        "g5_go": False, "g6_pass": False, "activation_authorized": False,
+        "aws_or_drill_executed": False,
+        "missing_paths": missing, "unsafe_paths": unsafe,
+        "notice": "Offline reference and plan syntax only; owner must review original evidence and separately authorize G5."
+    }, ensure_ascii=False, indent=2))
+    raise SystemExit(0 if status == "INPUT_COMPLETE_NOT_GATE_GO" else
+                     2 if status == "HOLD" else 1)
+
+
+if __name__ == "__main__":
+    main()
