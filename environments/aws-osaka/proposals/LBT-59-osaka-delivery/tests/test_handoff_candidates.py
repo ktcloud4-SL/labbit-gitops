@@ -11,6 +11,7 @@ import yaml
 
 from check_infra_delivery_handoff import check
 from test_infra_pr38_handoff import sample
+from verify_handoff_candidate_render import recreate_gate
 
 ROOT = Path(__file__).resolve().parents[1]
 CANDIDATES = ROOT / "handoff-candidates"
@@ -112,3 +113,30 @@ def test_candidate_contract_detects_negative_changes(name, mutation, expected):
     elif mutation == "wrong-selector":
         v["nodeSelector"] = {}
     assert expected in check(f, boot, b, w)
+
+@pytest.mark.parametrize(("strategy", "expected"), [
+    (None, "PENDING_CHART"),
+    ({"type": "Recreate"}, "RECREATE_RENDERED_STATIC_ONLY"),
+])
+def test_recreate_handoff_non_strict_static_classification(strategy, expected):
+    assert recreate_gate(strategy) == expected
+
+
+def test_recreate_handoff_strict_gate_rejects_unimplemented_chart():
+    with pytest.raises(AssertionError, match="PENDING_CHART"):
+        recreate_gate(None, require_recreate=True)
+
+
+def test_recreate_handoff_strict_gate_accepts_exact_chart_result_not_g5():
+    assert recreate_gate(
+        {"type": "Recreate"}, require_recreate=True
+    ) == "RECREATE_RENDERED_STATIC_ONLY"
+
+
+@pytest.mark.parametrize("strategy", [
+    {"type": "RollingUpdate"}, {"type": "Recreate", "rollingUpdate": {"maxUnavailable": 1}},
+    {}, {"type": "Recreate", "unapproved": True},
+])
+def test_recreate_handoff_rejects_unexpected_rendered_strategy(strategy):
+    with pytest.raises(AssertionError, match="Unexpected Backend rollout strategy"):
+        recreate_gate(strategy)
