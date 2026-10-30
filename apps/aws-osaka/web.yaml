@@ -19,5 +19,4 @@ spec:
     namespace: labbit
   syncPolicy:
     syncOptions:
-      - CreateNamespace=true
       - ServerSideApply=true
