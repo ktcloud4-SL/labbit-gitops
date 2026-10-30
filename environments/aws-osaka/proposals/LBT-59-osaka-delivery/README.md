@@ -1,5 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 · 서빈 보안 검토 피드백 — Osaka 전용 NetworkPolicy 후보 (비배포)
+
+- [Osaka NetworkPolicy 초안](networking/networkpolicy-osaka-proposal.yaml) 4종을 분리: osaka-backend/web Ingress는 Istio IngressGateway→8080만 허용; Egress는 CoreDNS 53·Istiod 15012만 허용. **Alloy 4318·Prometheus 9090 예외 없음**, Web→Backend 직접 Pod 연결은 허용하지 않는다.
+- [보안 인수·No-Go](networking/README-osaka-security-review.md): PSA Restricted v1.36 기준은 유지하고 Osaka Namespace 실제 적용을 Infra/Security에게 확인 요청. VAP는 합의된 별도 정책의 적용 여부·Binding·예외를 Owner가 검증하며 신규/완화하지 않는다(현재 Osaka 적용 **NOT VERIFIED**). Backend→RDS 5432는 승인된 대상·CNI 검증 전 미허용이므로 **현재 정책은 배포 불가**.
+- [정적 회귀 테스트](tests/test_osaka_security_contract.py)에서 허용 포트·selector·PSA 참조·Pod Context 및 잘못된 관측 포트/직접 접근 추가를 거부. CI는 오프라인 검증이며 VPC CNI 실측·Admission/DR Gate가 아니다.
+- 기존 서울/Local 정책·공통 Chart·Root App·Argo 연결/Replica0·DSN/DNS/AWS는 **변경하지 않음**. 진욱 공통 Chart 관련 Recreate Pending은 별도 유지.
+
+
 ## 2026-10-30 종합 감사 — 현재 검증 범위
 
 - **수정한 결함:** handoff 후보 검사가 Service selector 오류·readiness 누락·중복 Worker env·추가 Job을 `PENDING_CHART`로 수용했다. 기존 inert 렌더 검사를 두 프로파일이 공유하게 하고, 후보에만 Infra-owned Backend SA 미생성·정확한 CSI 1개·Service selector/sidecar·Backend 자원 차이를 허용한다. Env·Probe·권한·추가 리소스/마운트 검사는 동일하게 적용하며 Web 오류까지 확인한 뒤만 exit 3을 반환한다.
