@@ -88,6 +88,8 @@ env:
     value: "http/protobuf"
   - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
     value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
+  - name: LABBIT_PUBLIC_ORIGIN
+    value: "https://labbit.jinnythecloud.cloud"
 
 config:
   enabled: false
