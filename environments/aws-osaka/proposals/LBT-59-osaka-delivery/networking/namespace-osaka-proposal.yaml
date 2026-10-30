@@ -1,0 +1,19 @@
+# LBT-59 NONDEPLOYED Osaka Namespace label contract; NOT an Argo object.
+# Infra bootstrap may create the Namespace via Helm create_namespace=true before
+# GitOps applies anything. Infra/Security MUST agree how labels are set BEFORE
+# any application Pod admission. Never treat this proposal as already enforced.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: labbit
+  annotations:
+    labbit.io/dr-status: proposal-not-deployable
+  labels:
+    name: labbit
+    istio-injection: enabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
