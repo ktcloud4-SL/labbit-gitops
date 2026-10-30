@@ -2,6 +2,17 @@
 
 **서빈님 보안 피드백 대상, Draft PR #89 한정.** [Osaka NetworkPolicy 후보](networkpolicy-osaka-proposal.yaml)는 별도 제안 파일로, 현재 Argo Root/Application/Helm valueFiles/활성 Bootstrap에서 참조하지 않는다. 적용·병합·G5 실행·운영 리소스 변경을 승인하지 않는다.
 
+## 2026-10-30 후속 Infra PR #38 업데이트 · HEAD f4f431f (이전 미해결 입력 정정)
+
+- **Namespace 최초 PSA 생성 순서 — 소스 단계 해결:** Infra bootstrap에 별도 `helm_release.app_namespace` + `app-namespace` Helm Chart가 추가되어 `labbit` Namespace를 **enforce/warn/audit Restricted v1.36 + istio-injection** 라벨과 함께 생성한다. `backend_contract.create_namespace=false`이며 선행 `depends_on=[app_namespace,...]`로 순서가 선언됐다. **Infra가 생성·삭제/소유권의 단일 Owner**. 이 GitOps `namespace-osaka-proposal.yaml`은 대조용이며 Argo Apply/Prune·CreateNamespace·managedNamespaceMetadata 금지. 실 AWS 적용/Sidecar 포함 Admission negative test는 주희/서빈 확인 후에만 PASS.
+- **Secret/DSN 인수 추가:** Infra SPC가 `objectVersionLabel: AWSCURRENT`를 명시. Bootstrap `delivery_handoff.secret_version_contract`에 stage=`AWSCURRENT`, format=`raw-postgresql-dsn`, value_managed_here=false, mount_proven=false를 추가. 파일 경로 `/var/secrets/labbit/db-dsn`·SA `osaka-backend`는 기존 정적 후보와 일치. 실제 Secret VersionId/파일 주입·DB 읽기는 계속 미검증.
+- **CNI 초기 허용 위험이 명시됨:** Infra addon `NETWORK_POLICY_ENFORCING_MODE=standard` 선언 및 foundation `security_contract.network_policy`에 `startup_default_allow=true`, `runtime_enforcement_proven=false`. 별도 새 정책의 실제 집행 근거는 아니고, 부트스트랩 시 노출 구간 수용/대안은 주희 Security 리뷰 필요. 강제로 strict 변경하지 않는다.
+- **RDS 후보 목적지 인수:** Foundation `security_contract.database_access`에 승인 입력 기준 DB subnet CIDR·Destination SG·Node SG·TCP 5432를 제공하고 `gitops_egress_approved=false`. **기존 Osaka NetworkPolicy는 의도대로 RDS5432 미허용**을 유지. 해당 목적지·SG 범위, 추가 PodIdentity/sidecar 통신 및 L3/L4 실제 경로를 서빈·주희 확인 전에는 규칙 추가 금지.
+- **교차 계약 검사 보강:** `tests/check_infra_delivery_handoff.py`와 `test_infra_pr38_handoff.py`는 새 Namespace 단일 Owner·PSA·Secret version·standard CNI·RDS 5432 인수 필드와 미검증 상태를 fail-closed 정적 검사. **원본 실제 AWS Output이 아니라 최신 Infra Draft 코드 기준의 synthetic input 검사**임을 유지. [Infra 최신 인수서](https://github.com/ktcloud4-SL/labbit-infra/blob/f4f431f6a45bbf42a3e8060ea49fca1f007110b8/runbooks/operations/aws-osaka-delivery-infra-readiness.md).
+- **미해결:** 주희 VAP 필요/정책·Admission/Allow-Deny, Web `Service80→Pod8080` CNI 포트 호환성, 진욱 common-app `Recreate`, RDS 실제 Egress/Secret/WSS/Fencing 및 G5 실행 GO. 여전히 Draft·Argo 미등록·Replica0·AWS 미적용.
+
+---
+
 ## 1. 보안 계약
 
 - **PSA:** Namespace `labbit`의 `enforce/warn/audit=restricted`, 세 가지 `*-version=v1.36`을 유지해야 한다. Local 현재 선언 `apps/local/namespace.yaml`을 참고 기준으로만 읽는다. Osaka 실제 Namespace가 같은 Admission 기준을 적용하는지 **Infra/Security Owner가 배포 전/후 직접 확인**한다. 이 제안은 Namespace를 만들거나 PSA를 변경하지 않는다.
@@ -24,7 +35,7 @@
 
 ## 3. 재검토로 드러난 추가 선행조건 (10/30)
 
-- **Namespace PSA 생성 순서/Owner Gap:** [Osaka Restricted Namespace 후보](namespace-osaka-proposal.yaml)는 비배포 선언일 뿐이다. 최신 Infra Draft #38의 `bootstrap/main.tf`는 `helm_release.backend_contract.create_namespace=true`로 앱 Namespace를 먼저 만들 수 있지만, 해당 경로 자체가 `pod-security.kubernetes.io/*` 라벨을 부여한다는 근거는 없다. **어떤 Owner가 Namespace 생성 직후, 최초 앱 Pod Admission 전에** Restricted v1.36 enforce/warn/audit를 설정할지 서빈·진욱·보안 담당자 협의가 필요하다. Replica 0이라고 해도 CSI/SA와 향후 추가 Job/Pod 등 별도 객체의 Admission 검토는 면제되지 않는다. 제안 Namespace를 기존 Infra/Argo 소유 리소스와 무작정 중복 적용하지 않는다.
+- **Namespace PSA 최초 순서/Owner — Infra PR #38 후속 코드에서 해결(정적):** 이전 HEAD에서는 `backend_contract.create_namespace=true`로 인한 무라벨 생성 위험이 있었으나, **최신 `f4f431f`에는 Infra-owned `app_namespace` 선행 Helm Release와 Restricted v1.36 라벨이 추가**되고 `backend_contract.create_namespace=false`로 수정됐다. 실제 적용/Admit·동시 다른 actor의 선행 Pod 생성, Namespace 변경·keep/prevent_destroy 수명주기는 **여전히 서빈 Infra + 주희 Security의 운영 검증 필요**. GitOps Namespace 후보는 대조용으로만 유지·Apply/Prune 금지.
 - **Namespace/Pod Identity 일치:** Infra foundation의 `backend_namespace`는 운영 입력이며 bootstrap 기본은 `labbit`. GitOps 후보는 `labbit`으로 고정되어 있다. 승인 입력 `backend_namespace=labbit`, `backend_service_account=osaka-backend` 및 해당 Pod Identity association·SPC가 실제 리전에서 일치해야 한다.
 - **VAP 정확한 해석:** 팀의 기존 [보안 Task 정리](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398776)는 VAP 추가 정책을 P1/조건부로 기록했고, G4 최소선 필수로 규정하지 않았다. 서빈님이 말한 '합의된 VAP 기준'의 실제 CEL 표현식, ValidatingAdmissionPolicy·Binding, matchConditions, validationActions·failurePolicy, 예외/운영 책임이 **Osaka에 구체적으로 확정됐는지 확인되지 않았다**. 기존 정책이 실제 존재하면 그 렌더와 **허용/거부 negative admission 테스트**까지 별도 인수해야 한다. 근거 없이 VAP를 임의 구현하거나 '기존 활성화됨'으로 표기하지 않는다.
 - **AWS VPC CNI 선언과 집행은 별개:** Infra #38 `capacity/addons.json`은 VPC CNI `enableNetworkPolicy: "true"`를 선언하지만 실제 node-agent/PolicyEndpoint/로그와 정책 집행은 확인되지 않았다. AWS 공식 안내에 따르면 `standard` 모드에서는 새 Pod 시작 직후 정책 설치 전 기본 허용 구간이 있으며, `strict` 모드는 시작 시 기본 차단이어서 DNS/CoreDNS 등 선행 통신의 준비가 필수다. **선택한 enforcement mode, 첫 Pod 시작시 노출, CoreDNS/IngressGateway 정책, Istio CNI·Sidecar 경계와 AWS L3/L4 Allow/Deny evidence**를 G5 Owner가 확인한다. `NetworkPolicy` 단독 소스 검사는 런타임 차단 증거가 아니다.
@@ -42,7 +53,7 @@
 
 | 결정·검증 항목 | 실제 담당(Owner) | 희철 범위와 다음 인수 |
 | --- | --- | --- |
-| Osaka Infra `helm_release.backend_contract.create_namespace` 및 최초 Pod Admission 전에 Restricted 라벨 설정 순서, `backend_namespace=labbit` 입력, EKS 실제 생성 토폴로지 | **백서빈** (LBT-57 Infra/Data) 실행/출력, **이주희** Security 기준 검토. 이진욱은 기존 GitOps/Chart 연결 자문 | 희철은 별도 `namespace-osaka-proposal.yaml`·드리프트 정적 검사 제공, 실제 소유권·생성 순서 합의 전 Activation 금지 |
+| Osaka Infra `app_namespace` Namespace 선행 Restricted v1.36 라벨·`backend_contract.create_namespace=false`·실제 EKS Admission·`backend_namespace=labbit` 확인 | **백서빈** (LBT-57 Infra/Data) 구현/실행, **이주희** Security 실제 검증. 이진욱은 공통 Chart 자문 | Infra 단일 Namespace Owner는 코드에 반영. 희철은 비배포 GitOps 후보와 Output을 대조하고 실제 Admission·정식 승인 전 Activation 금지 |
 | PSA Restricted v1.36, VAP 적용 필요 여부/정확한 정책 및 Binding/거부 증거, Security 최소 허용·차단 정책 검토 | **이주희** (Security Owner, LBT-40 인수). LBT-39/109 과거 Assignee 오지은은 현재 실행 조직 제외 | 희철은 Delivery에서 Namespace/Workload값 유지·검사 작성, 주희 결정 없이 신규 VAP/예외 생성 금지 |
 | Osaka VPC CNI `enableNetworkPolicy`, enforcement mode·CNI/Node/Pod Identity·RDS/SG 최소 목적지·Output | **백서빈** (LBT-57 Infra). 정책 집행/Allow-Deny Acceptance 기준은 **이주희** | 희철은 현재 정책 source/Pod Label 검증, 실제 적용 전 Infra/Security 함께 합의. 5432 및 다른 필요한 egress는 검토 전 미허용 |
 | Osaka App NetworkPolicy 비배포 후보·서비스 호스트/포트·라우팅/Argo 인수 및 DR Delivery | **희철** (LBT-59). Security 검토는 주희, Infra 출력은 서빈 | 본 Draft에서만 구현·테스트. 0 replicas/미등록 유지 |
