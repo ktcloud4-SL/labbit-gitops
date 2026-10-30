@@ -1,0 +1,121 @@
+# LBT-59 Osaka-only NONDEPLOYED proposal. Do NOT register with Argo or apply.
+# No Osaka observability stack: no Prometheus :9090 ingress, no Alloy :4318 egress.
+# This is an intentionally incomplete deny-by-default app profile:
+# Backend -> RDS :5432 is NOT permitted until Infra/Security owners approve the
+# actual endpoint/routing/CNI enforcement and add a separate narrow egress rule.
+# Targets exact Helm release Pod labels; verify real labels before activation.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: osaka-backend-ingress
+  namespace: labbit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: common-app
+      app.kubernetes.io/instance: osaka-backend
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              istio: ingressgateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: osaka-web-ingress
+  namespace: labbit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: common-app
+      app.kubernetes.io/instance: osaka-web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              istio: ingressgateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: osaka-backend-egress
+  namespace: labbit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: common-app
+      app.kubernetes.io/instance: osaka-backend
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - protocol: TCP
+          port: 15012
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: osaka-web-egress
+  namespace: labbit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: common-app
+      app.kubernetes.io/instance: osaka-web
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - protocol: TCP
+          port: 15012
