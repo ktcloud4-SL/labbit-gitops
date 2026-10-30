@@ -240,3 +240,33 @@
 - **진입조건:** PR #38 Draft/미병합·실제 AWS 미실행이며 LBT-59 #89도 Draft/0 Pod/미등록. **필수 순서:** Infra PR owner review → G4/Seoul/DB 보존·G5 비용/운영 GO → 인증된 `prerequisites → foundation → bootstrap`와 운영 Output → Chart/CSI/SA/Origin/Gateway/Images 통합 전용 Activation PR → 내부 Phase/Old Writer·Worker·Provider accepted/UNKNOWN Fencing/Single Writer 실제 검증 → Warm 최소 경로 실측 → LBT-60 Drill. Root/worker/DNS/DB 승격을 이 문서로 승인하지 않음.
 
 **결론:** PR #38의 Infra 계약과 DR 전략 자체에 상충 없음. **즉시 Delivery 통합 차단 요인**은 Backend SA 이중 생성, CSI mount·Istio injection·Service node 선택·1000m Recreate가 현재 #89의 비배포 값과 불일치, 실제 ALB·Gateway·Argo/DNS/이미지 미인수. *이들은 기존 #89이 intentional inert였기 때문에 생긴 활성화 시점의 통합 Gap이지 PR #38이 이미 운영 장애를 만들었다는 뜻이 아니다*. 서빈님은 합의된 인수 Output/Owner 경계를 명시했고, 해당 Gap을 LBT-59 별도 PR에서 담당자 협업으로 닫는 것이 맞음.
+
+## 12. 10/30 현재 인수 상태 — §11의 과거 Gap과 최신 후보/Infra DB Fence 구분
+
+> **시점·원본:** 위 §11의 `18af39d`/GitOps `254d6b3`는 **10/29의 과거 비교 스냅샷**이다. 이를 10/30의 미구현 목록으로 재사용하지 말 것. 실제 GitOps [PR #89 HEAD `7beda52`](https://github.com/ktcloud4-SL/labbit-gitops/commit/7beda5283ef829e4b3b3f6a0949f6d4188816830) 정적 QA와 Infra [PR #38 HEAD `630f5df`](https://github.com/ktcloud4-SL/labbit-infra/commit/630f5dfc7f851492f16a9278dd0bae04f71ffcf4) 소스 비교 기준이다. **HEAD를 고정한 비배포 소스 검토**이며 실제 `terraform output`·AWS 작업 증거가 아니다.
+
+### 12-1. 이미 구현·정적 검증한 Delivery 후보 — 다시 미구현이라고 기록하지 않음
+
+| 계약 | 10/30 변경된 실제 상태 | 여전히 미완료인 범위 |
+| --- | --- | --- |
+| Backend SA 소유 | `handoff-candidates/backend-handoff-values.yaml`: **Infra SA를 참조**하도록 `serviceAccount.create:false, name:osaka-backend`. Helm 렌더에서 Backend SA 중복 리소스 **미생성** 확인 | 실제 Infra-owned SA/Pod Identity 존재·권한/해제 책임 실측 |
+| CSI Secret·DSN | 후보에 `labbit-db-secret-provider`, readOnly CSI Volume/Mount `/var/secrets/labbit`, `db-dsn` 파일 경로·Backend env 연결. Helm 결과 검사 통과 | 실제 EKS CSI/ASCP·tokenRequests/Pod Identity, 원문 DSN 형식·KMS·파일 존재/회전 |
+| Pod Placement/Sidecar/Resources | Backend/Web 후보 `nodeSelector labbit.io/node-role=service`, Istio injection/proxy annotations·resources. Backend 요청 **1000m/384Mi**, 메모리 제한 **512Mi** 정적 렌더 확인 | 실제 Spot 1AZ 노드 label/taints·scheduler/CPU credit·메모리/Pod 여유·mTLS/WSS 검증 |
+| 전략·회귀 | Backend 후보에 `deploymentStrategy.type=Recreate`를 선언. 공통 검사로 Backend만 허용하고 Web RollingUpdate 보존, Manifest 결함과 Chart 미구현 구분 | **진욱 Chart opt-in Recreate 미구현**: `PENDING_CHART`. 실제 Deployment `spec.strategy` 렌더·Seoul 기본 전략 회귀 후 수용 |
+| 활성화 경계 | 후보 Backend/Web **replicaCount:0**, **활성 Argo `valueFiles`에는 미참조**, Root 미등록. [실제 CI #40985894134](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40985894134) **pytest 293건 + subtests 7건·Helm/route PASS**, [구조 #40985894129](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40985894129) 성공. | 승인된 실제 Infra Outputs·Gateway CRD/ALB/TLS/Origin·이미지/Registry/Argo Cluster/Secret·Backend mutation/Fencing·DR G5 GO 없으므로 **여전히 NOT DEPLOYABLE** |
+
+**중요:** 원래 `values/backend-values.yaml`의 `serviceAccount.create:true`, `secretFileMounts:[]`, `replicaCount:0` 등은 **의도적으로 비활성 원본**으로 남는다. §11의 '차이'를 원본 값에 즉시 적용하거나, 후보의 0 Replica를 G5 서비스 1 Replica 실측으로 해석하지 말 것. 워크플로의 정적 Test PASS를 Live POD/DB/SA 존재 확인으로 승격 금지.
+
+### 12-2. Infra PR #38 신규 Seoul DB Network Fence — Delivery/Drill 인수에 추가할 것
+
+- **10/30 신규 Infra diff:** PR #38이 `82b4930 → 630f5df`로 1커밋 이동하며 `aws/terraform/modules/db-network-fence/`, `environments/seoul/03-data/db-network-fence.tf`, `runbooks/operations/aws-osaka-db-operations-inputs.md` 및 DB 세션 관측·Mock 검사 파일을 추가했다. Osaka `delivery_handoff` Output/Backend SA·SPC/CSI/Pod placement 계약을 **이 커밋에서 변경하지 않았다**. LBT-59 후보 재작성 불필요.
+- **실제 선언되는 범위:** Seoul `03-data`의 `db_quarantine = null`은 기존 normal RDS SG를 유지. 명시적 승인 입력 시 전용 admin 허용 5432 격리 SG를 만들고 RDS 연결 SG 목록을 교체하도록 구성. 제공된 Terraform **Mock plan**에서는 normal/quarantine RDS consumer attachment를 대조했다. **AWS 실제 plan/apply, RDS connection deny, 기존 세션 종료, 복제 유지, Single Writer 실증은 여전히 없음**. `quarantined` 출력은 선언 모드일 뿐 PASS가 아니다.
+- **실제 DR 연결에서 반드시 확인할 4개 독립 Gate:**
+  1. **Backend/Delivery + Connector/Provider:** Old Seoul의 새 HTTP/WSS/내부 직접 요청·Worker claim/dispatch·Job·Accepted/UNKNOWN Provider 작업을 **실제로 통제**하고 재시작/자동 배포로 되살아나지 않도록 인수. 외부 Control-only 503·`api,realtime` Worker OFF·DNS 전환만으로는 완료되지 않음.
+  2. **Infra/Data:** Quarantine 실행 *전* 정확한 RDS/SG/VPC, 별도 admin source와 업무 ENI 중복 부재, 전 SG/Proxy 우회, 기존 SG 복원목록, 승인 창·인증을 확인. **실제 변경 후** 기존 쓰기 세션 종료/재연결 차단을 독립 증거로 관측해야 함. SG 목록 교체만으로 기존 연결이 반드시 끊기지는 않음.
+  3. **Infra/Data + Backend:** Replica replay/final WAL LSN·lineage·업무 commit marker·세션/거래 상태 확인. 복제 영향·KMS/복원·허용 손실 미확정 시 HOLD. 서울 source write fence와 Osaka writer verified는 *별개* 증거로 제출.
+  4. **운영 승인자/Delivery/Backend:** Single Writer 독립 판정 전 Osaka Worker ON·신규 Mutation/업무 Gateway·DNS GO 금지. 승격 후 기존 Seoul DB를 기본 `db_quarantine=null`로 무심코 재apply하면 업무 접속이 다시 열릴 수 있으므로 **격리 입력 지속·CD 동결·Failback 재보호**를 Owner가 승인하기 전 자동 변경 금지.
+- **실행/책임:** 서빈·진희는 Seoul RDS 네트워크·데이터 격리 및 실제 Mock→Plan→실측 판정, 광근은 업무 쓰기·기수락 Connector/Provider·Worker/UNKNOWN Reconciliation, 진욱·희철은 GitOps 차단·CD/재기동·Web/WSS·Recreate 계약, 희철 LBT-60은 독립 Evidence·RTO/RPO 증거 취합. *이 문서는 해당 소유권을 임의 변경하거나 DB를 조작하는 승인서가 아니다.*
+- **Drill 반영:** LBT-60의 기존 `seoul_db_write_fenced`·`osaka_single_writer` Boolean/Evidence ID만으로 SG 차단의 물리적 진실을 인증할 수 없다. 실제 Drill에서 `before/after SG`, DB 세션 종료/새 연결 거부, Freeze/Provider 대조, final WAL/marker, 승인 및 독립 확인의 **민감정보 없는 Evidence 참조**를 별도 수집한다. 관련 입력은 Infra `runbooks/operations/aws-osaka-db-operations-inputs.md`를 Source로 삼고, PR #89 또는 개인 Tool이 SG 격리 성공을 자동 보증한다고 쓰지 않는다.
+
+**12-3 최종 상태:** Infra PR #38 **Draft·미적용**, GitOps PR #89 **Draft·미병합**, 개인 LBT-60 실 G5/G6 **미실행**. 10/30 Sprint 02 LBT-197 Owner 마감과 Seoul RDS 종료·Snapshot 보존 결정은 별도 G4/운영 인수 절차. 이 섹션은 최신 코드 사실과 미실증 Gate의 책임을 기록할 뿐, PR Merge·AWS Apply·RDS Modify·Argo Sync·Worker/Provider/DNS 변경을 실행하지 않는다.
