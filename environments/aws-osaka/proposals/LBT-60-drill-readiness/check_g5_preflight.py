@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SCHEMA = "labbit-g5-drill-preflight/v1"
 CHECKPOINTS = (
@@ -41,8 +42,40 @@ COST_FIELDS = ("estimated_cost_krw", "remaining_approved_budget_krw", "budget_re
                "planned_hours", "cleanup_owner", "cleanup_targets")
 
 
+PLACEHOLDER_PREFIXES = (
+    "TBD", "PENDING", "UNKNOWN", "TODO", "REPLACE_", "PLACEHOLDER",
+    "EXAMPLE", "SAMPLE", "N/A", "NOT_", "미정", "예시", "작성 예정",
+)
+INVALID_EVIDENCE_HOSTS = {
+    "localhost", "example.com", "example.org", "example.net",
+}
+
+
 def _text(v):
-    return isinstance(v, str) and bool(v.strip()) and not v.strip().upper().startswith(("TBD", "PENDING", "UNKNOWN"))
+    if not isinstance(v, str) or not v.strip():
+        return False
+    value = v.strip()
+    return not value.upper().startswith(PLACEHOLDER_PREFIXES) and not (
+        value.startswith("<") or value.startswith("{{")
+    )
+
+
+def _https_evidence(v):
+    """Reject obvious placeholder/unsafe URLs; does not retrieve or trust them."""
+    if not _text(v) or any(ch.isspace() for ch in v):
+        return False
+    try:
+        url = urlsplit(v)
+        host = (url.hostname or "").lower()
+    except ValueError:
+        return False
+    if (url.scheme != "https" or not host or url.username is not None
+            or url.password is not None or not url.netloc):
+        return False
+    if (host in INVALID_EVIDENCE_HOSTS or host.startswith("127.")
+            or host.endswith((".invalid", ".test", ".example", ".localhost", ".local"))):
+        return False
+    return True
 
 
 def _dict(v):
@@ -90,7 +123,7 @@ def review(doc):
                 missing.append("checkpoints." + name + ".owner")
             # This only validates reference syntax; does NOT open links.
             link = entry.get("evidence_ref")
-            if not _text(link) or not link.startswith("https://"):
+            if not _https_evidence(link):
                 missing.append("checkpoints." + name + ".evidence_ref")
     measurement = _dict(doc.get("measurement_plan"))
     for field in PLAN_FIELDS:
@@ -108,7 +141,7 @@ def review(doc):
                             else 0 < val < 1e9)):
                 missing.append("cost_cleanup." + field)
         elif field == "budget_review_evidence_ref":
-            if not _text(val) or not val.startswith("https://"):
+            if not _https_evidence(val):
                 missing.append("cost_cleanup." + field)
         elif field == "cleanup_targets":
             if not isinstance(val, list) or not val or any(not _text(x) for x in val):
@@ -122,7 +155,7 @@ def review(doc):
     if (type(estimate) in (int, float) and type(remaining) in (int, float)
             and 0 <= remaining <= 150000 and estimate > remaining):
         missing.append("cost_cleanup.exceeds_approved_remaining_budget")
-    if not _text(doc.get("known_risks_evidence_ref")):
+    if not _https_evidence(doc.get("known_risks_evidence_ref")):
         missing.append("known_risks_evidence_ref")
     if unsafe:
         return "INVALID_INERT_CONTRACT", sorted(set(missing)), sorted(set(unsafe))
