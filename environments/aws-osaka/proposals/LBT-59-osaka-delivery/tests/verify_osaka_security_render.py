@@ -11,7 +11,7 @@ import yaml
 
 EXPECTED = {
     "backend": {"service_port": 8080, "container_port": 8080},
-    "web": {"service_port": 80, "container_port": 8080},
+    "web": {"service_port": 8080, "container_port": 8080},
 }
 
 

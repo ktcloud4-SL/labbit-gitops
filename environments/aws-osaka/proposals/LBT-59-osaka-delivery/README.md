@@ -1,5 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 · 주희 Security 추가 회신: Web 포트 정합 후보
+
+- Security 의견에 따라 비배포 Web 두 values의 Service port와 targetPort를 8080으로 통일하고, 일반 VirtualService Web destination도 8080으로 맞춤. Gateway 외부 포트는 변경하지 않음.
+- 포트 정합은 소스 단계 검사이며, EKS VPC CNI 집행·Gateway 통신·허용/차단·Browser 검증이나 진욱 Chart/PR #96 인수 완료가 아니다. PR #96 Web 포트는 별도 조율 필요.
+- Backend Pod의 Secrets Manager용 TCP443은 기존처럼 추가하지 않음. 실제 ASCP/Pod Identity 경로·Secret mount/rotation 및 Backend의 별도 AWS 직접 호출 가능성은 실환경 확인 필요.
+- RDS5432는 승인된 Infra Output/CIDR 및 Security 승인 전까지 기존 정책에서 미허용 유지. Draft·replicas 0·Argo 미등록·실제 AWS 미적용; G5/G6 미승인.
+- 아래 과거 Web 80→8080 및 두 기술 확인 대기 기술은 해당 시점 이력으로, 이 항목이 현재 후보 상태를 우선한다.
+
 ## 2026-10-30 · 서빈님 Infra PR #38 보안 전달사항 / CSI DSN 실제 계약 대조
 
 - **코드에서 직접 확인:** Infra `SecretProviderClass=labbit-db-secret-provider`, `objectAlias=db-dsn`, Pod Identity 사용; GitOps nondeployed Backend handoff `mountPath=/var/secrets/labbit`와 `LABBIT_DATABASE_DSN_FILE=/var/secrets/labbit/db-dsn` 정적 일치. App `internal/postgres/dsn.go`는 **파일 내 DSN 원문**을 읽어 pgx로 파싱하므로 Secret version의 형식·실제 CSI read 성공은 인수 전 필수.

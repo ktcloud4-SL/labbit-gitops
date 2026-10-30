@@ -25,14 +25,14 @@ def candidate():
 
 
 def test_inert_route_candidate_matches_approved_proposal_names_only():
-    verify(candidate(), service("osaka-backend", 8080), service("osaka-web", 80))
+    verify(candidate(), service("osaka-backend", 8080), service("osaka-web", 8080))
 
 
 def test_copying_seoul_virtualservice_backend_name_is_rejected():
     vs = deepcopy(candidate())
     vs["spec"]["http"][0]["route"][0]["destination"]["host"] = "backend.labbit.svc.cluster.local"
     with pytest.raises(AssertionError, match="routes do not match"):
-        verify(vs, service("osaka-backend", 8080), service("osaka-web", 80))
+        verify(vs, service("osaka-backend", 8080), service("osaka-web", 8080))
 
 
 def test_misrouted_connector_or_realtime_path_is_rejected():
@@ -40,16 +40,16 @@ def test_misrouted_connector_or_realtime_path_is_rejected():
         vs = deepcopy(candidate())
         vs["spec"]["http"][idx]["match"][0]["uri"]["prefix"] = "/wrong"
         with pytest.raises(AssertionError, match="routes do not match"):
-            verify(vs, service("osaka-backend", 8080), service("osaka-web", 80))
+            verify(vs, service("osaka-backend", 8080), service("osaka-web", 8080))
 
 
 def test_web_service_port_drift_is_rejected():
     with pytest.raises(AssertionError, match="routes do not match"):
-        verify(candidate(), service("osaka-backend", 8080), service("osaka-web", 8080))
+        verify(candidate(), service("osaka-backend", 8080), service("osaka-web", 80))
 
 
 def test_gateway_must_stay_unresolved_until_approval():
     vs = deepcopy(candidate())
     vs["spec"]["gateways"] = ["labbit-gateway"]
     with pytest.raises(AssertionError, match="Gateway"):
-        verify(vs, service("osaka-backend", 8080), service("osaka-web", 80))
+        verify(vs, service("osaka-backend", 8080), service("osaka-web", 8080))

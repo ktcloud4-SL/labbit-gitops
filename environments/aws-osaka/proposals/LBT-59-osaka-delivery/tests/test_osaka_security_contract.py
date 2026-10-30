@@ -141,7 +141,7 @@ def rendered_workload_sample(component):
                 "selector": selector.copy(),
                 "type": "ClusterIP",
                 "ports": [{
-                    "port": 80 if component == "web" else 8080,
+                    "port": 8080,
                     "targetPort": 8080,
                     "protocol": "TCP",
                 }],

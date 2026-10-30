@@ -49,4 +49,4 @@ spec:
         - destination:
             host: osaka-web.labbit.svc.cluster.local
             port:
-              number: 80
+              number: 8080

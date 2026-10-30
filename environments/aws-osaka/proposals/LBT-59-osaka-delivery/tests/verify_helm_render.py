@@ -103,7 +103,7 @@ def validate(path: str, component: str, *, handoff: bool = False) -> None:
     assert labels.get("app.kubernetes.io/instance") == expected
     assert svc["spec"]["type"] == "ClusterIP"
     assert not svc["spec"].get("externalIPs"), f"{component}: externalIPs bypasses Service type"
-    expected_port = 8080 if component == "backend" else 80
+    expected_port = 8080
     assert svc["spec"]["ports"] == [{
         "port": expected_port, "targetPort": 8080,
         "protocol": "TCP", "name": "http",

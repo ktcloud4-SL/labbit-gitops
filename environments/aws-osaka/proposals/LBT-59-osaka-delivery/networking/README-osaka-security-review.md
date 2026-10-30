@@ -1,5 +1,13 @@
 # LBT-59 Osaka 보안 인수 — 비배포 후보 (2026-10-30)
 
+## 2026-10-30 · 주희 Security 추가 회신: Web 포트 정합 후보
+
+- Security 의견에 따라 비배포 Web 두 values의 Service port와 targetPort를 8080으로 통일하고, 일반 VirtualService Web destination도 8080으로 맞춤. Gateway 외부 포트는 변경하지 않음.
+- 포트 정합은 소스 단계 검사이며, EKS VPC CNI 집행·Gateway 통신·허용/차단·Browser 검증이나 진욱 Chart/PR #96 인수 완료가 아니다. PR #96 Web 포트는 별도 조율 필요.
+- Backend Pod의 Secrets Manager용 TCP443은 기존처럼 추가하지 않음. 실제 ASCP/Pod Identity 경로·Secret mount/rotation 및 Backend의 별도 AWS 직접 호출 가능성은 실환경 확인 필요.
+- RDS5432는 승인된 Infra Output/CIDR 및 Security 승인 전까지 기존 정책에서 미허용 유지. Draft·replicas 0·Argo 미등록·실제 AWS 미적용; G5/G6 미승인.
+- 아래 과거 Web 80→8080 및 두 기술 확인 대기 기술은 해당 시점 이력으로, 이 항목이 현재 후보 상태를 우선한다.
+
 ## 2026-10-30 · 주희 Security 회신 인수 — 방향 수용 / 두 기술 확인 대기
 
 **출처:** 사용자가 이 채팅에 전달한 주희님의 Discord 답장. GitHub Approve·실 AWS 검증·G5 실행 승인이 아니라 배포 전 Security 검토 의견이다. 검토 기준 GitOps HEAD 0cdfe84, Infra #38 f4f431f. 아래 과거의 "VAP 필요 여부 회신 대기"보다 이 절이 우선한다.

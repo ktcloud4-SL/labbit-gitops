@@ -67,7 +67,7 @@ def validate(ingress, gateway, seoul, osaka):
         ("backend-api", "/api/v1", "backend", "osaka-backend", 8080),
         ("backend-connector", "/connector/v1", "backend", "osaka-backend", 8080),
         ("backend-realtime", "/realtime/v1", "backend", "osaka-backend", 8080),
-        ("frontend-web", "/", "web", "osaka-web", 80),
+        ("frontend-web", "/", "web", "osaka-web", 8080),
     ]
     assert len(seoul["spec"]["http"]) == len(osaka["spec"]["http"]) == len(expected)
     for old, new, (name, prefix, seoul_svc, osaka_svc, port) in zip(

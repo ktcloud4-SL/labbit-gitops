@@ -35,12 +35,12 @@ def write_yaml(tmp_path, docs_):
     return f
 
 
-def test_current_web_candidate_is_an_explicit_parity_review_hold():
-    web = yaml.safe_load((ROOT / "handoff-candidates/web-handoff-values.yaml").read_text(encoding="utf-8"))
-    assert web["service"]["port"] == 80
-    assert web["service"]["targetPort"] == 8080
-    # Do not silently call this AWS CNI NetworkPolicy accepted.
-    assert web["service"]["port"] != web["service"]["targetPort"]
+def test_web_candidates_use_equal_ports():
+    for path in ("values/web-values.yaml", "handoff-candidates/web-handoff-values.yaml"):
+        web = yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
+        assert web["service"]["port"] == 8080
+        assert web["service"]["targetPort"] == 8080
+    # Port parity is a static check, not evidence of EKS policy enforcement.
 
 
 @pytest.mark.parametrize(("component", "service_port", "pending"), [

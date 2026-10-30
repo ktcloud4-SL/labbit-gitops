@@ -68,7 +68,7 @@ def fixture(component):
                                            "protocol": "TCP"}]}]}}}},
         {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name},
          "spec": {"type": "ClusterIP", "selector": labels,
-                  "ports": [{"port": 8080 if component == "backend" else 80,
+                  "ports": [{"port": 8080,
                              "targetPort": 8080, "protocol": "TCP",
                              "name": "http"}]}},
         {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": name},
