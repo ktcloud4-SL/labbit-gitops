@@ -104,3 +104,92 @@ def test_psa_reference_is_restricted_v136_not_a_new_vap_override():
         assert labels[f"pod-security.kubernetes.io/{mode}-version"] == "v1.36"
     for doc in parse_policies(FILE.read_text(encoding="utf-8")).values():
         assert doc["kind"] == "NetworkPolicy"
+
+
+# Dynamic handoff: the security policy must select Helm-rendered Pods, not
+# merely resemble Local's expected label names in a standalone YAML.
+from verify_osaka_security_render import verify_component
+
+
+def rendered_workload_sample(component):
+    name = f"osaka-{component}"
+    selector = {
+        "app.kubernetes.io/name": "common-app",
+        "app.kubernetes.io/instance": name,
+    }
+    return [
+        {
+            "kind": "Deployment",
+            "metadata": {"name": name},
+            "spec": {
+                "replicas": 0,
+                "selector": {"matchLabels": selector.copy()},
+                "template": {
+                    "metadata": {"labels": selector.copy()},
+                    "spec": {"containers": [{
+                        "name": "common-app",
+                        "ports": [{"containerPort": 8080, "protocol": "TCP"}],
+                    }]},
+                },
+            },
+        },
+        {
+            "kind": "Service",
+            "metadata": {"name": name},
+            "spec": {
+                "selector": selector.copy(),
+                "type": "ClusterIP",
+                "ports": [{
+                    "port": 80 if component == "web" else 8080,
+                    "targetPort": 8080,
+                    "protocol": "TCP",
+                }],
+            },
+        },
+    ]
+
+
+@pytest.mark.parametrize("component", ["backend", "web"])
+def test_networkpolicy_selects_corresponding_rendered_workload(component):
+    policies = list(parse_policies(FILE.read_text(encoding="utf-8")).values())
+    verify_component(policies, component, rendered_workload_sample(component))
+
+
+@pytest.mark.parametrize(("component", "mutation"), [
+    ("backend", "pod-label"),
+    ("backend", "deployment-selector"),
+    ("backend", "service-selector"),
+    ("backend", "service-target-port"),
+    ("backend", "replica-start"),
+    ("backend", "extra-service"),
+    ("web", "pod-label"),
+    ("web", "service-selector"),
+    ("web", "container-port"),
+])
+def test_networkpolicy_render_mismatches_fail_closed(component, mutation):
+    policies = list(parse_policies(FILE.read_text(encoding="utf-8")).values())
+    docs = rendered_workload_sample(component)
+    dep, svc = docs
+    if mutation == "pod-label":
+        dep["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/instance"] = "backend"
+    elif mutation == "deployment-selector":
+        dep["spec"]["selector"]["matchLabels"]["app.kubernetes.io/instance"] = "backend"
+    elif mutation == "service-selector":
+        svc["spec"]["selector"]["app.kubernetes.io/instance"] = "backend"
+    elif mutation == "service-target-port":
+        svc["spec"]["ports"][0]["targetPort"] = 9090
+    elif mutation == "replica-start":
+        dep["spec"]["replicas"] = 1
+    elif mutation == "extra-service":
+        docs.append(deepcopy(svc))
+    elif mutation == "container-port":
+        dep["spec"]["template"]["spec"]["containers"][0]["ports"][0]["containerPort"] = 9090
+    with pytest.raises(AssertionError):
+        verify_component(policies, component, docs)
+
+
+def test_networkpolicy_render_wrong_policy_label_fails_closed():
+    policies = list(parse_policies(FILE.read_text(encoding="utf-8")).values())
+    policies[0]["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/instance"] = "backend"
+    with pytest.raises(AssertionError):
+        verify_component(policies, "backend", rendered_workload_sample("backend"))
