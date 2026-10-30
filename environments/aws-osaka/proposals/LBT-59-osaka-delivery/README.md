@@ -8,6 +8,12 @@
 - [PR #38 보안·DSN 실제 소스 교차검토 및 G5 No-Go/담당자 표](handoff/infra-pr38-security-crosscheck-20261030.md). **Infra PR #38/Chart/Argo/Seoul/AWS는 이번 작업에서 변경하지 않음.**
 
 
+## 2026-10-30 · 서빈님 RDS5432 최소 Egress 요청 — Review JSON만 구현
+
+- **기존 완료 재확인:** Infra 단일 소유 Namespace 생성·Restricted v1.36 PSA 라벨, GitOps Namespace 미등록/Apply·Prune 금지, Backend SA `osaka-backend`/SPC `labbit-db-secret-provider`/CSI `db-dsn` 정적 일치. AWS 실제 적용/Secret mount 검증과 분리.
+- **추가 코드:** [`prepare_rds_egress_review.py`](tests/prepare_rds_egress_review.py)가 승인 검토용 **비민감 Infra foundation Output**의 DB subnet CIDR·SG 참조를 검사한 뒤 **Backend→CIDR들:TCP5432**만 허용하는 *내장 후보*를 JSON Envelope 형태로 출력. `REVIEW_ONLY_NOT_APPROVED` / `candidate_apply_authorized=false`; 기존 NetworkPolicy 4종/Argo/활성화 값에는 신규 Egress를 **연결하지 않음**.
+- **검증·보류:** `test_rds_egress_review.py` 정상·잘못된 CIDR/SG/Port·CNI mode/Namespace 등 부정 입력·기존 4개 정책 5432 미허용 확인. `ipBlock` subnet 범위의 동일 subnet 다른 IP·SG와 VPC CNI PolicyEndpoint/실제 DB 연결/TLS/Writer 승인 문제는 서빈·주희의 실제 Output/보안 합의 대기. [검토 배경/사용법](networking/README-osaka-security-review.md#2026-10-30-서빈님-후속-인수--rds-tcp5432-최소-egress-검토-후보).
+
 ## 2026-10-30 · Infra #38 최신 f4f431f 인수 갱신 (Namespace/CSI/CNI/RDS)
 
 - **진전(정적):** Infra `app_namespace` 선행 Helm Release가 `restricted:v1.36` 라벨 포함 Namespace를 생성하고 `backend_contract.create_namespace=false`로 소유권·생성 순서를 분리. 기존의 무라벨 Namespace 자동생성 위험은 **코드상 해소**. GitOps `namespace-osaka-proposal.yaml`은 비교용이며 **Apply/Prune/Argo 생성 금지**.
