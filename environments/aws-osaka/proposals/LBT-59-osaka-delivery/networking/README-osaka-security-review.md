@@ -1,5 +1,30 @@
 # LBT-59 Osaka 보안 인수 — 비배포 후보 (2026-10-30)
 
+## 2026-10-30 · 주희 Security 회신 인수 — 방향 수용 / 두 기술 확인 대기
+
+**출처:** 사용자가 이 채팅에 전달한 주희님의 Discord 답장. GitHub Approve·실 AWS 검증·G5 실행 승인이 아니라 배포 전 Security 검토 의견이다. 검토 기준 GitOps HEAD 0cdfe84, Infra #38 f4f431f. 아래 과거의 "VAP 필요 여부 회신 대기"보다 이 절이 우선한다.
+
+| 회신 항목 | 현재 인수 판단 | 다음 조치 |
+| --- | --- | --- |
+| 별도 VAP 추가 없이 PSA Restricted v1.36 유지 추천 | 현재 Osaka 앱 보안 방향으로 수용. 추가 VAP 미작성. Namespace Owner는 계속 Infra | Sidecar/init 포함 실제 EKS Admission 및 Restricted 거부 시험은 주희·서빈 확인 전 미검증 |
+| Gateway 최소 Ingress, Web→Backend 직접 접근 미허용, 4318/9090 관측 허용 제외에 동의 | 기존 4종 후보와 일치; 규칙 변경 불필요 | 실제 Gateway/Pod 라벨·다른 정책의 허용 합집합·L3/L4 Allow/Deny 확인 |
+| CoreDNS UDP/TCP53·Istiod TCP15012 확인 요청 | 현재 Backend/Web Egress에 모두 있음 | 현재 실행 코드를 고치지 않음; 실제 DNS/Istio 통신은 별도 인수 |
+| Backend→RDS TCP5432 | 필요한 경로라는 방향 확인. 실제 CIDR·Output/SG·정책 폭 승인은 미확정 | 기존 review-only 생성기 유지. 비민감 실제 Output과 목적지 승인 후 별도 적용 변경 |
+| Secrets Manager/KMS TCP443 | 실제 호출 주체/목적지 재확인 필요 | CSI/ASCP·Pod Identity 구성요소와 Backend Pod 경로를 분리하고, 미확인 Backend 전체443/0.0.0.0/0 추가 금지 |
+| Web Service80→Pod8080 완전 호환·수정 불필요 의견 | AWS 공식 문서의 포트 일치 제약과 상충; **PENDING_CNI_PORT_PARITY 유지** | 공식 문서·정확한 CNI 버전을 주희/진욱/서빈과 대조. 포트 조정 시 Osaka values·VirtualService·검사·Seoul 영향까지 함께 검토 |
+
+### Web 포트 — 호환 PASS로 올리지 않는 근거
+
+[AWS EKS NetworkPolicy 공식 Considerations](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html)의 Network Policies 항목은 **Service port와 container port가 같아야 한다**고 명시한다. 일반 Kubernetes의 80→8080 매핑 가능성과 이 VPC CNI 지원 제약은 구분한다. 현재 web-ingress:8080 선언만으로 공식 제약 해소나 실제 성공을 보장하지 않는다. 기존 포트 검사와 **PENDING_CNI_PORT_PARITY**를 제거하지 않았고 Service/VirtualService/공통 Chart도 변경하지 않았다. 실제 실패를 관측했다는 뜻도 아니다.
+
+### TCP443 — 권한 주체와 네트워크 호출 주체 분리
+
+Infra bootstrap은 CSI Driver·ASCP를 **kube-system**에 설치하고 Backend는 labbit의 CSI 파일 /var/secrets/labbit/db-dsn을 소비한다. App [LoadDSN](https://github.com/ktcloud4-SL/labbit-app/blob/dde96236feae1ce05cbf5b26c0abf9a1bbc49bdd/internal/postgres/dsn.go)은 DSN 파일을 읽는다. [CSI 공식 구조](https://secrets-store-csi-driver.sigs.k8s.io/concepts.html#how-it-works)에서는 node Driver가 Provider와 gRPC로 통신해 외부 Secret을 가져와 파일로 마운트한다.
+
+따라서 Pod Identity의 앱 ServiceAccount 권한을 사용한다는 사실만으로 AWS API 소켓이 Backend Pod에서 생성된다고 판단하지 않는다. 현재 구조에서는 AWS 호출이 ASCP 측에서 발생하는 것으로 검토하되, **정확한 배포 버전의 Provider/Agent 네트워크·Endpoint·SG·DNS 및 직접 KMS API 필요 여부**는 Infra/Security가 확인한다. Backend 자체의 추가 AWS SDK 호출이 있다면 그 경로는 별도다. 실제 Secret mount/rotation/DB 연결은 아직 미검증이며 broad TCP443을 새로 허용하지 않는다.
+
+**현재 상태:** 의견 수령·정적 경로 대조만 완료. RDS 후보는 계속 REVIEW_ONLY_NOT_APPROVED, gitops_egress_approved=false; Draft·replicas0·Root 미등록·미배포·G5/G6 미승인. 다른 채팅에서 처리 중인 Infra/RDS 작업과 겹치지 않도록 이번 변경은 이 보안 인수 문서에만 한정한다.
+
 **서빈님 보안 피드백 대상, Draft PR #89 한정.** [Osaka NetworkPolicy 후보](networkpolicy-osaka-proposal.yaml)는 별도 제안 파일로, 현재 Argo Root/Application/Helm valueFiles/활성 Bootstrap에서 참조하지 않는다. 적용·병합·G5 실행·운영 리소스 변경을 승인하지 않는다.
 
 ## 2026-10-30 후속 Infra PR #38 업데이트 · HEAD f4f431f (이전 미해결 입력 정정)
@@ -9,7 +34,7 @@
 - **CNI 초기 허용 위험이 명시됨:** Infra addon `NETWORK_POLICY_ENFORCING_MODE=standard` 선언 및 foundation `security_contract.network_policy`에 `startup_default_allow=true`, `runtime_enforcement_proven=false`. 별도 새 정책의 실제 집행 근거는 아니고, 부트스트랩 시 노출 구간 수용/대안은 주희 Security 리뷰 필요. 강제로 strict 변경하지 않는다.
 - **RDS 후보 목적지 인수:** Foundation `security_contract.database_access`에 승인 입력 기준 DB subnet CIDR·Destination SG·Node SG·TCP 5432를 제공하고 `gitops_egress_approved=false`. **기존 Osaka NetworkPolicy는 의도대로 RDS5432 미허용**을 유지. 해당 목적지·SG 범위, 추가 PodIdentity/sidecar 통신 및 L3/L4 실제 경로를 서빈·주희 확인 전에는 규칙 추가 금지.
 - **교차 계약 검사 보강:** `tests/check_infra_delivery_handoff.py`와 `test_infra_pr38_handoff.py`는 새 Namespace 단일 Owner·PSA·Secret version·standard CNI·RDS 5432 인수 필드와 미검증 상태를 fail-closed 정적 검사. **원본 실제 AWS Output이 아니라 최신 Infra Draft 코드 기준의 synthetic input 검사**임을 유지. [Infra 최신 인수서](https://github.com/ktcloud4-SL/labbit-infra/blob/f4f431f6a45bbf42a3e8060ea49fca1f007110b8/runbooks/operations/aws-osaka-delivery-infra-readiness.md).
-- **미해결:** 주희 VAP 필요/정책·Admission/Allow-Deny, Web `Service80→Pod8080` CNI 포트 호환성, 진욱 common-app `Recreate`, RDS 실제 Egress/Secret/WSS/Fencing 및 G5 실행 GO. 여전히 Draft·Argo 미등록·Replica0·AWS 미적용.
+- **미해결:** VAP 추가 없이 PSA 유지 권고는 수령했으나 실제 Admission/Allow-Deny, Web `Service80→Pod8080` CNI 포트 호환성, 진욱 common-app `Recreate`, RDS 실제 Egress/Secret/WSS/Fencing 및 G5 실행 GO. 여전히 Draft·Argo 미등록·Replica0·AWS 미적용.
 
 ---
 
@@ -26,7 +51,7 @@
 ## 1. 보안 계약
 
 - **PSA:** Namespace `labbit`의 `enforce/warn/audit=restricted`, 세 가지 `*-version=v1.36`을 유지해야 한다. Local 현재 선언 `apps/local/namespace.yaml`을 참고 기준으로만 읽는다. Osaka 실제 Namespace가 같은 Admission 기준을 적용하는지 **Infra/Security Owner가 배포 전/후 직접 확인**한다. 이 제안은 Namespace를 만들거나 PSA를 변경하지 않는다.
-- **VAP:** 보안팀이 합의한 ValidatingAdmissionPolicy/Binding의 실제 적용범위·예외·failurePolicy를 별도로 인수한다. **현재 코드/자료만으로 Osaka에 활성화된 VAP 규칙을 입증할 수 없어 NOT VERIFIED**. 확인 없이 VAP를 신규 작성하거나 비활성화/완화하지 않는다. PSA와 VAP는 별개 Admission 계층이다.
+- **VAP:** 10/30 주희 회신의 **별도 VAP 추가 없이 PSA Restricted v1.36 유지 권고**를 현재 방향으로 인수한다. 기존 VAP/Binding을 삭제·완화하거나 실제 부재·집행 성공을 주장하지 않는다. Namespace/Sidecar를 포함한 실제 PSA Admission은 여전히 미검증이다.
 - **Workload Restricted 적합성:** Backend/Web 후보의 `runAsNonRoot: true`, `seccompProfile: RuntimeDefault`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`과 비루트 UID를 유지한다. Istio sidecar/추가 init/ephemeral 컨테이너도 실제 서버 측 dry-run Admission에서 검사한다. 이는 정적 값 검사일 뿐 EKS Admission 통과 증거가 아니다.
 - **NetworkPolicy:** Backend/Web 전용 4개 Ingress/Egress 정책. 정확한 `app.kubernetes.io/name=common-app`와 `app.kubernetes.io/instance=osaka-{backend,web}` Pod만 선택한다. Namespace 전체에 `podSelector: {}`를 걸지 않는다.
   - 두 앱의 Ingress: `istio-system`의 `istio=ingressgateway` Pod → TCP 8080 **만** 허용.
