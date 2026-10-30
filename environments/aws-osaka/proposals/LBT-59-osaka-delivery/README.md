@@ -14,6 +14,22 @@
 - **새 오프라인 CLI:** tests/check_infra_delivery_handoff.py는 승인된 담당자가 제공한 **비민감 foundation/bootstrap delivery_handoff JSON**과 미래 Backend/Web YAML의 SA 소유권·CSI 경로·Sidecar/Capacity/Recreate/역할/아직 비활성인 ALB·DNS·Argo 계약을 비교한다. 예시: python tests/check_infra_delivery_handoff.py --foundation sanitized-foundation.json --bootstrap sanitized-bootstrap.json --backend proposed-backend.yaml --web proposed-web.yaml
 - **판정 의미:** 현재 GitOps inert Draft values를 전달하면 **의도대로 MISMATCH**. 미래 합성 프로파일이 일치해도 CONTRACT_MATCH_NOT_DEPLOY_APPROVED, activation_authorized:false, aws_verified:false, g5_pass:false만 반환한다. 실제 Terraform state·원문 Secrets·credential·민감 전체 Outputs는 인수자료나 커밋에 포함 금지.
 - **회귀 검증:** tests/test_infra_pr38_handoff.py는 Infra PR #38 소스 형태를 고정한 **합성 fixture**, 현재 Draft의 의도된 불일치, SA/CSI/Node/Strategy/Worker/Argo·DNS 오류 거부 및 CLI 종료코드를 검사. Infra #38 HEAD가 바뀌면 이 스냅샷을 수동 재감사해야 하고, 다른 레포 PR을 CI에서 실시간 검증한 것은 아니다. 진욱님 공통 Chart Recreate 구현·Seoul 회귀와 실 AWS SA/Secret/ALB/Pod/Writer Fencing은 별도 Owner 승인·검증 대상.
+## 2026-10-30 · Infra PR38 비배포 후보 실제 Helm 렌더 (서빈 요청 / Sprint03 준비)
+
+**Source of contract:** [Infra Draft PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38), 확인된 head `8b2e38c38b14d56b2f3352efb7802b0c296ca516` (`capacity/workloads.json`, foundation/bootstrap `delivery_handoff`, Backend SA/SPC 선언). Output은 **Terraform 소스에 선언**된 것이며 `terraform apply/output`에서 취득한 실제 인프라 값이 아닙니다.
+
+| 결과 | 별도 후보 파일과 의도 | 아직 필요한 승인/실측 |
+| --- | --- | --- |
+| **READY: Backend SA owner** | [handoff-candidates/backend-handoff-values.yaml](./handoff-candidates/backend-handoff-values.yaml) `serviceAccount.create:false,name:osaka-backend`. Helm 실제 render는 Infra 소유 Backend SA **중복 리소스 생성하지 않음** | Infra Bootstrap의 실제 SA/Pod Identity 연결 존재, Owner/deletion 경계와 CSI 인증 확인 |
+| **READY: CSI filename contract** | Backend `secretFileMounts` CSI `secrets-store.csi.k8s.io`, `labbit-db-secret-provider`, mount `/var/secrets/labbit`, file alias `db-dsn`, `LABBIT_DATABASE_DSN_FILE` 일치 | 실제 Secret 원문 DSN 형식/권한·Rotation·CSI/ASCP/Pod Identity, Readiness/DNS/KMS 보호 실증 |
+| **READY: Scheduler/Sidecar/resources** | Backend·[Web 후보](./handoff-candidates/web-handoff-values.yaml) `nodeSelector labbit.io/node-role:service`, Sidecar inject+proxy resources, Backend request CPU1000m/memory384Mi/limit512Mi; Web resource는 Infra 계약 그대로 | 실제 Spot node label/taint/Pod allocatable·Proxy 리소스, AWS cluster 안정성·Node peak 예비 용량 |
+| **PENDING CHART: Recreate** | Backend 후보 `deploymentStrategy.type: Recreate` **의도값만 반영**; 현재 공통 `charts/common-app/templates/deployment.yaml`은 strategy를 렌더하지 않음. CI가 `PENDING: ...`라고 표시 | **진욱님 공통 Chart 선택형 지원 PR + 서울 기본 RollingUpdate 회귀** 후 최신 Helm 렌더에서 `spec.strategy.type == Recreate` 확인 |
+| **PENDING ACTUAL OUTPUT** | `replicaCount:0` 유지, `LABBIT_RUNTIME_ROLES=api,realtime` (Worker OFF), 기존 미승인 이미지와 `.invalid` Origin 유지. Argo `valueFiles`는 **기존 `values/*-values.yaml`**만 참조 | 실제 EKS/Region·Pod Identity/SA·DB/Replica·KMS/Secret·ALB ACM/WAF·Istio Gateway CRD·TLS/Origin·approved image tag/revision/Argo Cluster·Fencing/Single Writer·G5 운영 승인 |
+
+**렌더 방식:** [GitHub Actions QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40981600418)는 별도 후보를 `helm lint` 및 `helm template` 하며 [`verify_handoff_candidate_render.py`](./tests/verify_handoff_candidate_render.py)로 Backend ServiceAccount 미생성, CSI Volume/Mount, Pod Annotation·NodeSelector, resources, Worker OFF 및 `replicaCount:0`를 실제 출력 기준으로 확인한다. 후보는 Root/App 등록과 분리되어 실제 Pod·ArgoSync를 발생시키지 않음. 동일 HEAD [QA #40981600418](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40981600418) **254/254 pytest PASS + Helm 후보 렌더 성공 / Recreate PENDING**, [Structure #40981600395](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40981600395) PASS. **각 CI는 해당 커밋의 성공 기록**이며 후속 commit은 새로운 HEAD CI로 다시 확인해야 함.
+
+**다음 인수 절차:** 진욱님 Recreate 공통 Chart 변경을 실제 GitHub PR로 받으면 서울 기본 Strategy 회귀 → Candidate Backend `spec.strategy` 렌더 확인 → 별도 승인된 Activation 변경 PR에서만 실제 Output 바인딩/replica·Origin·Image·Argo Root/Sync/Worker/Route53 작업 논의. 조건이 미충족이면 Draft 비배포 유지. **Infra PR #38·GitOps PR #89 Merge/Apply/Sync 승인으로 해석 금지**.
+
 > **NOT DEPLOYABLE — DRAFT / REVIEW ONLY**. This proposal lives under `environments/aws-osaka/proposals/` to comply with the repository's five top-level directories. It is **not** under the active `apps/aws-seoul` Root-App, and there is no registered `apps/aws-osaka` Root-App. Never register, sync, or promote it to active manifests before separate G5 authorization.
 
 ## 2026-10-29 오후 · S2 Control-only 14개 요청 매트릭스 (현재 QA 기준)
