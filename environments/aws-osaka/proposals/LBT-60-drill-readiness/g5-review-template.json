@@ -71,6 +71,8 @@
   },
   "cost_cleanup": {
     "estimated_cost_krw": null,
+    "remaining_approved_budget_krw": null,
+    "budget_review_evidence_ref": null,
     "planned_hours": null,
     "cleanup_owner": null,
     "cleanup_targets": []
