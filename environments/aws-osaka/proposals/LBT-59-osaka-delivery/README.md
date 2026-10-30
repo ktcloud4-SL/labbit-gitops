@@ -8,6 +8,13 @@
 - [PR #38 보안·DSN 실제 소스 교차검토 및 G5 No-Go/담당자 표](handoff/infra-pr38-security-crosscheck-20261030.md). **Infra PR #38/Chart/Argo/Seoul/AWS는 이번 작업에서 변경하지 않음.**
 
 
+## 2026-10-30 · 회신 전 추가 보안 감사 — RFC1918 오탐 차단 · CI 396
+
+- **재검토에서 발견한 검증 결함:** Python `ipaddress.is_private`는 RFC1918 VPC 사설 대역만 뜻하지 않으며, `127.0.0.0/24`·`169.254.0.0/24`·`192.0.2.0/24` 등에서도 True가 될 수 있다. 이 값을 RDS subnet 근거로 인정하지 않도록 [Output 기반 후보 생성기](tests/prepare_rds_egress_review.py)와 [Infra↔GitOps 계약 검사](tests/check_infra_delivery_handoff.py) **둘 다 RFC1918 대역 완전 포함 검사로 변경**.
+- **추가 검증:** 중복·중첩 subnet, 잘못된 SG ID 문자열을 기존 인수 단계에서도 차단. RFC1918 10/8·172.16/12·192.168/16 정상 예제와 루프백·링크로컬·TEST-NET·예약/중복/비정상 SG 반례를 회귀 테스트로 추가.
+- **결과:** [PR #89 최신 Helm CI #41019654527](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41019654527) **396 pytest + 7 subtests PASS**, [Structure #41019654511](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41019654511) SUCCESS. 테스트 증가분 **18개**는 합성 입력 테스트로 실 RDS/NetworkPolicy 집행 검증 아님. `PENDING_CNI_PORT_PARITY`/`PENDING_CHART` 유지.
+- **미증명:** RFC1918 대역이라도 실제 **승인된 Osaka VPC/DB subnet**에 속한다는 검증, 실제 SG/Route/NACL/EKS CNI/Secret/DB Auth/TLS 및 단일 Writer/Fencing은 별도 Infra+Security 인수 후 실환경 검증 필요. 기존 4개 Osaka NP에 RDS5432 허용 추가 없음, AWS/Argo/Root/기존 values/공통 Chart 불변.
+
 ## 2026-10-30 · 서빈님 RDS5432 최소 Egress 요청 — Review JSON만 구현
 
 - **기존 완료 재확인:** Infra 단일 소유 Namespace 생성·Restricted v1.36 PSA 라벨, GitOps Namespace 미등록/Apply·Prune 금지, Backend SA `osaka-backend`/SPC `labbit-db-secret-provider`/CSI `db-dsn` 정적 일치. AWS 실제 적용/Secret mount 검증과 분리.
