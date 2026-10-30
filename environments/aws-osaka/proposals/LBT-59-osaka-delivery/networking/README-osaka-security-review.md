@@ -34,3 +34,22 @@
 공식 문서: [EKS VPC CNI 정책/초기 enforcing mode](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html) · [EKS NetworkPolicy 제한](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html) · [Kubernetes NetworkPolicy additive 규칙](https://kubernetes.io/docs/concepts/services-networking/network-policies/). Infra Owner 소스: [PR #38 보안 handoff](https://github.com/ktcloud4-SL/labbit-infra/blob/feat/LBT-57-osaka-pre-g5/runbooks/security/aws-osaka-security-handoff.md).
 
 **참고:** Local 원본 `platform/03-security/networkpolicy/local/{ingress,egress}.yaml`, 2026-10-16 보안 문서, Infra Draft #38, LBT-111(Seoul Allow/Deny 별도 실측 경계), LBT-59·60.
+
+
+## 4. 2026-10-30 Jira/RACI 확인: 승인·구현·검증 Owner를 구분
+
+**실행 SSOT:** [Jira](https://samsunglions.atlassian.net/jira/software/projects/LBT/boards/100). **역할 SSOT:** [Confluence Ownership & Decision Rights(10/27 7인 체제)](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19497282). 과거 LBT-39/109/111의 오지은 Assignee는 **완료 당시 이력**이며 현재 Osaka Security 실무 호출 대상이 아니다. Security 미완료는 **이주희** 인수.
+
+| 결정·검증 항목 | 실제 담당(Owner) | 희철 범위와 다음 인수 |
+| --- | --- | --- |
+| Osaka Infra `helm_release.backend_contract.create_namespace` 및 최초 Pod Admission 전에 Restricted 라벨 설정 순서, `backend_namespace=labbit` 입력, EKS 실제 생성 토폴로지 | **백서빈** (LBT-57 Infra/Data) 실행/출력, **이주희** Security 기준 검토. 이진욱은 기존 GitOps/Chart 연결 자문 | 희철은 별도 `namespace-osaka-proposal.yaml`·드리프트 정적 검사 제공, 실제 소유권·생성 순서 합의 전 Activation 금지 |
+| PSA Restricted v1.36, VAP 적용 필요 여부/정확한 정책 및 Binding/거부 증거, Security 최소 허용·차단 정책 검토 | **이주희** (Security Owner, LBT-40 인수). LBT-39/109 과거 Assignee 오지은은 현재 실행 조직 제외 | 희철은 Delivery에서 Namespace/Workload값 유지·검사 작성, 주희 결정 없이 신규 VAP/예외 생성 금지 |
+| Osaka VPC CNI `enableNetworkPolicy`, enforcement mode·CNI/Node/Pod Identity·RDS/SG 최소 목적지·Output | **백서빈** (LBT-57 Infra). 정책 집행/Allow-Deny Acceptance 기준은 **이주희** | 희철은 현재 정책 source/Pod Label 검증, 실제 적용 전 Infra/Security 함께 합의. 5432 및 다른 필요한 egress는 검토 전 미허용 |
+| Osaka App NetworkPolicy 비배포 후보·서비스 호스트/포트·라우팅/Argo 인수 및 DR Delivery | **희철** (LBT-59). Security 검토는 주희, Infra 출력은 서빈 | 본 Draft에서만 구현·테스트. 0 replicas/미등록 유지 |
+| 공통 `common-app` Chart 변경, Web 포트 변경 시 Seoul/Local 회귀, Backend 선택형 Recreate | **이진욱** (Seoul Delivery/GitOps Chart Owner, 1회 인계/리뷰). Osaka 후보 변경 자체는 희철 책임 | 공통 Chart 직접 수정 금지; Osaka-only values/VS 수정 가능성도 진욱 영향 검토 후 승인 |
+| G5/G6 GO/No-Go·유료 실행·비용 승인 | **광근** PM/Ops 조율, **최종 G5/G6 Approver/DRI 미지정** (Confluence) | 희철/서빈 Jira Assignee가 자동으로 실행 승인자가 되는 것은 아님 |
+
+**신규 발견: AWS VPC CNI Service 포트 계약 검토(HOLD).** 현재 Osaka Web의 `Service.port=80`, `Service.targetPort=8080`, `Pod.containerPort=8080`은 일반 Kubernetes 매핑으로서는 유효하지만, AWS VPC CNI NetworkPolicy [EKS 공식 제한사항](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html)과 [CNI 공식 FAQ](https://aws.github.io/amazon-vpc-cni-k8s/docs/network-policy-faq.html)는 네트워크 정책 환경에서 **Service port와 container port 일치**를 요구한다. 따라서 실제 Osaka에서 이미 장애가 난 것이라고 주장하지 않되, **주희(Security NP)와 진욱(Chart/Web)·희철(Osaka Delivery)**이 승인 전 검증/조정할 **PENDING_CNI_PORT_PARITY**로 명시한다. `tests/check_vpc_cni_service_port.py`를 기본/후보 Helm 렌더 CI 양쪽에 추가하여 이 경고를 자동 출력한다. Web을 8080으로 변경하려면 Osaka-specific values, VirtualService destination, 렌더 검증, Seoul/Local 영향·Ingress Gateway routing을 함께 검토해야 한다. 이 PR에서 임의로 공통 Chart 또는 운영값을 바꾸지 않는다.
+
+**증거 해석:** VPC CNI `enableNetworkPolicy=true` 선언만으로 정책 집행은 증명되지 않는다. AWS 공식 [시작 시 집행 설정](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html)은 `standard`에서 정책 준비 전 일시적 기본 허용, `strict`에서 기본 차단 및 CoreDNS 등 선행 Policy 필요를 구분한다. Kubernetes NetworkPolicy는 기본 **허용 규칙 합집합**이므로 Web→Backend가 실제 막히는지 운영 환경에서 다른 정책과 겹쳐 점검해야 한다. 실제 CNI/PolicyEndpoint·Gateway label/Service/Pod·앱 동작·Allow/Deny 실측은 **주희 + 서빈**의 운영 인수 이후, 희철의 Delivery 확인으로 이어진다.
+
