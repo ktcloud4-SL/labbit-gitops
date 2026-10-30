@@ -1,0 +1,150 @@
+"""LBT-59 read-only cross-PR intake gate: official GitOps #96 versus Infra #38.
+
+Read sanitized file snapshots only. Does not import AWS/Kubernetes clients, write
+to the repo, deploy, authorize G5 or establish evidence that any resource exists.
+A clear input contract does NOT imply real EKS/PodIdentity/CSI acceptance.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import yaml
+
+
+def _obj(x):
+    return x if isinstance(x, dict) else {}
+
+
+def _get(root, *keys):
+    for k in keys:
+        root = _obj(root).get(k)
+    return root
+
+
+def _unwrap(x):
+    if isinstance(x, dict) and "delivery_handoff" in x:
+        return _get(x, "delivery_handoff", "value")
+    return x
+
+
+def check(backend, web, backend_app, web_app, infra_handoff,
+          infra_backend_chart, gitops_namespace_present, gitops_spc_present):
+    """Return a never-approved review result; all code paths are non-deploying."""
+    problems = []
+    reviews = []
+    infra = _obj(_unwrap(infra_handoff))
+
+    def want(label, got, expected):
+        if type(got) is not type(expected) or got != expected:
+            problems.append(label)
+
+    for name, v in (("backend", backend), ("web", web)):
+        want(name + ".replicaCount", _get(v, "replicaCount"), 0)
+        want(name + ".service.port", _get(v, "service", "port"), 8080)
+        want(name + ".service.targetPort", _get(v, "service", "targetPort"), 8080)
+        want(name + ".serviceAccount.create", _get(v, "serviceAccount", "create"), True)
+        want(name + ".serviceAccount.name", _get(v, "serviceAccount", "name"), name)
+
+    want("backend.strategy", _get(backend, "strategy"), {"type": "Recreate"})
+    if isinstance(web, dict) and "strategy" in web:
+        problems.append("web.strategy.must_remain_default")
+    if _get(backend, "deploymentStrategy") is not None:
+        problems.append("backend.legacy_strategy_key")
+    want("backend.metrics.serviceMonitor.enabled",
+         _get(backend, "metrics", "serviceMonitor", "enabled"), False)
+    env = backend.get("env") if isinstance(backend, dict) else None
+    if not isinstance(env, list) or any(not isinstance(x, dict) for x in env):
+        problems.append("backend.env")
+    else:
+        entries = [x for x in env if x.get("name") == "OTEL_TRACES_EXPORTER"]
+        if len(entries) != 1 or entries[0].get("value") != "none":
+            problems.append("backend.OTEL_TRACES_EXPORTER")
+        if any(x.get("name") == "LABBIT_RUNTIME_ROLES" and
+               ("worker" in str(x.get("value")) or "preview" in str(x.get("value")))
+               for x in env):
+            problems.append("backend.worker_preview_roles")
+
+    for name, app in (("backend", backend_app), ("web", web_app)):
+        want(name + ".argo.name", _get(app, "metadata", "name"), name)
+        want(name + ".argo.destination.namespace",
+             _get(app, "spec", "destination", "namespace"), "labbit")
+        want(name + ".argo.chart", _get(app, "spec", "source", "path"), "charts/common-app")
+        helm = _obj(_get(app, "spec", "source", "helm"))
+        want(name + ".argo.releaseName", helm.get("releaseName", name), name)
+        paths = helm.get("valueFiles")
+        if not isinstance(paths, list) or len(paths) != 1 or paths[0] != (
+                "../../environments/aws-osaka/apps/" + name + "-values.yaml"):
+            problems.append(name + ".argo.valueFiles")
+        opts = _get(app, "spec", "syncPolicy", "syncOptions") or []
+        if not isinstance(opts, list):
+            problems.append(name + ".argo.syncOptions")
+        elif any(str(opt).lower().startswith("createnamespace=true") for opt in opts):
+            problems.append(name + ".argo.CreateNamespace_conflicts_with_infra_owner")
+        if _get(app, "spec", "syncPolicy", "automated") is not None:
+            problems.append(name + ".argo.automated_sync_unreviewed")
+
+    # Infra still owns Namespace/SPC and owns only PodIdentity trust after
+    # the explicit owner decision. At this moment old PR38 still creates SA.
+    want("infra.namespace", infra.get("namespace"), "labbit")
+    want("infra.service_account", infra.get("service_account"), "backend")
+    want("infra.secret_provider_class", infra.get("secret_provider_class"),
+         "labbit-db-secret-provider")
+    want("infra.namespace_owner", _get(infra, "namespace_security", "owner"),
+         "infra-bootstrap")
+    if "kind: ServiceAccount" in infra_backend_chart:
+        problems.append("infra.backend_contract.creates_duplicate_service_account")
+    if "kind: SecretProviderClass" not in infra_backend_chart:
+        problems.append("infra.backend_contract.missing_infra_owned_spc")
+
+    if gitops_namespace_present:
+        problems.append("gitops.root_app.includes_infra_owned_namespace")
+    if gitops_spc_present:
+        reviews.append(
+            "GitOps SPC source exists outside root; keep unregistered and remove "
+            "or explicitly exclude before activation (Infra owns SPC)."
+        )
+    if _get(infra, "app_sync_configured") is True:
+        problems.append("infra.app_sync_configured_unreviewed")
+
+    return {
+        "status": "OWNER_CONTRACT_HOLD" if problems else "INPUT_CONTRACT_ONLY_NOT_G5_GO",
+        "contract": "LBT-59-PR96-PR38-OFFLINE/v1",
+        "activation_authorized": False,
+        "g5_go": False,
+        "aws_or_eks_verified": False,
+        "pod_identity_verified": False,
+        "spc_mount_verified": False,
+        "problems": sorted(set(problems)),
+        "review_notes": reviews,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("backend", "web", "backend-app", "web-app", "infra-handoff",
+                 "infra-backend-chart", "official-app-directory", "official-spc-path"):
+        parser.add_argument("--" + name, required=True, type=Path)
+    args = vars(parser.parse_args())
+    try:
+        def read_yaml(name):
+            return yaml.safe_load(args[name].read_text(encoding="utf-8"))
+        result = check(read_yaml("backend"), read_yaml("web"),
+                       read_yaml("backend_app"), read_yaml("web_app"),
+                       json.loads(args["infra_handoff"].read_text(encoding="utf-8")),
+                       args["infra_backend_chart"].read_text(encoding="utf-8"),
+                       (args["official_app_directory"] / "namespace.yaml").exists(),
+                       args["official_spc_path"].exists())
+    except (OSError, UnicodeError, ValueError, yaml.YAMLError):
+        result = {
+            "status": "INVALID_INPUT", "activation_authorized": False,
+            "g5_go": False, "aws_or_eks_verified": False,
+            "problems": ["input.unreadable_or_invalid"], "review_notes": [],
+        }
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    raise SystemExit(0 if result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO" else 2)
+
+
+if __name__ == "__main__":
+    main()
