@@ -1,0 +1,161 @@
+"""Offline source-level regression of #89's remaining agreed-name migration.
+
+Never reaches #96 branch or a real cluster. Contrasts local inert YAML
+with agreed names and exact selector/route relationships, not deployment.
+"""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+import yaml
+
+from check_owner_agreed_candidate_drift import ROOT, inspect
+
+SCRIPT = ROOT / "tests/check_owner_agreed_candidate_drift.py"
+
+
+def copy_candidate(tmp_path):
+    for area in ("handoff-candidates", "argocd", "networking"):
+        shutil.copytree(ROOT / area, tmp_path / area)
+    return tmp_path
+
+
+def load(p):
+    return yaml.safe_load(p.read_text(encoding="utf-8"))
+
+
+def save(p, obj):
+    p.write_text(yaml.safe_dump(obj, sort_keys=False), encoding="utf-8")
+
+
+def align_synthetic_copy(tmp_path):
+    root = copy_candidate(tmp_path)
+    for name in ("backend", "web"):
+        value_path = root / "handoff-candidates" / f"{name}-handoff-values.yaml"
+        data = load(value_path)
+        data["serviceAccount"] = {"create": True, "name": name}
+        if name == "backend":
+            data["strategy"] = {"type": "Recreate"}
+            data.pop("deploymentStrategy", None)
+        save(value_path, data)
+        app_path = root / "argocd" / f"{name}-application.yaml"
+        app = load(app_path)
+        app["metadata"]["name"] = name
+        save(app_path, app)
+    policy_path = root / "networking/networkpolicy-osaka-proposal.yaml"
+    policies = list(yaml.safe_load_all(policy_path.read_text(encoding="utf-8")))
+    for p in policies:
+        instance = p["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/instance"]
+        assert instance.startswith("osaka-")
+        p["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/instance"] = instance[len("osaka-"):]
+    policy_path.write_text(yaml.safe_dump_all(policies, sort_keys=False), encoding="utf-8")
+    for filename in ("virtualservice-proposal.yaml",
+                     "virtualservice-control-only-proposal.yaml"):
+        f = root / "networking" / filename
+        src = f.read_text(encoding="utf-8")
+        assert "osaka-backend.labbit.svc.cluster.local" in src
+        src = src.replace("osaka-backend.labbit.svc.cluster.local",
+                          "backend.labbit.svc.cluster.local")
+        src = src.replace("osaka-web.labbit.svc.cluster.local",
+                          "web.labbit.svc.cluster.local")
+        f.write_text(src, encoding="utf-8")
+    return root
+
+
+def test_actual_legacy_candidates_are_flagged_hold_not_silently_ready():
+    result = inspect(ROOT)
+    assert result["status"] == "HOLD_CANDIDATE_MIGRATION"
+    for key in (
+        "handoff.backend.serviceAccount.create",
+        "handoff.backend.serviceAccount.name",
+        "handoff.web.serviceAccount.name",
+        "handoff.backend.strategy",
+        "handoff.backend.legacy_deploymentStrategy",
+        "argo.backend.name",
+        "argo.web.name",
+        "networkpolicy.osaka-backend-ingress.podSelector.instance",
+        "networkpolicy.osaka-web-egress.podSelector.instance",
+        "virtualservice.0.route_destinations",
+        "virtualservice.1.route_destinations",
+    ):
+        assert key in result["mismatches"], (key, result)
+    assert result["g5_go"] is False
+    assert result["official_pr96_combined_render_checked"] is False
+
+
+def test_synthetic_owner_aligned_copy_only_source_consistent(tmp_path):
+    result = inspect(align_synthetic_copy(tmp_path))
+    assert result["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    assert result["mismatches"] == []
+    assert result["activation_authorized"] is False
+    assert result["g5_go"] is False
+    assert result["actual_aws_checked"] is False
+    assert result["official_pr96_combined_render_checked"] is False
+
+
+@pytest.mark.parametrize(("filepart", "mutator", "expected"), [
+    ("handoff-candidates/backend-handoff-values.yaml",
+     lambda x: x.update({"replicaCount": 1}), "handoff.backend.replicaCount"),
+    ("handoff-candidates/backend-handoff-values.yaml",
+     lambda x: x["serviceAccount"].update({"name": "osaka-backend"}),
+     "handoff.backend.serviceAccount.name"),
+    ("handoff-candidates/backend-handoff-values.yaml",
+     lambda x: x.update({"deploymentStrategy": {"type": "Recreate"}}),
+     "handoff.backend.legacy_deploymentStrategy"),
+    ("handoff-candidates/web-handoff-values.yaml",
+     lambda x: x["service"].update({"port": 80}), "handoff.web.service.port"),
+    ("handoff-candidates/web-handoff-values.yaml",
+     lambda x: x.update({"strategy": {"type": "Recreate"}}),
+     "handoff.web.unreviewed_strategy"),
+    ("argocd/backend-application.yaml",
+     lambda x: x["spec"].update({"syncPolicy": {"automated": {}}}),
+     "argo.backend.syncPolicy.must_be_absent"),
+    ("argocd/backend-application.yaml",
+     lambda x: x["spec"]["source"].update({"targetRevision": "main"}),
+     "argo.backend.targetRevision.not_inert"),
+])
+def test_synthetic_integrated_contract_regressions_hold(tmp_path, filepart, mutator, expected):
+    root = align_synthetic_copy(tmp_path)
+    path = root / filepart
+    doc = load(path)
+    mutator(doc)
+    save(path, doc)
+    result = inspect(root)
+    assert result["status"] == "HOLD_CANDIDATE_MIGRATION"
+    assert expected in result["mismatches"]
+    assert result["activation_authorized"] is False
+
+
+def test_mismatched_np_selector_and_vs_route_are_hard_mismatches(tmp_path):
+    root = align_synthetic_copy(tmp_path)
+    path = root / "networking/networkpolicy-osaka-proposal.yaml"
+    docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+    docs[0]["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/instance"] = "osaka-backend"
+    path.write_text(yaml.safe_dump_all(docs), encoding="utf-8")
+    vs_file = root / "networking/virtualservice-proposal.yaml"
+    vs = load(vs_file)
+    vs["spec"]["http"][-1]["route"][0]["destination"]["host"] = "osaka-web.labbit.svc.cluster.local"
+    save(vs_file, vs)
+    result = inspect(root)
+    assert "networkpolicy.osaka-backend-ingress.podSelector.instance" in result["mismatches"]
+    assert "virtualservice.0.route_destinations" in result["mismatches"]
+
+
+def test_missing_source_is_invalid_not_complete(tmp_path):
+    root = copy_candidate(tmp_path)
+    (root / "networking/virtualservice-proposal.yaml").unlink()
+    result = inspect(root)
+    assert result["status"] == "INVALID_SOURCE"
+    assert result["g5_go"] is False
+
+
+def test_cli_on_real_proposal_has_expected_hold_exit2():
+    run = subprocess.run([sys.executable, str(SCRIPT), "--root", str(ROOT)],
+                         text=True, capture_output=True)
+    assert run.returncode == 2, run.stderr
+    data = json.loads(run.stdout)
+    assert data["status"] == "HOLD_CANDIDATE_MIGRATION"
+    assert data["activation_authorized"] is False
