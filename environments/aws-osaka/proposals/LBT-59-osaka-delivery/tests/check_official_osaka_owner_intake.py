@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -48,6 +49,18 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         want(name + ".serviceAccount.create", _get(v, "serviceAccount", "create"), True)
         want(name + ".serviceAccount.name", _get(v, "serviceAccount", "name"), name)
 
+    # Source-only parity to reviewed Seoul workloads and published image UID.
+    # Actual image permissions and admission still need runtime evidence.
+    for name, v, uid in (("backend", backend, 100), ("web", web, 101)):
+        want(name + ".securityContext.runAsUser",
+             _get(v, "securityContext", "runAsUser"), uid)
+        want(name + ".securityContext.runAsGroup",
+             _get(v, "securityContext", "runAsGroup"), 101)
+        want(name + ".podSecurityContext.runAsNonRoot",
+             _get(v, "podSecurityContext", "runAsNonRoot"), True)
+        want(name + ".securityContext.allowPrivilegeEscalation",
+             _get(v, "securityContext", "allowPrivilegeEscalation"), False)
+
     want("backend.strategy", _get(backend, "strategy"), {"type": "Recreate"})
     if isinstance(web, dict) and "strategy" in web:
         problems.append("web.strategy.must_remain_default")
@@ -62,10 +75,23 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         entries = [x for x in env if x.get("name") == "OTEL_TRACES_EXPORTER"]
         if len(entries) != 1 or entries[0].get("value") != "none":
             problems.append("backend.OTEL_TRACES_EXPORTER")
-        if any(x.get("name") == "LABBIT_RUNTIME_ROLES" and
-               ("worker" in str(x.get("value")) or "preview" in str(x.get("value")))
-               for x in env):
-            problems.append("backend.worker_preview_roles")
+        roles = [x for x in env if x.get("name") == "LABBIT_RUNTIME_ROLES"]
+        if len(roles) != 1 or roles[0].get("value") != "api,realtime":
+            problems.append("backend.LABBIT_RUNTIME_ROLES.api_realtime_only")
+        origins = [x.get("value") for x in env if x.get("name") == "LABBIT_PUBLIC_ORIGIN"]
+        if len(origins) != 1 or not isinstance(origins[0], str):
+            problems.append("backend.LABBIT_PUBLIC_ORIGIN")
+        else:
+            try:
+                url = urlsplit(origins[0])
+                hostname = (url.hostname or "").lower()
+                if (url.scheme != "https" or not hostname or url.username is not None
+                        or url.password is not None or url.path not in ("", "/")
+                        or url.query or url.fragment or hostname in ("localhost", "example.com")
+                        or hostname.endswith((".invalid", ".test", ".example", ".local"))):
+                    problems.append("backend.LABBIT_PUBLIC_ORIGIN")
+            except ValueError:
+                problems.append("backend.LABBIT_PUBLIC_ORIGIN")
 
     for name, app in (("backend", backend_app), ("web", web_app)):
         want(name + ".argo.name", _get(app, "metadata", "name"), name)
