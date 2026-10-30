@@ -42,7 +42,13 @@ def check(foundation, bootstrap, backend, web):
             return [label + ".not_object"]
 
     equals("region", f.get("region"), "ap-northeast-3")
+    # Missing values must not compare as equal (None == None). In particular,
+    # absent cluster names in both roots are not an approved cluster handoff.
     for key in ("cluster_name", "namespace", "service_account"):
+        for root, doc in (("foundation", f), ("bootstrap", b)):
+            value = doc.get(key)
+            if not isinstance(value, str) or not value.strip():
+                issues.append(root + ".required_" + key)
         equals("cross_root." + key, b.get(key), f.get(key))
     equals("foundation.namespace", f.get("namespace"), "labbit")
     equals("foundation.service_account", f.get("service_account"), "osaka-backend")
@@ -71,34 +77,55 @@ def check(foundation, bootstrap, backend, web):
         equals(name + ".replicas", values.get("replicaCount"), 1)
         equals(name + ".node_selector", values.get("nodeSelector"),
                {"labbit.io/node-role": "service"})
-        equals(name + ".resources", values.get("resources"), target.get("resources"))
+        required_resources = target.get("resources")
+        actual_resources = values.get("resources")
+        if not isinstance(required_resources, dict) or not required_resources:
+            issues.append("capacity.workloads." + name + ".resources")
+        if not isinstance(actual_resources, dict) or not actual_resources:
+            issues.append(name + ".required_resources")
+        equals(name + ".resources", actual_resources, required_resources)
+        target_annotations = target.get("podAnnotations")
+        actual_annotations = values.get("podAnnotations")
+        if not isinstance(target_annotations, dict):
+            issues.append("capacity.workloads." + name + ".pod_annotations")
+            target_annotations = {}
+        if not isinstance(actual_annotations, dict):
+            issues.append(name + ".required_pod_annotations")
+            actual_annotations = {}
         for attr in ("sidecar.istio.io/inject", "sidecar.istio.io/proxyCPU",
                      "sidecar.istio.io/proxyMemory", "sidecar.istio.io/proxyMemoryLimit"):
+            if not isinstance(target_annotations.get(attr), str) or not target_annotations.get(attr):
+                issues.append("capacity.workloads." + name + ".pod_annotations." + attr)
             equals(name + ".pod_annotations." + attr,
-                   (values.get("podAnnotations") or {}).get(attr),
-                   (target.get("podAnnotations") or {}).get(attr))
+                   actual_annotations.get(attr), target_annotations.get(attr))
+        service_account = values.get("serviceAccount")
+        if not isinstance(service_account, dict):
+            issues.append(name + ".required_service_account")
+            service_account = {}
         equals(name + ".service_account_name",
-               (values.get("serviceAccount") or {}).get("name"),
-               "osaka-" + name)
+               service_account.get("name"), "osaka-" + name)
         if name == "backend":
             equals(name + ".service_account_create",
-                   (values.get("serviceAccount") or {}).get("create"), False)
+                   service_account.get("create"), False)
         # Infra owns *only* Backend ServiceAccount; Web stays Delivery-owned.
         else:
             equals(name + ".service_account_create",
-                   (values.get("serviceAccount") or {}).get("create"), True)
+                   service_account.get("create"), True)
 
     equals("backend.recreate", backend.get("deploymentStrategy"), {"type": "Recreate"})
     env = backend.get("env") or []
-    if not isinstance(env, list) or any(not isinstance(x, dict) for x in env):
+    if not isinstance(env, list) or any(
+        not isinstance(x, dict) or not isinstance(x.get("name"), str)
+        for x in env
+    ):
         issues.append("backend.env")
     else:
-        named = [x.get("name") for x in env]
+        named = [x["name"] for x in env]
         if len(named) != len(set(named)):
             issues.append("backend.duplicate_env")
-        values = {x.get("name"): x.get("value") for x in env}
-        equals("backend.roles", values.get("LABBIT_RUNTIME_ROLES"), "api,realtime")
-        equals("backend.dsn_env", values.get("LABBIT_DATABASE_DSN_FILE"), DSN_PATH)
+        env_values = {x["name"]: x.get("value") for x in env}
+        equals("backend.roles", env_values.get("LABBIT_RUNTIME_ROLES"), "api,realtime")
+        equals("backend.dsn_env", env_values.get("LABBIT_DATABASE_DSN_FILE"), DSN_PATH)
 
     mounts = backend.get("secretFileMounts")
     if not isinstance(mounts, list) or len(mounts) != 1 or not isinstance(mounts[0], dict):
@@ -113,8 +140,11 @@ def check(foundation, bootstrap, backend, web):
         else:
             equals("backend.csi_driver", csi.get("driver"), "secrets-store.csi.k8s.io")
             equals("backend.csi_read_only", csi.get("readOnly"), True)
-            equals("backend.csi_spc",
-                   (csi.get("volumeAttributes") or {}).get("secretProviderClass"), SPC)
+            attrs = csi.get("volumeAttributes")
+            if not isinstance(attrs, dict):
+                issues.append("backend.csi_volume_attributes")
+                attrs = {}
+            equals("backend.csi_spc", attrs.get("secretProviderClass"), SPC)
     equals("web.secret_mounts", web.get("secretFileMounts"), [])
     return sorted(set(issues))
 
