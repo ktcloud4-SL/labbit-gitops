@@ -1,5 +1,4 @@
 """Non-cloud LBT-60 gate preflight regression / mutation checks."""
-from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
@@ -21,18 +20,18 @@ def complete():
     for name in CHECKPOINTS:
         doc["checkpoints"][name] = {
             "state": "EVIDENCED", "owner": "fixture-reviewer",
-            "evidence_ref": "https://example.invalid/review-only-fixture"
+            "evidence_ref": "https://github.com/ktcloud4-SL/labbit-gitops/pull/95"
         }
     for k in doc["measurement_plan"]:
         doc["measurement_plan"][k] = "explicit fixture definition for manual owner review"
     doc["cost_cleanup"] = {
         "estimated_cost_krw": 100, "remaining_approved_budget_krw": 1000,
-        "budget_review_evidence_ref": "https://example.invalid/budget-fixture",
+        "budget_review_evidence_ref": "https://github.com/ktcloud4-SL/labbit-gitops/pull/95",
         "planned_hours": 1,
         "cleanup_owner": "fixture-cleanup-reviewer",
         "cleanup_targets": ["fixture-resource-not-a-real-ARN"],
     }
-    doc["known_risks_evidence_ref"] = "https://example.invalid/fixture"
+    doc["known_risks_evidence_ref"] = "https://github.com/ktcloud4-SL/labbit-gitops/pull/95"
     return doc
 
 
@@ -50,6 +49,60 @@ class TestG5InertPreflight(unittest.TestCase):
         self.assertEqual(status, "INPUT_COMPLETE_NOT_GATE_GO")
         self.assertEqual(missing, [])
         self.assertEqual(unsafe, [])
+
+    def test_obvious_placeholder_metadata_never_counts_as_complete(self):
+        for field, value in (
+            ("rto_start_event", "REPLACE_WITH_REAL_START"),
+            ("rto_end_event", "TBD later"),
+            ("rpo_method_and_data_markers", "예시-미정"),
+            ("failure_stop_rule", "PENDING approval"),
+        ):
+            with self.subTest(field=field):
+                doc = complete()
+                doc["measurement_plan"][field] = value
+                self.assertIn("measurement_plan." + field, review(doc)[1])
+
+    def test_synthetic_or_unsafe_evidence_url_holds(self):
+        for url in (
+            "https://example.invalid/fake",
+            "https://example.com/reference",
+            "https://localhost/evidence",
+            "https://127.0.0.1/evidence",
+            "http://github.com/evidence",
+            "https://fixture.test/evidence",
+            "https://user:password@github.com/record",
+            "REPLACE_WITH_REAL_URL",
+            "https://github.com/a b",
+        ):
+            with self.subTest(url=url):
+                doc = complete()
+                doc["checkpoints"]["seoul_g4_baseline"]["evidence_ref"] = url
+                self.assertIn("checkpoints.seoul_g4_baseline.evidence_ref", review(doc)[1])
+
+    def test_budget_and_known_risk_urls_are_not_exempt(self):
+        for field, section in (
+            ("budget_review_evidence_ref", "cost_cleanup"),
+            ("known_risks_evidence_ref", None),
+        ):
+            with self.subTest(field=field):
+                doc = complete()
+                if section:
+                    doc[section][field] = "https://example.invalid/synthetic"
+                    expected = section + "." + field
+                else:
+                    doc[field] = "https://example.invalid/synthetic"
+                    expected = field
+                self.assertIn(expected, review(doc)[1])
+
+    def test_placeholder_owner_and_cleanup_are_not_complete(self):
+        doc = complete()
+        doc["checkpoints"]["delivery_failback_definition"]["owner"] = "TBD"
+        doc["cost_cleanup"]["cleanup_owner"] = "REPLACE_WITH_REAL_OWNER"
+        doc["cost_cleanup"]["cleanup_targets"] = ["PENDING-CLEANUP"]
+        gaps = review(doc)[1]
+        for key in ("checkpoints.delivery_failback_definition.owner",
+                    "cost_cleanup.cleanup_owner", "cost_cleanup.cleanup_targets"):
+            self.assertIn(key, gaps)
 
     def test_missing_one_evidence_reference_holds(self):
         doc = complete()
