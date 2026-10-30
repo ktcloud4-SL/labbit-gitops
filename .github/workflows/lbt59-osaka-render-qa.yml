@@ -105,6 +105,13 @@ jobs:
               --namespace labbit --values "$candidate" \
               > "/tmp/lbt59-candidate-$name.yaml"
           done
+      - name: Verify Osaka-only NetworkPolicy against both actual Helm render profiles
+        run: |
+          proposal="environments/aws-osaka/proposals/LBT-59-osaka-delivery"
+          checker="$proposal/tests/verify_osaka_security_render.py"
+          policy="$proposal/networking/networkpolicy-osaka-proposal.yaml"
+          python "$checker" "$policy" /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
+          python "$checker" "$policy" /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml
       - name: Review optional Recreate Chart integration gate (PENDING is not PASS)
         shell: bash
         run: |
