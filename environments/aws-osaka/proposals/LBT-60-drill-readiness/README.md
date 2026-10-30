@@ -13,6 +13,7 @@
 
 - `g5-review-template.json`은 G5 증거 8개 분류, 순서가 정해진 Drill 10단계, 사전 RTO/RPO 측정 정의, 비용·정리 입력을 **전부 PENDING/미측정**으로 기록한다. 실제 AWS 계정·CIDR·Secret·Token·DSN/Endpoint 원문은 입력하지 않는다.
 - `check_g5_preflight.py`는 evidence reference·owner 누락, Writer/Provider Fencing 누락, RTO 시작/끝·RPO Data Marker 정의 누락, Cleanup/예산 불명확, 위험한 `GO`·`activation_authorized=true`·가짜 G6 측정값/순서 변조를 거부한다.
+- **예산 추가 가드:** 공식 유료 테스트 총예산 **15만 원**([Gate 원문](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398877)) 범위에서, 인수된 **승인 잔여 예산**(미확인시 null), 예산 검토 근거 URL, 예상 Osaka 비용을 따로 입력한다. 예상 비용이 승인 잔액을 초과하거나 잔액이 15만 원을 넘으면 준비 완료 판정을 거부한다. 총예산 전체를 Osaka 단독 가용액으로 가정하지 않으며 실제 소비 비용은 담당자가 확인해야 한다.
 - **평가 결과 정의:** `HOLD` exit **2** = 미입수 근거가 있어 계속 준비 필요; `INVALID_INERT_CONTRACT` exit **1** = 사전 검증 계약/비배포 안전장치 위반; `INPUT_COMPLETE_NOT_GATE_GO` exit **0** = 첨부 참조/필수 필드 형태만 충족. **어떤 경우에도 G5 GO/G6 PASS/실환경 확인을 의미하지 않는다.** 참조 링크의 실제 내용·최신성은 담당자가 읽고 판단해야 한다.
 - pytest/외부 SDK/AWS credential 없이 Python 3 표준 라이브러리만 사용한다. CI는 `unittest` 및 기존 PENDING 템플릿의 `HOLD` 출력을 예상·검사한다.
 
