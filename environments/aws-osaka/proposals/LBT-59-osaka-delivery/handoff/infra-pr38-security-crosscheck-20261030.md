@@ -2,6 +2,16 @@
 
 > **읽기 전용 소스 교차검토 / 비배포.** Infra [Draft PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) HEAD `bfa748fc517e716b2c3f02f2edd5d93c708e1a5c`와 GitOps [Draft PR #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89)의 `handoff-candidates` 및 실제 Argo valueFiles를 별도 검토했다. AWS/Terraform plan·apply, CSI Pod Mount 실측, 최신 보안 Admit/Allow-Deny 시험은 실행하지 않았다. Infra의 Local Terraform Mock 34/34, Python 34, 10 Chart 렌더는 **Infra 작성 Audit 기록 인용**으로, 이 교차검토에서 독립 재실행한 것이 아니다.
 
+## 후속 10/30 최신 Infra #38 commit `f4f431f` — 이전 감사 참조 갱신
+
+**아래 표의 최초 검토 기준 `bfa748f`는 당시의 이력이며 최신이 아니다.** Infra Owner 서빈님의 후속 코드 변경([Infra Readiness 인수](https://github.com/ktcloud4-SL/labbit-infra/blob/f4f431f6a45bbf42a3e8060ea49fca1f007110b8/runbooks/operations/aws-osaka-delivery-infra-readiness.md))에 따라 다음 내용이 갱신됐다.
+
+- **PSA Namespace 결함 소스 단계 해결:** `bootstrap/namespace.tf`의 Infra-owned `app_namespace` Helm Release가 Restricted v1.36/istio injection 라벨을 Namespace 최초 생성에 포함. Backend `create_namespace=false` 및 Namespace 선행 dependency. GitOps Namespace는 **절대 Apply/Prune하지 않는 라벨 비교 후보**. EKS 실제 Admission/외부 Actor 동시성은 계속 미검증.
+- **Secret Contract:** SPC `objectVersionLabel=AWSCURRENT`와 Bootstrap `secret_version_contract`(raw-postgresql-dsn, value_managed_here=false, mount_proven=false) 명시. Infra는 여전히 Secret value를 생성하지 않음.
+- **VPC CNI:** `NETWORK_POLICY_ENFORCING_MODE=standard` 정적 선언; **기동 직후 기본 허용 기간** 수용은 주희 Security, 실제 런타임 집행은 미실측. GitOps Web 80→8080 위험 유지.
+- **RDS:** Infra foundation `delivery_handoff.security_contract.database_access`에 DB subnet CIDRs/SG/TCP5432 포함, `gitops_egress_approved=false`. 승인 전 GitOps NetworkPolicy 5432 Egress 미허용 유지. 추측한 DB IP/일괄 허용 규칙 생성하지 않음.
+- **검증:** GitOps `check_infra_delivery_handoff.py`와 테스트들이 **최신 `f4f431f` 계약 필드 누락/드리프트 거부**를 수행하도록 변경. 이 대조는 synthetic metadata source consistency이며 EKS/DB/CSI/PSA 실시간 수용이 아님.
+
 ## 1. 정확한 경로 · 책임 경계
 
 | 계약 | Infra PR #38 실제 선언 | GitOps PR #89 대응 | 판정 |
