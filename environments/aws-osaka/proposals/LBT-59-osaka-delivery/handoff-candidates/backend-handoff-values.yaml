@@ -1,0 +1,93 @@
+# LBT-59 NONDEPLOYED HANDOFF CANDIDATE — NEVER reference via Argo valueFiles.
+# Replica count remains 0; DNS/Origin, images, real Output, G5 and fencing PENDING.
+# Inert original values and shared main Chart are deliberately not modified.
+# LBT-59 PROPOSAL ONLY: fail-closed; not connected to active Argo.
+replicaCount: 0
+nodeSelector:
+  labbit.io/node-role: service
+affinity: {}
+podAnnotations:
+  sidecar.istio.io/inject: 'true'
+  sidecar.istio.io/proxyCPU: 100m
+  sidecar.istio.io/proxyMemory: 128Mi
+  sidecar.istio.io/proxyMemoryLimit: 256Mi
+image:
+  repository: ghcr.io/ktcloud4-sl/backend
+  pullPolicy: IfNotPresent
+  tag: sha-019ff7e
+serviceAccount:
+  create: false # Infra PR #38 helm_release owns the existing osaka-backend SA
+  name: osaka-backend
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsUser: 100
+  runAsGroup: 101
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+metrics:
+  enabled: false
+resources:
+  requests:
+    cpu: 1000m
+    memory: 384Mi
+  limits:
+    memory: 512Mi
+# Pending 진욱 common-app opt-in strategy; current shared Chart ignores this value.
+deploymentStrategy:
+  type: Recreate
+probes:
+  liveness:
+    enabled: true
+    path: /livez
+    port: 9090
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /readyz
+    port: 9090
+    initialDelaySeconds: 5
+    periodSeconds: 5
+env:
+  - name: LABBIT_ENVIRONMENT
+    value: production
+  # DO NOT scale up without fenced Writer/Worker/Provider operations and G5 approval.
+  # DR STANDBY ONLY. Worker dispatch requires explicit G5 fencing/DB approval.
+  # This does NOT disable all API writes or Provider mutations by itself.
+  - name: LABBIT_RUNTIME_ROLES
+    value: api,realtime
+  - name: LABBIT_HTTP_ADDR
+    value: ':8080'
+  - name: LABBIT_ADMIN_ADDR
+    value: ':9090'
+  - name: LABBIT_PUBLIC_ORIGIN
+    value: https://unconfigured-dr-host.invalid
+  - name: LABBIT_DATABASE_DSN_FILE
+    value: /var/secrets/labbit/db-dsn
+  - name: LABBIT_SHUTDOWN_GRACE
+    value: 10s
+config:
+  enabled: false
+  mountPath: /etc/config
+  data: {}
+# Infra PR #38's bootstrap owns SecretProviderClass; this is only a nondeployed
+# candidate Pod mount, not evidence of an existing Secret or Pod Identity.
+secretFileMounts:
+  - name: osaka-db-dsn
+    mountPath: /var/secrets/labbit
+    readOnly: true
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: labbit-db-secret-provider
+imagePullSecrets:
+  - name: ghcr-secret
