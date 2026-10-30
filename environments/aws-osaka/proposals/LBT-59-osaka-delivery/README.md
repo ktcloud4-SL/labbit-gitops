@@ -1,6 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
-## 2026-10-29 · Infra PR #38 인수 원문 대조 및 CLI 계약 검사 (최신)
+## 2026-10-30 · PR38 인수 누락값 거부 보강 (오전 코드 검증)
+
+- **발견한 실제 검사 공백:** 기존 `check_infra_delivery_handoff.py`는 foundation/bootstrap 양쪽에서 `cluster_name`이 모두 빠졌을 때 `None == None`이어서 누락을 놓칠 수 있었다. `resources`·`podAnnotations`가 두 입력에서 모두 누락된 경우도 일치로 처리될 가능성이 있었고, 일부 중첩 필드가 list/string이면 검사 결과 대신 Python 예외가 날 수 있었다.
+- **실제 수정:** 두 Root 각각 필수 `cluster_name/namespace/service_account` 비어 있음 거부, workload 리소스 및 sidecar annotation 존재 확인, 비정상 serviceAccount/env/CSI volumeAttributes 자료형은 민감값 출력 없이 mismatch path로 반환. [코드 commit `7e235b5`](https://github.com/ktcloud4-SL/labbit-gitops/commit/7e235b5386fccdf71d51529edca220384c469bc4) / [새 정상·반례 테스트 commit `446a53c`](https://github.com/ktcloud4-SL/labbit-gitops/commit/446a53c5db0f76050cfaafca3d4ebe5a4b900333).
+- **동일 HEAD 실증:** [GitHub Actions #40978137655](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40978137655) **pytest 242/242 PASS + Helm lint/render/Control-only guard SUCCESS**, [Structure Lint #40978137555](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40978137555) SUCCESS.
+- **경계:** 확인한 것은 고정된 PR #38 선언 형태에 대한 **로컬 계약 데이터의 일관성 검사**. 실제 `terraform output -json` 또는 AWS/K8s/DSN 파일/ALB·Ingress·Writer·Worker 실측이 아니다. 현재 inert values는 계속 의도대로 불일치하고, 이 CI를 Activation/G5 승인으로 해석 금지. 외부 Infra HEAD가 바뀌면 다시 실제 코드를 대조해야 함.
+
+## 2026-10-29 · Infra PR #38 인수 원문 대조 및 CLI 계약 검사 (10/29 원본 대조)
 
 - **원본:** [Infra Draft PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38), HEAD 18af39d. 현재 Infra Output **선언**과 GitOps Draft #89을 비교한 내용은 인수계약 §11 참조. Terraform Mock 27/27, unit24 등은 Infra Owner가 PR에 첨부한 로컬 결과이며 **내가 AWS에서 재현한 결과가 아님**.
 - **후속 활성화 차이:** Infra는 Backend osaka-backend ServiceAccount와 labbit-db-secret-provider SPC를 Terraform Helm으로 소유. 별도 활성화 PR은 Backend create:false, SPC·CSI의 db-dsn 파일 마운트, node-role=service/sidecar injection, Backend 1000m/384Mi/512Mi·Recreate, Web node selector, 승인된 ALB→Gateway/Argo/Origin·Image 정합을 검증해야 한다. 현재 이 저장소의 replica0/create:true/CSI empty/selector empty/invalid Origin/Argo sentinel은 **의도된 미배포 상태이므로 직접 변경하지 않음**.
