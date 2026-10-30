@@ -4,13 +4,33 @@ This verifies SA ownership, CSI volume wiring, nodeSelector, Istio annotations,
 resources, replicaCount=0 and the pending optional Recreate chart dependency.
 It NEVER checks actual Secret existence, PodIdentity, old writer fencing or G5 GO.
 """
-import sys
+import argparse
 from pathlib import Path
 
 import yaml
 
 
-def verify(backend_path, web_path):
+def recreate_gate(strategy, require_recreate=False):
+    """Explicit future Chart-owner handoff gate, never an activation GO.
+
+    Ordinary inert PR review records missing strategy as PENDING.
+    A later approved Chart revision must pass require_recreate=True before
+    Delivery may claim the opt-in strategy is actually rendered.
+    """
+    if strategy is None:
+        if require_recreate:
+            raise AssertionError(
+                "PENDING_CHART: Backend spec.strategy missing; "
+                "do not claim Recreate is rendered"
+            )
+        return "PENDING_CHART"
+    assert strategy == {"type": "Recreate"}, (
+        "Unexpected Backend rollout strategy", strategy
+    )
+    return "RECREATE_RENDERED_STATIC_ONLY"
+
+
+def verify(backend_path, web_path, require_recreate=False):
     for name, path in (("backend", backend_path), ("web", web_path)):
         docs = [doc for doc in yaml.safe_load_all(Path(path).read_text(encoding="utf-8")) if isinstance(doc, dict)]
         deployments = [d for d in docs if d.get("kind") == "Deployment"]
@@ -52,12 +72,11 @@ def verify(backend_path, web_path):
             assert not any(d.get("kind") in ("Secret", "SecretProviderClass") for d in docs)
             # Chart owner 진욱 must explicitly implement opt-in strategy; values
             # alone do not render Recreate. Absent means REVIEW PENDING, NOT PASS.
-            strategy = spec.get("strategy")
-            if strategy is None:
+            strategy_state = recreate_gate(spec.get("strategy"), require_recreate)
+            if strategy_state == "PENDING_CHART":
                 print("PENDING: common-app Chart does not render deploymentStrategy yet")
             else:
-                assert strategy == {"type": "Recreate"}, ("wrong Backend rollout strategy", strategy)
-                print("RECREATE_RENDERED: only static Helm validation; Seoul regression still pending")
+                print("RECREATE_RENDERED_STATIC_ONLY: Seoul regression and approvals still pending")
         else:
             assert pod["spec"]["serviceAccountName"] == "osaka-web"
             assert any(d.get("kind") == "ServiceAccount" and
@@ -72,6 +91,15 @@ def verify(backend_path, web_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("Usage: verify_handoff_candidate_render.py backend.yaml web.yaml")
-    verify(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(
+        description="Validate nondeployed Osaka handoff Helm renders only"
+    )
+    parser.add_argument("backend", type=Path)
+    parser.add_argument("web", type=Path)
+    parser.add_argument(
+        "--require-recreate", action="store_true",
+        help="For a future approved common-app Chart revision; fail when "
+             "Backend spec.strategy.type=Recreate is absent. Not deploy approval.",
+    )
+    opts = parser.parse_args()
+    verify(opts.backend, opts.web, require_recreate=opts.require_recreate)
