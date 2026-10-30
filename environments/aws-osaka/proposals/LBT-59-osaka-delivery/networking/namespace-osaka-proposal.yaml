@@ -1,7 +1,9 @@
 # LBT-59 NONDEPLOYED Osaka Namespace label contract; NOT an Argo object.
-# Infra bootstrap may create the Namespace via Helm create_namespace=true before
-# GitOps applies anything. Infra/Security MUST agree how labels are set BEFORE
-# any application Pod admission. Never treat this proposal as already enforced.
+# Infra PR #38 f4f431f: helm_release.app_namespace creates this Namespace
+# with Restricted v1.36 labels BEFORE backend_contract (create_namespace=false).
+# Infra owns the Namespace; GitOps MUST NOT apply/prune this proposal or
+# enable Argo CreateNamespace/managedNamespaceMetadata for it.
+# These labels are source-only parity, not real EKS Admission evidence.
 apiVersion: v1
 kind: Namespace
 metadata:
