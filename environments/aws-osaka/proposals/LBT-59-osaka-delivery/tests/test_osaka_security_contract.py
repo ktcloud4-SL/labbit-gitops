@@ -3,6 +3,7 @@
 Static contract only: no Kubernetes admission, AWS VPC CNI enforcement, or G5 GO.
 """
 from pathlib import Path
+from copy import deepcopy
 
 import pytest
 import yaml
