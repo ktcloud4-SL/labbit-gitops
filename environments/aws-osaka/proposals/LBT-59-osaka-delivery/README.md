@@ -14,6 +14,13 @@
 - **새 오프라인 CLI:** tests/check_infra_delivery_handoff.py는 승인된 담당자가 제공한 **비민감 foundation/bootstrap delivery_handoff JSON**과 미래 Backend/Web YAML의 SA 소유권·CSI 경로·Sidecar/Capacity/Recreate/역할/아직 비활성인 ALB·DNS·Argo 계약을 비교한다. 예시: python tests/check_infra_delivery_handoff.py --foundation sanitized-foundation.json --bootstrap sanitized-bootstrap.json --backend proposed-backend.yaml --web proposed-web.yaml
 - **판정 의미:** 현재 GitOps inert Draft values를 전달하면 **의도대로 MISMATCH**. 미래 합성 프로파일이 일치해도 CONTRACT_MATCH_NOT_DEPLOY_APPROVED, activation_authorized:false, aws_verified:false, g5_pass:false만 반환한다. 실제 Terraform state·원문 Secrets·credential·민감 전체 Outputs는 인수자료나 커밋에 포함 금지.
 - **회귀 검증:** tests/test_infra_pr38_handoff.py는 Infra PR #38 소스 형태를 고정한 **합성 fixture**, 현재 Draft의 의도된 불일치, SA/CSI/Node/Strategy/Worker/Argo·DNS 오류 거부 및 CLI 종료코드를 검사. Infra #38 HEAD가 바뀌면 이 스냅샷을 수동 재감사해야 하고, 다른 레포 PR을 CI에서 실시간 검증한 것은 아니다. 진욱님 공통 Chart Recreate 구현·Seoul 회귀와 실 AWS SA/Secret/ALB/Pod/Writer Fencing은 별도 Owner 승인·검증 대상.
+### 10/30 추가: Recreate PENDING과 실제 오류의 종료코드 구분 (재검토·보강)
+
+- **결함 가능성 및 보완:** 기존 CI는 strict 렌더 검사가 실패하면 로그의 `PENDING_CHART` 문자열을 grep해 대기로 분류했다. 로그에 같은 문자열이 섞인 *다른* 오류를 잘못 대기로 처리할 가능성을 줄이도록 종료코드 계약을 도입했다. 검증기는 Backend와 Web 모두 통과한 경우에만 missing strategy를 **종료코드 3**(`PENDING_CHART`)으로 보고하고, 다른 manifest 오류는 **1**로 실패, 정확한 `spec.strategy={type: Recreate}`는 **0**으로 반환한다. 이는 G5 GO가 아니다.
+- **실제 코드:** [Verifier `79a6683`](https://github.com/ktcloud4-SL/labbit-gitops/commit/79a6683701378b45317629271d6e27282e6de38e) → [CI 종료코드 분류 `1bb72e7`](https://github.com/ktcloud4-SL/labbit-gitops/commit/1bb72e78b4aed54548aee6798530060e291a2868) → [합성 렌더/실제 CLI 회귀 `7df36df`](https://github.com/ktcloud4-SL/labbit-gitops/commit/7df36df6186354b235fbc8a0d2477dec7af1ceb4). Backend Recreate 미지원 + Web NodeSelector/CSI SPC 오류 동시 주입도 **대기 아닌 실패**를 검증한다.
+- **CI 결과:** [오프라인 QA #40983862575](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40983862575) **pytest 268/268 PASS**, 후보 Helm lint/template·실제 manifesto assert 성공, strict Gate의 **PENDING_CHART 실제 로그** 확인. [Structure #40983862719](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/40983862719) 성공. AWS/Pod/DB/DNS/Argo·실 Writer/Worker Fencing 검증 없음.
+- **변경 경계:** 공통 Chart/Seoul 또는 기존 Argo valueFiles·Replica0·Infra Draft #38·운영환경은 미수정. 최종 Chart 인수 때는 pending을 단순 억제하지 말고 진욱님의 opt-in Helm 변경과 Seoul 기본 전략 회귀/승인 여부를 별도 확인한다.
+
 ### 10/30 Recreate strict-mode 연동 계약 — 진욱 Chart 변경 전부터 명시적으로 차단
 
 - [`verify_handoff_candidate_render.py`](./tests/verify_handoff_candidate_render.py)의 기본 모드는 별도 후보 Helm Deployment를 검증하되 `spec.strategy` 누락을 **PENDING_CHART**로 구분한다. 새 `--require-recreate` 선택 모드는 **실제 렌더의 `spec.strategy: {type: Recreate}`가 없으면 종료코드 실패**. 이는 승인된 Chart 변경을 인수한 뒤 실행하는 필수 후보 검증이며 현재 Chart에서는 실패가 **예상 결과**.
