@@ -1,0 +1,212 @@
+"""Synthetic contract checks for the agreed SA/PodIdentity owner split.
+
+Current PR96/PR38 source is NOT auto-fetched or deployed by CI.
+Run the CLI with owner-provided, sanitized cross-PR file snapshots for review.
+"""
+from copy import deepcopy
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import json
+
+import pytest
+import yaml
+
+from check_official_osaka_owner_intake import check
+
+SCRIPT = Path(__file__).with_name("check_official_osaka_owner_intake.py")
+
+
+def fixture():
+    backend = {
+        "replicaCount": 0, "strategy": {"type": "Recreate"},
+        "service": {"port": 8080, "targetPort": 8080},
+        "serviceAccount": {"create": True, "name": "backend"},
+        "metrics": {"serviceMonitor": {"enabled": False}},
+        "env": [{"name": "OTEL_TRACES_EXPORTER", "value": "none"},
+                {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"}],
+    }
+    web = {
+        "replicaCount": 0, "service": {"port": 8080, "targetPort": 8080},
+        "serviceAccount": {"create": True, "name": "web"},
+    }
+    def application(name):
+        return {
+            "metadata": {"name": name},
+            "spec": {
+                "destination": {"namespace": "labbit"},
+                "source": {
+                    "path": "charts/common-app",
+                    "helm": {
+                        "releaseName": name,
+                        "valueFiles": ["../../environments/aws-osaka/apps/" + name + "-values.yaml"],
+                    },
+                },
+                "syncPolicy": {"syncOptions": ["ServerSideApply=true"]},
+            },
+        }
+    infra = {
+        "delivery_handoff": {
+            "value": {
+                "namespace": "labbit", "service_account": "backend",
+                "secret_provider_class": "labbit-db-secret-provider",
+                "namespace_security": {"owner": "infra-bootstrap"},
+                "app_sync_configured": False,
+            },
+        },
+    }
+    contract_chart = "apiVersion: secrets-store.csi.x-k8s.io/v1\nkind: SecretProviderClass\n"
+    return backend, web, application("backend"), application("web"), infra, contract_chart
+
+
+def call(doc=None, *, namespace=False, spc=False):
+    if doc is None:
+        doc = fixture()
+    return check(*deepcopy(doc), namespace, spc)
+
+
+def test_clean_synthetic_contract_is_review_only_never_approval():
+    out = call()
+    assert out["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+    assert out["problems"] == []
+    for field in ("activation_authorized", "g5_go", "aws_or_eks_verified",
+                  "pod_identity_verified", "spc_mount_verified"):
+        assert out[field] is False
+
+
+@pytest.mark.parametrize(("index", "field", "value", "expected"), [
+    (0, "replicaCount", 1, "backend.replicaCount"),
+    (1, "replicaCount", 1, "web.replicaCount"),
+    (0, "strategy", {"type": "RollingUpdate"}, "backend.strategy"),
+    (0, "deploymentStrategy", {"type": "Recreate"}, "backend.legacy_strategy_key"),
+    (1, "strategy", {"type": "Recreate"}, "web.strategy.must_remain_default"),
+])
+def test_wrong_strategy_or_activation_holds(index, field, value, expected):
+    docs = list(fixture())
+    docs[index][field] = value
+    assert expected in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize(("index", "field", "value", "expected"), [
+    (0, "name", "osaka-backend", "backend.serviceAccount.name"),
+    (0, "create", False, "backend.serviceAccount.create"),
+    (1, "name", "osaka-web", "web.serviceAccount.name"),
+    (1, "create", False, "web.serviceAccount.create"),
+])
+def test_sa_owner_or_name_drift_holds(index, field, value, expected):
+    docs = list(fixture())
+    docs[index]["serviceAccount"][field] = value
+    assert expected in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize(("index", "port", "value", "expected"), [
+    (0, "port", 80, "backend.service.port"),
+    (1, "port", 80, "web.service.port"),
+    (1, "targetPort", 80, "web.service.targetPort"),
+])
+def test_service_port_drift_holds(index, port, value, expected):
+    docs = list(fixture())
+    docs[index]["service"][port] = value
+    assert expected in call(tuple(docs))["problems"]
+
+
+def test_telemetry_not_disabled_or_worker_enabled_holds():
+    docs = list(fixture())
+    docs[0]["metrics"]["serviceMonitor"]["enabled"] = True
+    docs[0]["env"][0]["value"] = "otlp"
+    docs[0]["env"][1]["value"] = "api,realtime,worker"
+    mismatches = call(tuple(docs))["problems"]
+    assert "backend.metrics.serviceMonitor.enabled" in mismatches
+    assert "backend.OTEL_TRACES_EXPORTER" in mismatches
+    assert "backend.worker_preview_roles" in mismatches
+
+
+def test_infra_contract_old_sa_creation_and_name_are_hold():
+    docs = list(fixture())
+    docs[4]["delivery_handoff"]["value"]["service_account"] = "osaka-backend"
+    docs[5] = "apiVersion: v1\nkind: ServiceAccount\n---\nkind: SecretProviderClass"
+    mismatches = call(tuple(docs))["problems"]
+    assert "infra.service_account" in mismatches
+    assert "infra.backend_contract.creates_duplicate_service_account" in mismatches
+
+
+def test_infra_still_owns_namespace_and_spc_not_gitops():
+    docs = list(fixture())
+    docs[4]["delivery_handoff"]["value"]["namespace_security"]["owner"] = "gitops"
+    docs[5] = "kind: ServiceAccount\n"
+    mismatches = call(tuple(docs), namespace=True)["problems"]
+    assert "infra.namespace_owner" in mismatches
+    assert "infra.backend_contract.missing_infra_owned_spc" in mismatches
+    assert "gitops.root_app.includes_infra_owned_namespace" in mismatches
+
+
+def test_spc_outside_root_is_explicit_review_note_not_assumed_applied():
+    result = call(spc=True)
+    assert result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+    assert any("SPC source exists outside root" in x for x in result["review_notes"])
+    assert result["spc_mount_verified"] is False
+
+
+@pytest.mark.parametrize(("index", "field", "bad", "expected"), [
+    (2, "name", "osaka-backend", "backend.argo.name"),
+    (3, "name", "osaka-web", "web.argo.name"),
+])
+def test_argo_legacy_app_name_holds(index, field, bad, expected):
+    docs = list(fixture())
+    docs[index]["metadata"][field] = bad
+    assert expected in call(tuple(docs))["problems"]
+
+
+def test_argo_legacy_service_name_or_create_namespace_or_automatic_sync_holds():
+    docs = list(fixture())
+    docs[2]["spec"]["source"]["helm"]["releaseName"] = "osaka-backend"
+    docs[2]["spec"]["syncPolicy"]["syncOptions"].append("CreateNamespace=true")
+    docs[3]["spec"]["syncPolicy"]["automated"] = {"prune": True}
+    mismatches = call(tuple(docs))["problems"]
+    assert "backend.argo.releaseName" in mismatches
+    assert "backend.argo.CreateNamespace_conflicts_with_infra_owner" in mismatches
+    assert "web.argo.automated_sync_unreviewed" in mismatches
+
+
+def test_cli_refuses_invalid_input_and_cannot_issue_go():
+    with tempfile.TemporaryDirectory() as d:
+        paths = {}
+        docs = fixture()
+        names = ["backend", "web", "backend-app", "web-app", "infra-handoff"]
+        for name, obj in zip(names, docs):
+            path = Path(d) / (name + ".yaml")
+            path.write_text(json.dumps(obj), encoding="utf-8")
+            paths[name] = path
+        chart = Path(d) / "contract.txt"
+        chart.write_text(docs[5], encoding="utf-8")
+        app_dir = Path(d) / "apps"
+        app_dir.mkdir()
+        spc = Path(d) / "spc.yaml"  # intentionally absent
+        args = [sys.executable, str(SCRIPT)]
+        for k, v in paths.items():
+            args += ["--" + k, str(v)]
+        args += ["--infra-backend-chart", str(chart),
+                 "--official-app-directory", str(app_dir),
+                 "--official-spc-path", str(spc)]
+        run = subprocess.run(args, text=True, capture_output=True)
+        assert run.returncode == 0, run.stderr
+        result = json.loads(run.stdout)
+        assert result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+        assert result["g5_go"] is False
+        docs[4]["delivery_handoff"]["value"]["service_account"] = "osaka-backend"
+        paths["infra-handoff"].write_text(json.dumps(docs[4]), encoding="utf-8")
+        app_dir.joinpath("namespace.yaml").write_text("kind: Namespace\n")
+        failed = subprocess.run(args, text=True, capture_output=True)
+        assert failed.returncode == 2
+        result = json.loads(failed.stdout)
+        assert result["status"] == "OWNER_CONTRACT_HOLD"
+        assert "infra.service_account" in result["problems"]
+        assert "gitops.root_app.includes_infra_owned_namespace" in result["problems"]
+
+
+def test_cli_checker_has_no_cloud_or_mutation_calls():
+    source = SCRIPT.read_text(encoding="utf-8")
+    for bad in ("boto3", "kubectl apply", "terraform apply", "argocd app sync",
+                "subprocess.", "requests.", "os.system(", "open(", "write_text("):
+        assert bad not in source
