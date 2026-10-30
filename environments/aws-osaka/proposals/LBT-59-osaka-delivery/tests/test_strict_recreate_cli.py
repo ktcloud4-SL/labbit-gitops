@@ -21,7 +21,7 @@ SIDECAR = {
 }
 
 
-def fixture_render(tmp_path, strategy=None, bad_web=False, bad_csi=False):
+def fixture_render(tmp_path, strategy=None, bad_web=False, bad_csi=False, web_strategy=None):
     pod_backend = {
         "metadata": {"annotations": SIDECAR},
         "spec": {
@@ -76,9 +76,12 @@ def fixture_render(tmp_path, strategy=None, bad_web=False, bad_csi=False):
             "volumes": None,
         },
     }
+    web_spec = {"replicas": 0, "template": pod_web}
+    if web_strategy is not None:
+        web_spec["strategy"] = web_strategy
     web = [
         {"kind": "ServiceAccount", "metadata": {"name": "osaka-web"}},
-        {"kind": "Deployment", "spec": {"replicas": 0, "template": pod_web}},
+        {"kind": "Deployment", "spec": web_spec},
     ]
     result = []
     for name, documents in (
@@ -134,3 +137,23 @@ def test_bad_web_does_not_become_pending_even_when_recreate_is_present(tmp_path)
     result = execute(tmp_path, strategy={"type": "Recreate"}, bad_web=True)
     assert result.returncode == 1
     assert "PENDING_CHART:" not in result.stdout
+
+@pytest.mark.parametrize("backend_strategy", [None, {"type": "Recreate"}])
+def test_recreate_unexpected_web_rollout_is_hard_failure_not_pending(
+    tmp_path, backend_strategy
+):
+    result = execute(
+        tmp_path, strategy=backend_strategy, web_strategy={"type": "Recreate"}
+    )
+    assert result.returncode == 1
+    assert "Web Recreate/unreviewed rollout strategy" in result.stderr
+    assert "PENDING_CHART:" not in result.stdout
+
+
+def test_explicit_web_rolling_update_keeps_backend_recreate_independent(tmp_path):
+    result = execute(
+        tmp_path, strategy={"type": "Recreate"},
+        web_strategy={"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 1}},
+    )
+    assert result.returncode == 0
+    assert "NOT deploy approved" in result.stdout
