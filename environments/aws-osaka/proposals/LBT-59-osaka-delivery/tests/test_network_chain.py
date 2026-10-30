@@ -64,16 +64,16 @@ def validate(ingress, gateway, seoul, osaka):
     assert osaka["metadata"]["annotations"] == {"labbit.io/dr-status": "proposal-not-deployable"}
 
     expected = [
-        ("backend-api", "/api/v1", "backend", "osaka-backend", 8080),
-        ("backend-connector", "/connector/v1", "backend", "osaka-backend", 8080),
-        ("backend-realtime", "/realtime/v1", "backend", "osaka-backend", 8080),
-        ("frontend-web", "/", "web", "osaka-web", 8080),
+        ("backend-api", "/api/v1", "backend", "osaka-backend", 8080, 8080),
+        ("backend-connector", "/connector/v1", "backend", "osaka-backend", 8080, 8080),
+        ("backend-realtime", "/realtime/v1", "backend", "osaka-backend", 8080, 8080),
+        ("frontend-web", "/", "web", "osaka-web", 80, 8080),
     ]
     assert len(seoul["spec"]["http"]) == len(osaka["spec"]["http"]) == len(expected)
-    for old, new, (name, prefix, seoul_svc, osaka_svc, port) in zip(
+    for old, new, (name, prefix, seoul_svc, osaka_svc, seoul_port, osaka_port) in zip(
         seoul["spec"]["http"], osaka["spec"]["http"], expected
     ):
-        for route, svc in ((old, seoul_svc), (new, osaka_svc)):
+        for route, svc, port in ((old, seoul_svc, seoul_port), (new, osaka_svc, osaka_port)):
             assert route == {
                 "name": name,
                 "match": [{"uri": {"prefix": prefix}}],

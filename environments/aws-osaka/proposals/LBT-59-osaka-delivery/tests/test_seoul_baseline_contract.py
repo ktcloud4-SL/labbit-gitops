@@ -83,6 +83,9 @@ def test_seoul_baseline_contract_no_unreviewed_drift(component):
         normalize_env(candidate["env"])
         assert candidate["secretFileMounts"] == []
     else:
+        # Seoul retains Service 80; Osaka deliberately matches the Pod port.
+        assert seoul["service"]["port"] == 80, "Seoul Web port changed; review routing"
+        expected["service"]["port"] = 8080
         assert seoul["secretFileMounts"] == []
         assert candidate["secretFileMounts"] == []
 
