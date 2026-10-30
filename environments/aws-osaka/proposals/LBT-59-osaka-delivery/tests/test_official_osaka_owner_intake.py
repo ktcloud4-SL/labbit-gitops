@@ -57,7 +57,16 @@ def fixture():
         },
     }
     contract_chart = "apiVersion: secrets-store.csi.x-k8s.io/v1\nkind: SecretProviderClass\n"
-    return backend, web, application("backend"), application("web"), infra, contract_chart
+    foundation_main = (
+        'resource "aws_eks_pod_identity_association" "backend" {\n'
+        '  namespace       = var.backend_namespace\n'
+        '  service_account = var.backend_service_account\n'
+        '  "aws:RequestTag/kubernetes-service-account" = var.backend_service_account\n'
+        '  "aws:RequestTag/kubernetes-namespace"       = var.backend_namespace\n'
+        '}\n'
+    )
+    return (backend, web, application("backend"), application("web"),
+            infra, contract_chart, foundation_main)
 
 
 def call(doc=None, *, namespace=False, spc=False):
@@ -131,6 +140,18 @@ def test_infra_contract_old_sa_creation_and_name_are_hold():
     assert "infra.backend_contract.creates_duplicate_service_account" in mismatches
 
 
+def test_infra_trust_and_pod_identity_association_wiring_is_mandatory():
+    docs = list(fixture())
+    docs[6] = docs[6].replace(
+        '"aws:RequestTag/kubernetes-service-account" = var.backend_service_account',
+        '"aws:RequestTag/kubernetes-service-account" = "osaka-backend"')
+    assert "infra.foundation.backend_pod_identity_trust_mapping" in call(tuple(docs))["problems"]
+    docs = list(fixture())
+    docs[6] = docs[6].replace("service_account = var.backend_service_account",
+                               'service_account = "osaka-backend"')
+    assert "infra.foundation.backend_pod_identity_association_mapping" in call(tuple(docs))["problems"]
+
+
 def test_infra_still_owns_namespace_and_spc_not_gitops():
     docs = list(fixture())
     docs[4]["delivery_handoff"]["value"]["namespace_security"]["owner"] = "gitops"
@@ -180,6 +201,8 @@ def test_cli_refuses_invalid_input_and_cannot_issue_go():
             paths[name] = path
         chart = Path(d) / "contract.txt"
         chart.write_text(docs[5], encoding="utf-8")
+        foundation = Path(d) / "foundation.tf"
+        foundation.write_text(docs[6], encoding="utf-8")
         app_dir = Path(d) / "apps"
         app_dir.mkdir()
         spc = Path(d) / "spc.yaml"  # intentionally absent
@@ -187,6 +210,7 @@ def test_cli_refuses_invalid_input_and_cannot_issue_go():
         for k, v in paths.items():
             args += ["--" + k, str(v)]
         args += ["--infra-backend-chart", str(chart),
+                 "--infra-foundation-main", str(foundation),
                  "--official-app-directory", str(app_dir),
                  "--official-spc-path", str(spc)]
         run = subprocess.run(args, text=True, capture_output=True)
