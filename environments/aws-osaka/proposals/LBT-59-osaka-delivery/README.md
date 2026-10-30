@@ -1,5 +1,13 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 · 16:48 인계 이후 PR #96 전략 키 전환 가드 (비배포)
+
+- **원격 기준:** PR #96 `3813649`는 공통 Chart `.Values.strategy` 선택형 구현, #89 후보는 아직 `deploymentStrategy`를 사용한다. 현재 #96 미병합이므로 아래 테스트는 기존 공통 Chart의 **`PENDING_CHART_OWNER`**를 정상 구분한다.
+- **새 검사:** [`tests/test_strategy_key_intake.py`](tests/test_strategy_key_intake.py)는 이후 공통 Chart가 `.Values.strategy`를 지원하기 시작하면 옛 `deploymentStrategy`가 남았을 때 **즉시 CI FAIL**하도록 강제한다. Backend `strategy.type=Recreate`로 전환됐을 때만 *전략 키 정합성*을 통과시키며, Web Recreate·Replica 증가·양쪽 키 혼용도 실패한다. Helm 실제 `spec.strategy` 검증 및 Seoul/Local 기본 전략 회귀는 기존 Render/Owner 통합 검증을 계속 요구한다.
+- **소유권과 배포 방향은 미결정:** SA를 GitOps 생성/Infra Pod Identity 연결로 바꾸는 안은 **서빈님 회신 전 미확정**. Namespace/SPC Infra 소유와 실제 생성 순서, Release `backend/web` vs `osaka-*`, Web Service 8080 vs #96 80, 관측 설정 및 Osaka 독립 Argo는 각각 Owner 검토 후 통합한다. **여기서 Chart·공식 #96·Infra #38·실제 Helm ValueFiles/Argo Root를 수정하지 않는다.**
+- **검증 상태:** 이 테스트는 변경 후 첫 HEAD에서 원격 CI로 확인하며, 개별 정적 검사가 성공해도 #96을 통합했다거나 AWS/EKS/G5가 PASS됐다는 뜻이 아니다.
+
+
 ## 2026-10-30 · 주희 Security 추가 회신: Web 포트 정합 후보
 
 - Security 의견에 따라 비배포 Web 두 values의 Service port와 targetPort를 8080으로 통일하고, 일반 VirtualService Web destination도 8080으로 맞춤. Gateway 외부 포트는 변경하지 않음.
