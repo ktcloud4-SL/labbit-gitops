@@ -10,6 +10,10 @@ from pathlib import Path
 import yaml
 
 
+class RecreatePendingError(AssertionError):
+    """Only missing opt-in Chart strategy qualifies as pending (exit 3)."""
+
+
 def recreate_gate(strategy, require_recreate=False):
     """Explicit future Chart-owner handoff gate, never an activation GO.
 
@@ -19,7 +23,7 @@ def recreate_gate(strategy, require_recreate=False):
     """
     if strategy is None:
         if require_recreate:
-            raise AssertionError(
+            raise RecreatePendingError(
                 "PENDING_CHART: Backend spec.strategy missing; "
                 "do not claim Recreate is rendered"
             )
@@ -31,6 +35,7 @@ def recreate_gate(strategy, require_recreate=False):
 
 
 def verify(backend_path, web_path, require_recreate=False):
+    pending_strategy = False
     for name, path in (("backend", backend_path), ("web", web_path)):
         docs = [doc for doc in yaml.safe_load_all(Path(path).read_text(encoding="utf-8")) if isinstance(doc, dict)]
         deployments = [d for d in docs if d.get("kind") == "Deployment"]
@@ -72,7 +77,8 @@ def verify(backend_path, web_path, require_recreate=False):
             assert not any(d.get("kind") in ("Secret", "SecretProviderClass") for d in docs)
             # Chart owner 진욱 must explicitly implement opt-in strategy; values
             # alone do not render Recreate. Absent means REVIEW PENDING, NOT PASS.
-            strategy_state = recreate_gate(spec.get("strategy"), require_recreate)
+            strategy_state = recreate_gate(spec.get("strategy"))
+            pending_strategy = strategy_state == "PENDING_CHART"
             if strategy_state == "PENDING_CHART":
                 print("PENDING: common-app Chart does not render deploymentStrategy yet")
             else:
@@ -87,6 +93,10 @@ def verify(backend_path, web_path, require_recreate=False):
                 "limits": {"memory": "128Mi"},
             }
             assert not any(v["name"] == "osaka-db-dsn" for v in (pod["spec"].get("volumes") or []))
+    # Validate BOTH manifests before classifying an unimplemented Chart as
+    # a benign pre-G5 dependency: otherwise a malformed Web render is hidden.
+    if require_recreate and pending_strategy:
+        recreate_gate(None, require_recreate=True)
     print("OK: Candidate Helm values validated at 0 replicas; unregistered and NOT deploy approved")
 
 
@@ -102,4 +112,8 @@ if __name__ == "__main__":
              "Backend spec.strategy.type=Recreate is absent. Not deploy approval.",
     )
     opts = parser.parse_args()
-    verify(opts.backend, opts.web, require_recreate=opts.require_recreate)
+    try:
+        verify(opts.backend, opts.web, require_recreate=opts.require_recreate)
+    except RecreatePendingError as exc:
+        print(str(exc))
+        raise SystemExit(3) from None
