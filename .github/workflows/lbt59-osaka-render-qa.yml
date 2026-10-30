@@ -107,6 +107,20 @@ jobs:
           done
           python "$proposal/tests/verify_handoff_candidate_render.py" \
             /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml
+      - name: Review optional Recreate Chart integration gate (PENDING is not PASS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          checker="environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_handoff_candidate_render.py"
+          if python "$checker" /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml \
+            --require-recreate > /tmp/lbt59-recreate-check.txt 2>&1; then
+            echo "RECREATE_RENDERED_STATIC_ONLY: Owner Chart renders Recreate; Seoul regression/G5 approvals remain pending"
+          elif grep -q 'PENDING_CHART' /tmp/lbt59-recreate-check.txt; then
+            echo "PENDING_CHART: Owner opt-in Recreate template not yet available; DO NOT mark Chart handoff done"
+          else
+            cat /tmp/lbt59-recreate-check.txt
+            exit 1
+          fi
       - name: Verify actual Helm-rendered Service and Deployment wiring
         run: |
           python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_helm_render.py \
