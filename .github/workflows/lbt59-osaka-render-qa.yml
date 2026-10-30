@@ -93,6 +93,20 @@ jobs:
               --namespace labbit --values "$values" \
               > "/tmp/lbt59-osaka-$name.yaml"
           done
+      - name: Render unregistered PR38 handoff candidates (zero replicas; NO cluster)
+        shell: bash
+        run: |
+          set -euo pipefail
+          proposal="environments/aws-osaka/proposals/LBT-59-osaka-delivery"
+          for name in backend web; do
+            candidate="$proposal/handoff-candidates/$name-handoff-values.yaml"
+            helm lint charts/common-app --values "$candidate"
+            helm template "osaka-$name" charts/common-app \
+              --namespace labbit --values "$candidate" \
+              > "/tmp/lbt59-candidate-$name.yaml"
+          done
+          python "$proposal/tests/verify_handoff_candidate_render.py" \
+            /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml
       - name: Verify actual Helm-rendered Service and Deployment wiring
         run: |
           python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_helm_render.py \
