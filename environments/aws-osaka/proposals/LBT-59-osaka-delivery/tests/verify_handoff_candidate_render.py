@@ -67,7 +67,7 @@ def verify(backend_path, web_path):
                 "requests": {"cpu": "50m", "memory": "64Mi"},
                 "limits": {"memory": "128Mi"},
             }
-            assert not any(v["name"] == "osaka-db-dsn" for v in pod["spec"].get("volumes", []))
+            assert not any(v["name"] == "osaka-db-dsn" for v in (pod["spec"].get("volumes") or []))
     print("OK: Candidate Helm values validated at 0 replicas; unregistered and NOT deploy approved")
 
 
