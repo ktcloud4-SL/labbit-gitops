@@ -112,6 +112,11 @@ jobs:
           policy="$proposal/networking/networkpolicy-osaka-proposal.yaml"
           python "$checker" "$policy" /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
           python "$checker" "$policy" /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml
+      - name: Report AWS VPC CNI service-port parity for owner review (NOT an EKS PASS)
+        run: |
+          checker="environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/check_vpc_cni_service_port.py"
+          python "$checker" /tmp/lbt59-osaka-backend.yaml /tmp/lbt59-osaka-web.yaml
+          python "$checker" /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml
       - name: Review optional Recreate Chart integration gate (PENDING is not PASS)
         shell: bash
         run: |
