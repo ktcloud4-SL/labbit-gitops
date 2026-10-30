@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import ipaddress
+import re
 from pathlib import Path
 
 import yaml
@@ -18,6 +19,8 @@ INFRA_PR_SHA = "f4f431f6a45bbf42a3e8060ea49fca1f007110b8"
 SPC = "labbit-db-secret-provider"
 DSN_PATH = "/var/secrets/labbit/db-dsn"
 GATEWAY_SERVICE = "istio-ingressgateway.istio-system.svc.cluster.local"
+RFC1918 = tuple(ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+SG_PATTERN = re.compile(r"sg-(?:[0-9a-f]{8}|[0-9a-f]{17})\Z")
 
 
 def unwrap(doc):
@@ -113,17 +116,25 @@ def check(foundation, bootstrap, backend, web):
     if not isinstance(cidrs, list) or not cidrs:
         issues.append("foundation.database_access.destination_subnet_cidrs")
     else:
+        nets = []
         for cidr in cidrs:
             try:
+                if not isinstance(cidr, str):
+                    raise ValueError("CIDR must be a string")
                 net = ipaddress.ip_network(cidr, strict=True)
-                if net.version != 4 or not net.is_private or net.prefixlen < 16:
-                    raise ValueError("not a narrow private IPv4 subnet")
+                if (net.version != 4 or not any(net.subnet_of(block) for block in RFC1918)
+                        or net.prefixlen < 16):
+                    raise ValueError("not a bounded RFC1918 IPv4 subnet")
+                nets.append(net)
             except (ValueError, TypeError):
                 issues.append("foundation.database_access.destination_subnet_cidrs")
                 break
+        if len(nets) == len(cidrs):
+            if any(a.overlaps(b) for i, a in enumerate(nets) for b in nets[i + 1:]):
+                issues.append("foundation.database_access.duplicate_or_overlapping_cidrs")
     for field in ("destination_sg_id", "source_node_sg_id"):
         sg = db.get(field)
-        if not isinstance(sg, str) or not sg.startswith("sg-") or len(sg) <= 3:
+        if not isinstance(sg, str) or not SG_PATTERN.fullmatch(sg):
             issues.append("foundation.database_access." + field)
 
     capacity = f.get("capacity_contract")
