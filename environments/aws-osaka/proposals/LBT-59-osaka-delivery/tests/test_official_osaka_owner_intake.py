@@ -23,13 +23,20 @@ def fixture():
         "replicaCount": 0, "strategy": {"type": "Recreate"},
         "service": {"port": 8080, "targetPort": 8080},
         "serviceAccount": {"create": True, "name": "backend"},
+        "podSecurityContext": {"runAsNonRoot": True},
+        "securityContext": {"runAsUser": 100, "runAsGroup": 101,
+                            "allowPrivilegeEscalation": False},
         "metrics": {"serviceMonitor": {"enabled": False}},
         "env": [{"name": "OTEL_TRACES_EXPORTER", "value": "none"},
-                {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"}],
+                {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
+                {"name": "LABBIT_PUBLIC_ORIGIN", "value": "https://labbit.jinnythecloud.cloud"}],
     }
     web = {
         "replicaCount": 0, "service": {"port": 8080, "targetPort": 8080},
         "serviceAccount": {"create": True, "name": "web"},
+        "podSecurityContext": {"runAsNonRoot": True},
+        "securityContext": {"runAsUser": 101, "runAsGroup": 101,
+                            "allowPrivilegeEscalation": False},
     }
     def application(name):
         return {
@@ -128,7 +135,61 @@ def test_telemetry_not_disabled_or_worker_enabled_holds():
     mismatches = call(tuple(docs))["problems"]
     assert "backend.metrics.serviceMonitor.enabled" in mismatches
     assert "backend.OTEL_TRACES_EXPORTER" in mismatches
-    assert "backend.worker_preview_roles" in mismatches
+    assert "backend.LABBIT_RUNTIME_ROLES.api_realtime_only" in mismatches
+
+
+@pytest.mark.parametrize(("field", "value", "expected"), [
+    ("runAsUser", 1001, "web.securityContext.runAsUser"),
+    ("runAsGroup", 1001, "web.securityContext.runAsGroup"),
+    ("allowPrivilegeEscalation", True, "web.securityContext.allowPrivilegeEscalation"),
+])
+def test_web_security_parity_fail_closed(field, value, expected):
+    docs = list(fixture())
+    docs[1]["securityContext"][field] = value
+    assert expected in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize(("field", "value", "expected"), [
+    ("runAsUser", 0, "backend.securityContext.runAsUser"),
+    ("runAsGroup", 0, "backend.securityContext.runAsGroup"),
+])
+def test_backend_security_parity_fail_closed(field, value, expected):
+    docs = list(fixture())
+    docs[0]["securityContext"][field] = value
+    assert expected in call(tuple(docs))["problems"]
+
+
+@pytest.mark.parametrize("bad_origin", [
+    "", "TBD", "http://labbit.jinnythecloud.cloud",
+    "https://example.invalid", "https://localhost",
+    "https://user:password@labbit.jinnythecloud.cloud",
+    "https://labbit.jinnythecloud.cloud/unsafe/path",
+])
+def test_missing_or_unsafe_origin_holds(bad_origin):
+    docs = list(fixture())
+    docs[0]["env"][2]["value"] = bad_origin
+    assert "backend.LABBIT_PUBLIC_ORIGIN" in call(tuple(docs))["problems"]
+
+
+def test_missing_or_duplicate_origin_and_roles_holds():
+    for name, expected in (
+        ("LABBIT_PUBLIC_ORIGIN", "backend.LABBIT_PUBLIC_ORIGIN"),
+        ("LABBIT_RUNTIME_ROLES", "backend.LABBIT_RUNTIME_ROLES.api_realtime_only"),
+    ):
+        for duplicate in (False, True):
+            docs = list(fixture())
+            env = docs[0]["env"]
+            if duplicate:
+                env.append(next(x.copy() for x in env if x["name"] == name))
+            else:
+                docs[0]["env"] = [x for x in env if x["name"] != name]
+            assert expected in call(tuple(docs))["problems"]
+
+
+def test_missing_nonroot_flag_is_rejected():
+    docs = list(fixture())
+    del docs[0]["podSecurityContext"]["runAsNonRoot"]
+    assert "backend.podSecurityContext.runAsNonRoot" in call(tuple(docs))["problems"]
 
 
 def test_infra_contract_old_sa_creation_and_name_are_hold():
