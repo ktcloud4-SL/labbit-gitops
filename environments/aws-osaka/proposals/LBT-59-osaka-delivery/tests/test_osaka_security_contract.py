@@ -1,0 +1,106 @@
+"""Offline regression for security owner's Osaka-only LBT-59 handoff.
+
+Static contract only: no Kubernetes admission, AWS VPC CNI enforcement, or G5 GO.
+"""
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[5]
+FILE = ROOT / "networking/networkpolicy-osaka-proposal.yaml"
+CANDIDATES = ROOT / "handoff-candidates"
+EXPECTED_COMPONENTS = {"backend", "web"}
+GATEWAY = {
+    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "istio-system"}},
+    "podSelector": {"matchLabels": {"istio": "ingressgateway"}},
+}
+DNS = {
+    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}},
+    "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+}
+ISTIOD = {
+    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "istio-system"}},
+    "podSelector": {"matchLabels": {"app": "istiod"}},
+}
+
+
+def parse_policies(text):
+    docs = [d for d in yaml.safe_load_all(text) if d is not None]
+    assert len(docs) == 4
+    assert all(d["apiVersion"] == "networking.k8s.io/v1" and d["kind"] == "NetworkPolicy" for d in docs)
+    assert len({d["metadata"]["name"] for d in docs}) == 4
+    return {d["metadata"]["name"]: d for d in docs}
+
+
+def assert_osaka_contract(docs):
+    assert set(docs) == {
+        "osaka-backend-ingress", "osaka-backend-egress",
+        "osaka-web-ingress", "osaka-web-egress",
+    }
+    for component in EXPECTED_COMPONENTS:
+        for direction in ("ingress", "egress"):
+            d = docs[f"osaka-{component}-{direction}"]
+            assert d["metadata"]["namespace"] == "labbit"
+            assert d["spec"]["podSelector"] == {
+                "matchLabels": {
+                    "app.kubernetes.io/name": "common-app",
+                    "app.kubernetes.io/instance": f"osaka-{component}",
+                }
+            }
+            assert d["spec"]["policyTypes"] == [direction.capitalize()]
+            assert set(d["spec"]) == {"podSelector", "policyTypes", direction}
+        ingress = docs[f"osaka-{component}-ingress"]["spec"]["ingress"]
+        assert ingress == [{"from": [GATEWAY], "ports": [{"protocol": "TCP", "port": 8080}]}]
+        egress = docs[f"osaka-{component}-egress"]["spec"]["egress"]
+        assert egress == [
+            {"to": [DNS], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]},
+            {"to": [ISTIOD], "ports": [{"protocol": "TCP", "port": 15012}]},
+        ]
+
+
+def test_osaka_policy_is_exactly_fail_closed_without_observability():
+    assert_osaka_contract(parse_policies(FILE.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("port: 8080", "port: 9090"),
+    ("port: 15012", "port: 4318"),
+    ("istio: ingressgateway", "app.kubernetes.io/instance: osaka-web"),
+    ("app.kubernetes.io/instance: osaka-web", "app.kubernetes.io/instance: backend"),
+    ("kubernetes.io/metadata.name: istio-system", "kubernetes.io/metadata.name: observability"),
+    ("policyTypes: [Egress]", "policyTypes: [Ingress]"),
+])
+def test_policy_mutations_are_rejected(before, after):
+    source = FILE.read_text(encoding="utf-8")
+    assert before in source
+    mutated = source.replace(before, after, 1)
+    with pytest.raises(AssertionError):
+        assert_osaka_contract(parse_policies(mutated))
+
+
+@pytest.mark.parametrize("component", ["backend", "web"])
+def test_restricted_candidate_security_context_unchanged(component):
+    data = yaml.safe_load(
+        (CANDIDATES / f"{component}-handoff-values.yaml").read_text(encoding="utf-8")
+    )
+    assert data["replicaCount"] == 0
+    assert data["podSecurityContext"]["runAsNonRoot"] is True
+    assert data["podSecurityContext"]["seccompProfile"]["type"] == "RuntimeDefault"
+    assert data["securityContext"]["allowPrivilegeEscalation"] is False
+    assert data["securityContext"]["capabilities"]["drop"] == ["ALL"]
+    assert data["securityContext"]["runAsUser"] > 0
+    assert data["service"]["type"] == "ClusterIP"
+
+
+def test_psa_reference_is_restricted_v136_not_a_new_vap_override():
+    # Existing baseline only; Osaka Namespace admission and VAP are owned by
+    # Security/Infra and must be independently confirmed on real EKS at G5.
+    namespace = yaml.safe_load((REPO / "apps/local/namespace.yaml").read_text(encoding="utf-8"))
+    labels = namespace["metadata"]["labels"]
+    for mode in ("enforce", "warn", "audit"):
+        assert labels[f"pod-security.kubernetes.io/{mode}"] == "restricted"
+        assert labels[f"pod-security.kubernetes.io/{mode}-version"] == "v1.36"
+    for doc in parse_policies(FILE.read_text(encoding="utf-8")).values():
+        assert doc["kind"] == "NetworkPolicy"
