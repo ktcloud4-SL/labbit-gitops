@@ -302,6 +302,54 @@ def test_infra_trust_and_pod_identity_association_wiring_is_mandatory():
     assert "infra.foundation.backend_pod_identity_association_mapping" in call(tuple(docs))["problems"]
 
 
+def test_commented_out_serviceaccount_does_not_block_infra_owner_handoff():
+    docs = list(fixture())
+    docs[5] = (
+        "# old kind: ServiceAccount was removed from Infra contract\n"
+        "# kind: ServiceAccount\n"
+        "apiVersion: secrets-store.csi.x-k8s.io/v1\n"
+        "kind: SecretProviderClass\n"
+    )
+    result = call(tuple(docs))
+    assert "infra.backend_contract.creates_duplicate_service_account" not in result["problems"]
+    assert result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+    assert result["g5_go"] is False
+
+
+def test_commented_out_spc_does_not_fake_infra_ownership():
+    docs = list(fixture())
+    docs[5] = "# kind: SecretProviderClass\nkind: ConfigMap\n"
+    result = call(tuple(docs))
+    assert "infra.backend_contract.missing_infra_owned_spc" in result["problems"]
+    assert result["status"] == "OWNER_CONTRACT_HOLD"
+
+
+def test_active_serviceaccount_with_helm_yaml_still_blocks():
+    docs = list(fixture())
+    docs[5] = (
+        '{{- if .Values.serviceAccount.create }}\n'
+        "apiVersion: v1\nkind: ServiceAccount\n"
+        '{{- end }}\n'
+        "---\nkind: 'SecretProviderClass' # still Infra owned\n"
+    )
+    result = call(tuple(docs))
+    assert "infra.backend_contract.creates_duplicate_service_account" in result["problems"]
+    assert "infra.backend_contract.missing_infra_owned_spc" not in result["problems"]
+
+
+def test_non_kind_embedded_string_does_not_count_as_resource():
+    docs = list(fixture())
+    docs[5] = (
+        "kind: ConfigMap\n"
+        "data:\n"
+        "  note: kind: SecretProviderClass\n"
+        "  deprecated: kind: ServiceAccount\n"
+    )
+    result = call(tuple(docs))
+    assert "infra.backend_contract.missing_infra_owned_spc" in result["problems"]
+    assert "infra.backend_contract.creates_duplicate_service_account" not in result["problems"]
+
+
 def test_infra_still_owns_namespace_and_spc_not_gitops():
     docs = list(fixture())
     docs[4]["delivery_handoff"]["value"]["namespace_security"]["owner"] = "gitops"
