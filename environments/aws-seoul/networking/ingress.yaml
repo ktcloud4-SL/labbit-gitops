@@ -29,3 +29,13 @@ spec:
                 name: istio-ingressgateway
                 port:
                   number: 80
+    - host: "*.preview.jinnythecloud.cloud"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: istio-ingressgateway
+                port:
+                  number: 80

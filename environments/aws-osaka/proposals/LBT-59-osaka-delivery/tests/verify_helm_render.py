@@ -9,11 +9,43 @@ import sys
 import yaml
 
 
-def validate(path: str, component: str) -> None:
+HANDOFF_ANNOTATIONS = {
+    "sidecar.istio.io/inject": "true",
+    "sidecar.istio.io/proxyCPU": "100m",
+    "sidecar.istio.io/proxyMemory": "128Mi",
+    "sidecar.istio.io/proxyMemoryLimit": "256Mi",
+}
+HANDOFF_BACKEND_RESOURCES = {
+    "requests": {"cpu": "1000m", "memory": "384Mi"},
+    "limits": {"memory": "512Mi"},
+}
+HANDOFF_CSI_VOLUME = {
+    "name": "osaka-db-dsn",
+    "csi": {
+        "driver": "secrets-store.csi.k8s.io",
+        "readOnly": True,
+        "volumeAttributes": {"secretProviderClass": "labbit-db-secret-provider"},
+    },
+}
+HANDOFF_CSI_MOUNT = {
+    "name": "osaka-db-dsn", "mountPath": "/var/secrets/labbit", "readOnly": True,
+}
+
+
+def validate(path: str, component: str, *, handoff: bool = False) -> None:
+    """Share all safety checks; handoff permits only the reviewed PR38 deltas.
+
+    This accepts pre-admission Helm output, never live Pod mutation/token data.
+    Neither profile authorizes registration, scaling, or deployment.
+    """
     raw = Path(path).read_text(encoding="utf-8")
     documents = [d for d in yaml.safe_load_all(raw) if d is not None]
     assert documents, f"{component}: Helm output is empty"
+    assert all(isinstance(d, dict) for d in documents), f"{component}: malformed document"
     allowed = {"Deployment", "Service", "ServiceAccount"}
+    infra_owned_sa = handoff and component == "backend"
+    if infra_owned_sa:
+        allowed.remove("ServiceAccount")
     kinds = {d.get("kind") for d in documents}
     assert kinds == allowed, f"{component}: unexpected kinds {sorted(kinds)}"
     assert len(documents) == len(allowed), f"{component}: duplicate objects"
@@ -35,26 +67,32 @@ def validate(path: str, component: str) -> None:
 
     dep = by_kind["Deployment"]
     svc = by_kind["Service"]
-    sa = by_kind["ServiceAccount"]
+    sa = by_kind.get("ServiceAccount")
     assert dep["spec"]["replicas"] == 0, f"{component}: unsafe replica count"
     pod = dep["spec"]["template"]["spec"]
-    assert pod["serviceAccountName"] == sa["metadata"]["name"]
+    assert pod["serviceAccountName"] == expected
     assert pod.get("automountServiceAccountToken") is False
     # The chart must preserve the approved registry pull reference. This only
     # validates rendered YAML, not that the Secret exists in Osaka.
     assert pod.get("imagePullSecrets") == [{"name": "ghcr-secret"}], (
         f"{component}: unapproved or missing imagePullSecrets in rendered Pod"
     )
-    # No Osaka scheduler placement contract has been approved yet.
-    assert not pod.get("nodeSelector"), f"{component}: unapproved nodeSelector"
+    if handoff:
+        assert pod.get("nodeSelector") == {"labbit.io/node-role": "service"}, (
+            f"{component}: unapproved handoff nodeSelector"
+        )
+    else:
+        assert not pod.get("nodeSelector"), f"{component}: unapproved nodeSelector"
     assert not pod.get("affinity"), f"{component}: unapproved affinity"
     assert not pod.get("tolerations"), f"{component}: unapproved tolerations"
-    assert sa.get("automountServiceAccountToken") is False
+    if sa is not None:
+        assert sa.get("automountServiceAccountToken") is False
     assert not pod.get("initContainers"), f"{component}: unapproved initContainer"
     assert pod.get("hostNetwork") is not True, f"{component}: hostNetwork forbidden"
     assert pod.get("hostPID") is not True, f"{component}: hostPID forbidden"
     assert pod.get("hostIPC") is not True, f"{component}: hostIPC forbidden"
-    assert not dep["spec"]["template"]["metadata"].get("annotations"), (
+    annotations = dep["spec"]["template"]["metadata"].get("annotations") or {}
+    assert annotations == (HANDOFF_ANNOTATIONS if handoff else {}), (
         f"{component}: unapproved Pod annotation"
     )
     labels = dep["spec"]["template"]["metadata"]["labels"]
@@ -74,6 +112,7 @@ def validate(path: str, component: str) -> None:
     containers = pod["containers"]
     assert len(containers) == 1
     c = containers[0]
+    assert c["name"] == "common-app", f"{component}: unapproved container name"
     assert c["ports"] == [{
         "name": "http", "containerPort": 8080, "protocol": "TCP",
     }], f"{component}: unapproved container or host port"
@@ -93,6 +132,8 @@ def validate(path: str, component: str) -> None:
         {"requests": {"cpu": "50m", "memory": "64Mi"},
          "limits": {"memory": "128Mi"}}
     )
+    if infra_owned_sa:
+        expected_resources = HANDOFF_BACKEND_RESOURCES
     assert c.get("resources") == expected_resources, (
         f"{component}: unreviewed resource limits or requests"
     )
@@ -158,8 +199,12 @@ def validate(path: str, component: str) -> None:
     assert pod_security.get("runAsNonRoot") is True
     assert pod_security.get("seccompProfile") == {"type": "RuntimeDefault"}
 
-    assert not pod.get("volumes"), f"{component}: secret or data volume before approval"
-    assert not c.get("volumeMounts"), f"{component}: mounted volume before approval"
+    if infra_owned_sa:
+        assert pod.get("volumes") == [HANDOFF_CSI_VOLUME], f"{component}: unapproved CSI volumes"
+        assert c.get("volumeMounts") == [HANDOFF_CSI_MOUNT], f"{component}: unapproved CSI mounts"
+    else:
+        assert not pod.get("volumes"), f"{component}: secret or data volume before approval"
+        assert not c.get("volumeMounts"), f"{component}: mounted volume before approval"
     if component == "backend":
         env = {x["name"]: x.get("value") for x in c.get("env", [])}
         assert env["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
@@ -169,7 +214,7 @@ def validate(path: str, component: str) -> None:
 
     assert "labbit-seoul-alb" not in raw
     assert "labbit.jinnythecloud.cloud" not in raw
-    print(f"OK {component}: rendered only inert Deployment/Service/ServiceAccount")
+    print(f"OK {component}: nondeployed {'handoff' if handoff else 'inert'} manifest contract")
 
 
 if __name__ == "__main__":
@@ -177,3 +222,4 @@ if __name__ == "__main__":
         raise SystemExit("expected two pre-rendered YAML files (backend, web)")
     validate(sys.argv[1], "backend")
     validate(sys.argv[2], "web")
+

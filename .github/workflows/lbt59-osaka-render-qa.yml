@@ -50,7 +50,7 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --disable-pip-version-check pytest PyYAML
       - name: Static inert proposal checks
-        run: python -m pytest -q environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/
+        run: python -m pytest -q environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/ charts/common-app/tests/
       - name: Lint and render candidate manifests (no kubectl/Argo)
         shell: bash
         run: |
@@ -105,8 +105,6 @@ jobs:
               --namespace labbit --values "$candidate" \
               > "/tmp/lbt59-candidate-$name.yaml"
           done
-          python "$proposal/tests/verify_handoff_candidate_render.py" \
-            /tmp/lbt59-candidate-backend.yaml /tmp/lbt59-candidate-web.yaml
       - name: Review optional Recreate Chart integration gate (PENDING is not PASS)
         shell: bash
         run: |
@@ -141,3 +139,4 @@ jobs:
           python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_control_only_virtualservice.py \
             environments/aws-osaka/proposals/LBT-59-osaka-delivery/networking/virtualservice-control-only-proposal.yaml \
             /tmp/lbt59-osaka-backend.yaml
+

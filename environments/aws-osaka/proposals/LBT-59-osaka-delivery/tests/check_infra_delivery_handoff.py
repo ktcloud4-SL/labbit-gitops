@@ -2,7 +2,7 @@
 
 This checks schema/value agreement ONLY. It never connects to AWS, Terraform,
 Argo, GitOps, Kubernetes, DB or secret APIs and never authorizes deployment.
-Source contract: labbit-infra Draft PR #38 head 8b2e38c38b14d56b2f3352efb7802b0c296ca516.
+Source contract: labbit-infra Draft PR #38 head 82b493076d3a922cf7648805c3b1ae18b18e7de7.
 A matching synthetic case is not proof that the real infrastructure exists.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-INFRA_PR_SHA = "8b2e38c38b14d56b2f3352efb7802b0c296ca516"
+INFRA_PR_SHA = "82b493076d3a922cf7648805c3b1ae18b18e7de7"
 SPC = "labbit-db-secret-provider"
 DSN_PATH = "/var/secrets/labbit/db-dsn"
 GATEWAY_SERVICE = "istio-ingressgateway.istio-system.svc.cluster.local"
@@ -176,3 +176,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

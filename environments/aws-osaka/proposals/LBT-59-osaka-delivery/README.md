@@ -1,5 +1,15 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-10-30 종합 감사 — 현재 검증 범위
+
+- **수정한 결함:** handoff 후보 검사가 Service selector 오류·readiness 누락·중복 Worker env·추가 Job을 `PENDING_CHART`로 수용했다. 기존 inert 렌더 검사를 두 프로파일이 공유하게 하고, 후보에만 Infra-owned Backend SA 미생성·정확한 CSI 1개·Service selector/sidecar·Backend 자원 차이를 허용한다. Env·Probe·권한·추가 리소스/마운트 검사는 동일하게 적용하며 Web 오류까지 확인한 뒤만 exit 3을 반환한다.
+- **회귀:** 16개 실제 CLI 반례에서 Backend Recreate 유무 모두 exit 1. 후보 검사 중복 실행을 제거하고 기존 공통 Chart scheduling 회귀도 CI에 포함했다. 로컬 `pytest` **293 PASS + 7 subtests**, 기본/후보 Backend·Web Helm lint/template 및 두 라우팅 검사 PASS. 현재 실제 Chart의 Recreate 렌더는 계속 **PENDING_CHART**, 실제 Kubernetes admission/PodIdentity/CSI/DR Acceptance는 미검증이다. 최신 원격 결과는 [PR #89 checks](https://github.com/ktcloud4-SL/labbit-gitops/pull/89/checks)에서 해당 HEAD로 확인한다.
+- **기준선:** GitOps main `a8a21097b5c8c4742570feca5ab26724ccd8b0f8`의 9개 변경을 Draft에 동기화. 공통 Chart는 main과 동일하며 선택형 Recreate 미구현이다. Osaka의 고정 이미지·0 replicas·invalid Origin·Argo 미등록은 그대로다. main 자체를 변경하거나 Delivery를 실행하지 않는다.
+- **Infra 인수 재대조:** PR #38 `82b4930`의 Output 선언·SA/SPC·CSI tokenRequests·NodeGroup/Sidecar 자원 계약을 읽었다. 앞선 `8b2e38c` 이후 변경은 DB Owner 회신을 담은 문서 2개로 Output 계약은 동일하다. Backend SA/SPC는 Infra 소유, Web SA는 Delivery 소유. 선언된 service NodeGroup은 Spot/label 기반이고 taint는 없으며, 실제 scheduling·token 주입·KMS/DSN 파일·ALB/TLS 및 승인 Output 인수는 대기다.
+- **마감 한계:** LBT-197 Owner 수용·수정 후 180초 idle/PTY/Cleanup, LBT-189 단계 부하, LBT-111 L3/L4 Allow/Deny, Seoul 종료/DB·Snapshot·State/비용은 별도 담당 실증이 필요하다. 이 정적 검증으로 G4/G5/G6·RTO/RPO를 완료 처리하지 않는다.
+
+아래 날짜별 검증 수치와 SHA는 각 당시의 이력이며, 위 감사 및 현재 PR HEAD보다 우선하지 않는다.
+
 ## 2026-10-30 · PR38 인수 누락값 거부 보강 (오전 코드 검증)
 
 - **발견한 실제 검사 공백:** 기존 `check_infra_delivery_handoff.py`는 foundation/bootstrap 양쪽에서 `cluster_name`이 모두 빠졌을 때 `None == None`이어서 누락을 놓칠 수 있었다. `resources`·`podAnnotations`가 두 입력에서 모두 누락된 경우도 일치로 처리될 가능성이 있었고, 일부 중첩 필드가 list/string이면 검사 결과 대신 Python 예외가 날 수 있었다.
@@ -388,4 +398,5 @@ The inert Osaka proposal QA originally inspected Argo Root, active Applications 
 - `tests/verify_control_only_virtualservice.py`는 검증된 Backend Helm Service 명칭·포트를 사용해 두 규칙/순서/정확한 상태코드/미해결 Gateway Sentinel을 검증. `tests/test_control_only_virtualservice.py`는 Connector Data WSS 허용, Browser 경로 추가, 규칙 역순, 예기치 않은 메서드/경로/상태코드·Gateway 사전승인 등 회귀를 거부. 오프라인 PR QA에도 별도 검증 단계를 추가.
 - **중요 설계 한계:** 네트워크 Control-only는 `api,realtime` Backend의 인증/쓰기/Provider Dispatch를 안전하게 전환하는 **Backend 내부 DR Phase Gate가 아닙니다.** 또한 Control WSS로 전달된 기존/미해결 Connector 작업의 부작용을 정리하지 못합니다. 실제 G5 실행에 필요한 **단일 Writer·Fencing·Control 명령별 allow/deny·Reconciliation-only·운영자 승인**이 구현/검증되기 전에는 활성화할 수 없습니다.
 - **배포하지 않은 상태**: 기존 Osaka Root 미등록, 복구용 VirtualService도 미등록, Backend/Web Replica 0, Gateway/Argo Revision/DB/CSI/Origin 미해결. 기존 범용 라우트와 이 Restricted Recovery 후보는 **동시에 활성화하지 않는 별도 정책 단계**이며, 실제 단계 전환은 별도 Infra/Backend 승인 PR과 안전 실증이 필요합니다.
+
 

@@ -13,85 +13,39 @@ import yaml
 
 
 CHECKER = Path(__file__).with_name("verify_handoff_candidate_render.py")
-SIDECAR = {
-    "sidecar.istio.io/inject": "true",
-    "sidecar.istio.io/proxyCPU": "100m",
-    "sidecar.istio.io/proxyMemory": "128Mi",
-    "sidecar.istio.io/proxyMemoryLimit": "256Mi",
-}
+from test_render_guard_negative import fixture
+from verify_helm_render import (
+    HANDOFF_ANNOTATIONS, HANDOFF_BACKEND_RESOURCES,
+    HANDOFF_CSI_VOLUME, HANDOFF_CSI_MOUNT,
+)
+from copy import deepcopy
 
 
 def fixture_render(tmp_path, strategy=None, bad_web=False, bad_csi=False, web_strategy=None):
-    pod_backend = {
-        "metadata": {"annotations": SIDECAR},
-        "spec": {
-            "nodeSelector": {"labbit.io/node-role": "service"},
-            "serviceAccountName": "osaka-backend",
-            "containers": [{
-                "name": "common-app",
-                "resources": {
-                    "requests": {"cpu": "1000m", "memory": "384Mi"},
-                    "limits": {"memory": "512Mi"},
-                },
-                "env": [
-                    {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
-                    {"name": "LABBIT_DATABASE_DSN_FILE", "value": "/var/secrets/labbit/db-dsn"},
-                ],
-                "volumeMounts": [{"name": "osaka-db-dsn",
-                                  "mountPath": "/var/secrets/labbit",
-                                  "readOnly": True}],
-            }],
-            "volumes": [{
-                "name": "osaka-db-dsn",
-                "csi": {
-                    "driver": "secrets-store.csi.k8s.io",
-                    "readOnly": True,
-                    "volumeAttributes": {
-                        "secretProviderClass": "wrong" if bad_csi else "labbit-db-secret-provider",
-                    },
-                },
-            }],
-        },
-    }
-    backend_spec = {"replicas": 0, "template": pod_backend}
-    if strategy is not None:
-        backend_spec["strategy"] = strategy
-    backend = {"kind": "Deployment", "spec": backend_spec}
-
-    pod_web = {
-        "metadata": {"annotations": SIDECAR},
-        "spec": {
-            "nodeSelector": (
-                {"labbit.io/node-role": "unreviewed"} if bad_web
-                else {"labbit.io/node-role": "service"}
-            ),
-            "serviceAccountName": "osaka-web",
-            "containers": [{
-                "name": "common-app",
-                "resources": {
-                    "requests": {"cpu": "50m", "memory": "64Mi"},
-                    "limits": {"memory": "128Mi"},
-                },
-            }],
-            "volumes": None,
-        },
-    }
-    web_spec = {"replicas": 0, "template": pod_web}
-    if web_strategy is not None:
-        web_spec["strategy"] = web_strategy
-    web = [
-        {"kind": "ServiceAccount", "metadata": {"name": "osaka-web"}},
-        {"kind": "Deployment", "spec": web_spec},
-    ]
     result = []
-    for name, documents in (
-        ("backend", [backend]),
-        ("web", web),
-    ):
+    for name in ("backend", "web"):
+        documents = deepcopy(fixture(name))
+        deployment = next(d for d in documents if d["kind"] == "Deployment")
+        pod = deployment["spec"]["template"]
+        pod["metadata"]["annotations"] = deepcopy(HANDOFF_ANNOTATIONS)
+        pod["spec"]["nodeSelector"] = {"labbit.io/node-role": "service"}
+        if name == "backend":
+            documents = [d for d in documents if d["kind"] != "ServiceAccount"]
+            app = pod["spec"]["containers"][0]
+            app["resources"] = deepcopy(HANDOFF_BACKEND_RESOURCES)
+            app["volumeMounts"] = [deepcopy(HANDOFF_CSI_MOUNT)]
+            pod["spec"]["volumes"] = [deepcopy(HANDOFF_CSI_VOLUME)]
+            if bad_csi:
+                pod["spec"]["volumes"][0]["csi"]["volumeAttributes"]["secretProviderClass"] = "wrong"
+            rollout = strategy
+        else:
+            if bad_web:
+                pod["spec"]["nodeSelector"] = {"labbit.io/node-role": "unreviewed"}
+            rollout = web_strategy
+        if rollout is not None:
+            deployment["spec"]["strategy"] = rollout
         f = tmp_path / f"{name}.yaml"
-        f.write_text(
-            yaml.safe_dump_all(documents, sort_keys=True), encoding="utf-8"
-        )
+        f.write_text(yaml.safe_dump_all(documents, sort_keys=True), encoding="utf-8")
         result.append(str(f))
     return result
 
@@ -157,3 +111,43 @@ def test_explicit_web_rolling_update_keeps_backend_recreate_independent(tmp_path
     )
     assert result.returncode == 0
     assert "NOT deploy approved" in result.stdout
+
+
+@pytest.mark.parametrize("strategy", [None, {"type": "Recreate"}])
+@pytest.mark.parametrize("change", [
+    "service-selector", "missing-probe", "duplicate-worker", "extra-job",
+    "extra-volume", "duplicate-sa", "web-secret", "token-automount",
+])
+def test_candidate_manifest_errors_fail_before_pending(tmp_path, strategy, change):
+    """Regress the actual false-PENDING cases using complete render fixtures."""
+    paths = fixture_render(tmp_path, strategy=strategy)
+    component = 1 if change == "web-secret" else 0
+    path = Path(paths[component])
+    docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+    dep = next(d for d in docs if d["kind"] == "Deployment")
+    pod = dep["spec"]["template"]["spec"]
+    app = pod["containers"][0]
+    if change == "service-selector":
+        next(d for d in docs if d["kind"] == "Service")["spec"]["selector"] = {"app": "wrong"}
+    elif change == "missing-probe":
+        app.pop("readinessProbe")
+    elif change == "duplicate-worker":
+        app["env"].append({"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime,worker"})
+    elif change == "extra-job":
+        docs.append({"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": "unexpected"}})
+    elif change == "extra-volume":
+        pod["volumes"].append({"name": "unreviewed", "emptyDir": {}})
+    elif change == "duplicate-sa":
+        docs.append({"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "osaka-backend"}})
+    elif change == "web-secret":
+        docs.append({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "synthetic-only"}})
+    elif change == "token-automount":
+        pod["automountServiceAccountToken"] = True
+    path.write_text(yaml.safe_dump_all(docs), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(CHECKER), *paths, "--require-recreate"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 1
+    assert "PENDING_CHART:" not in result.stdout
+
