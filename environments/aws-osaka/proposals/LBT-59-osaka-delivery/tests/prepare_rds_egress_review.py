@@ -15,6 +15,9 @@ from pathlib import Path
 SG_PATTERN = re.compile(r"sg-(?:[0-9a-f]{8}|[0-9a-f]{17})\Z")
 MAX_SUBNETS = 8
 MIN_PREFIX = 24  # conservative review bound; actual subnet mask requires owner review
+# ipaddress.is_private includes loopback/link-local/documentation ranges too.
+# RDS subnet candidates must be in RFC1918 address space, not merely is_private.
+RFC1918 = tuple(ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
 def _object(value):
@@ -76,9 +79,9 @@ def review(foundation):
                 if not isinstance(raw, str):
                     raise ValueError("CIDR is not string")
                 net = ipaddress.ip_network(raw, strict=True)
-                if (net.version != 4 or not net.is_private
+                if (net.version != 4 or not any(net.subnet_of(block) for block in RFC1918)
                         or net.prefixlen < MIN_PREFIX or net.prefixlen > 30):
-                    raise ValueError("not a bounded private IPv4 subnet")
+                    raise ValueError("not a bounded RFC1918 IPv4 subnet")
                 networks.append(net)
             except (ValueError, TypeError):
                 errors.append("database_access.destination_subnet_cidrs")
