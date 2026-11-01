@@ -36,6 +36,22 @@ def complete():
 
 
 class TestG5InertPreflight(unittest.TestCase):
+    def test_equivalent_placeholder_hosts_and_invalid_ports_hold(self):
+        for url in ("https://example.com./ref", "https://LOCALHOST./ref",
+                    "https://[::1]/ref", "https://[::ffff:127.0.0.1]/ref",
+                    "https://github.com:invalid/ref", "https://github.com:65536/ref",
+                    "https://github.com:0/ref"):
+            with self.subTest(url=url):
+                doc = complete()
+                doc["checkpoints"]["seoul_g4_baseline"]["evidence_ref"] = url
+                status, missing, unsafe = review(doc)
+                self.assertEqual(status, "HOLD")
+                self.assertIn("checkpoints.seoul_g4_baseline.evidence_ref", missing)
+                self.assertFalse(unsafe)
+        doc = complete()
+        doc["checkpoints"]["seoul_g4_baseline"]["evidence_ref"] = "https://github.com:443/ktcloud4-SL/labbit-gitops/pull/95"
+        self.assertEqual(review(doc)[0], "INPUT_COMPLETE_NOT_GATE_GO")
+
     def test_incomplete_original_is_hold(self):
         status, missing, unsafe = review(template())
         self.assertEqual(status, "HOLD")
