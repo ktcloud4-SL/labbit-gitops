@@ -7,6 +7,7 @@ input-complete result is NOT G5 approval or a G6 drill PASS.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -66,15 +67,24 @@ def _https_evidence(v):
         return False
     try:
         url = urlsplit(v)
-        host = (url.hostname or "").lower()
+        host = (url.hostname or "").lower().rstrip(".")
+        port = url.port  # Access validates malformed and out-of-range ports.
     except ValueError:
         return False
     if (url.scheme != "https" or not host or url.username is not None
-            or url.password is not None or not url.netloc):
+            or url.password is not None or not url.netloc or port == 0):
         return False
     if (host in INVALID_EVIDENCE_HOSTS or host.startswith("127.")
             or host.endswith((".invalid", ".test", ".example", ".localhost", ".local"))):
         return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None  # Hostnames are not resolved by this offline tool.
+    if address is not None:
+        mapped = getattr(address, "ipv4_mapped", None)
+        if address.is_loopback or (mapped is not None and mapped.is_loopback):
+            return False
     return True
 
 
