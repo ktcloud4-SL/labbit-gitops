@@ -1,8 +1,10 @@
-# LBT-60 · Osaka DR Drill 사전 입력 점검 (비배포 · 2026-10-30)
+# LBT-60 · Osaka DR Drill 사전 입력 점검 (비배포 · 2026-11-02 검토)
 
 > **PRE-G5 REVIEW ONLY / NOT EXECUTABLE / NOT APPROVED.** 이 디렉터리는 [LBT-60](https://samsunglions.atlassian.net/browse/LBT-60)의 DR Drill *계획·증거 인수*를 오프라인으로 점검한다. AWS/Kubernetes/Argo/DB/DNS/OpenStack를 호출하지 않는다. **Terraform apply, DB Promote, Worker 재개, Provider mutation, Traffic Cutover, Failback, 유료 인프라 생성은 모두 별도 승인 전 금지**한다.
 
 ## 기준과 분리
+
+**11/02 종합검토:** 증거 URL의 끝 점이 붙은 예시 도메인(`example.com.`), IPv6 loopback(`::1` 및 IPv4-mapped loopback), 잘못된 포트가 입력 완료로 인정되는 반례를 수정했다. URL 검사는 도메인 끝 점을 정규화하고 loopback·유효하지 않은 포트를 거부한다. DNS 조회나 링크 내용 검증은 수행하지 않는다. 로컬 **23개 테스트 성공**(기존 22 + URL 반례군 회귀 1개), 기본 템플릿 `HOLD`·exit2 확인. 원격 결과는 PR의 최신 HEAD와 CI 로그로 별도 확인한다.
 
 - [공식 G5/G6 AWS Gate](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398877/03.+AWS+Gate): G5 Entry는 **준비/승인 판정**, G6 Exit는 **실제 Drill·RTO/RPO·Failback·Cleanup 실증**이다. 입력/문서만 일치하는 것을 Gate PASS로 표시하지 않는다.
 - [D-24](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/6815749/D-24): **Seoul Primary Multi-AZ → Osaka Warm Standby**, PostgreSQL Cross-Region Replica/PITR, 운영자 판단, DB 승격 후 DR Compute→Health→Traffic, Provider UUID 기반 Reconciliation, 불명확한 Mutation 자동 재실행 금지. **RTO≤30분·RPO≤1분은 검토 후보**, 보장값/승인된 목표 아님. 실제 Dril에서 정의한 기준으로 측정한다.
@@ -11,7 +13,7 @@
 
 ## 새로 추가한 실제 검증
 
-- `g5-review-template.json`은 G5 증거 8개 분류, 순서가 정해진 Drill 10단계, 사전 RTO/RPO 측정 정의, 비용·정리 입력을 **전부 PENDING/미측정**으로 기록한다. 실제 AWS 계정·CIDR·Secret·Token·DSN/Endpoint 원문은 입력하지 않는다.
+- `g5-review-template.json`은 증거 8개 입력 분류, 순서가 정해진 Drill 10단계, 사전 RTO/RPO 측정 정의, 비용·정리 입력을 **전부 PENDING/미측정**으로 기록한다. 공식 G5 Entry는 7개 조건이며, 이 도구는 Writer/Fencing/Reconciliation 근거를 별도 입력으로 나눴다. 공식 Gate를 8개로 바꾸거나 새 승인 조건을 확정한 것이 아니다. 실제 AWS 계정·CIDR·Secret·Token·DSN/Endpoint 원문은 입력하지 않는다.
 - `check_g5_preflight.py`는 evidence reference·owner 누락, Writer/Provider Fencing 누락, RTO 시작/끝·RPO Data Marker 정의 누락, Cleanup/예산 불명확, 위험한 `GO`·`activation_authorized=true`·가짜 G6 측정값/순서 변조를 거부한다.
 - **예산 추가 가드:** 공식 유료 테스트 총예산 **15만 원**([Gate 원문](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398877)) 범위에서, 인수된 **승인 잔여 예산**(미확인시 null), 예산 검토 근거 URL, 예상 Osaka 비용을 따로 입력한다. 예상 비용이 승인 잔액을 초과하거나 잔액이 15만 원을 넘으면 준비 완료 판정을 거부한다. 총예산 전체를 Osaka 단독 가용액으로 가정하지 않으며 실제 소비 비용은 담당자가 확인해야 한다.
 - **예시/가짜 근거 차단(후속 QA):** `REPLACE_WITH_REAL_*`·`TBD`·`PENDING`·`미정`·`예시` 같은 입력은 필수 정보로 인정하지 않는다. `example.invalid`, `example.com`, `localhost`, `.test`, `http://` 및 URL에 사용자 정보가 들어가는 형식은 근거 링크로 인정하지 않는다. 다만 **HTTPS URL 형식만 확인하고 링크의 실재성·내용은 조회하지 않는다.**
