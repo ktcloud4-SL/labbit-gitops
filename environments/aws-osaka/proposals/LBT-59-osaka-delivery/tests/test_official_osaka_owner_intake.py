@@ -22,7 +22,7 @@ def fixture():
     backend = {
         "replicaCount": 0, "strategy": {"type": "Recreate"},
         "service": {"port": 8080, "targetPort": 8080},
-        "serviceAccount": {"create": True, "name": "backend"},
+        "serviceAccount": {"create": False, "name": "backend"},
         "podSecurityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
         "securityContext": {"runAsUser": 100, "runAsGroup": 101,
                             "allowPrivilegeEscalation": False,
@@ -74,7 +74,8 @@ def fixture():
             },
         },
     }
-    contract_chart = "apiVersion: secrets-store.csi.x-k8s.io/v1\nkind: SecretProviderClass\n"
+    contract_chart = ("apiVersion: v1\nkind: ServiceAccount\n---\n"
+                      "apiVersion: secrets-store.csi.x-k8s.io/v1\nkind: SecretProviderClass\n")
     foundation_main = (
         'resource "aws_eks_pod_identity_association" "backend" {\n'
         '  namespace       = var.backend_namespace\n'
@@ -117,7 +118,7 @@ def test_wrong_strategy_or_activation_holds(index, field, value, expected):
 
 @pytest.mark.parametrize(("index", "field", "value", "expected"), [
     (0, "name", "osaka-backend", "backend.serviceAccount.name"),
-    (0, "create", False, "backend.serviceAccount.create"),
+    (0, "create", True, "backend.serviceAccount.create"),
     (1, "name", "osaka-web", "web.serviceAccount.name"),
     (1, "create", False, "web.serviceAccount.create"),
 ])
@@ -284,10 +285,10 @@ def test_ghcr_and_csi_presence_does_not_claim_runtime_readiness():
 def test_infra_contract_old_sa_creation_and_name_are_hold():
     docs = list(fixture())
     docs[4]["delivery_handoff"]["value"]["service_account"] = "osaka-backend"
-    docs[5] = "apiVersion: v1\nkind: ServiceAccount\n---\nkind: SecretProviderClass"
+    docs[5] = "apiVersion: v1\nkind: SecretProviderClass\n"
     mismatches = call(tuple(docs))["problems"]
     assert "infra.service_account" in mismatches
-    assert "infra.backend_contract.creates_duplicate_service_account" in mismatches
+    assert "infra.backend_contract.missing_infra_owned_service_account" in mismatches
 
 
 def test_infra_trust_and_pod_identity_association_wiring_is_mandatory():
@@ -302,7 +303,7 @@ def test_infra_trust_and_pod_identity_association_wiring_is_mandatory():
     assert "infra.foundation.backend_pod_identity_association_mapping" in call(tuple(docs))["problems"]
 
 
-def test_commented_out_serviceaccount_does_not_block_infra_owner_handoff():
+def test_commented_out_serviceaccount_cannot_fake_infra_owner_handoff():
     docs = list(fixture())
     docs[5] = (
         "# old kind: ServiceAccount was removed from Infra contract\n"
@@ -311,8 +312,8 @@ def test_commented_out_serviceaccount_does_not_block_infra_owner_handoff():
         "kind: SecretProviderClass\n"
     )
     result = call(tuple(docs))
-    assert "infra.backend_contract.creates_duplicate_service_account" not in result["problems"]
-    assert result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+    assert "infra.backend_contract.missing_infra_owned_service_account" in result["problems"]
+    assert result["status"] == "OWNER_CONTRACT_HOLD"
     assert result["g5_go"] is False
 
 
@@ -324,7 +325,7 @@ def test_commented_out_spc_does_not_fake_infra_ownership():
     assert result["status"] == "OWNER_CONTRACT_HOLD"
 
 
-def test_active_serviceaccount_with_helm_yaml_still_blocks():
+def test_active_serviceaccount_with_helm_yaml_declares_infra_owner_not_runtime():
     docs = list(fixture())
     docs[5] = (
         '{{- if .Values.serviceAccount.create }}\n'
@@ -333,8 +334,10 @@ def test_active_serviceaccount_with_helm_yaml_still_blocks():
         "---\nkind: 'SecretProviderClass' # still Infra owned\n"
     )
     result = call(tuple(docs))
-    assert "infra.backend_contract.creates_duplicate_service_account" in result["problems"]
+    assert "infra.backend_contract.missing_infra_owned_service_account" not in result["problems"]
     assert "infra.backend_contract.missing_infra_owned_spc" not in result["problems"]
+    assert result["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+    assert result["aws_or_eks_verified"] is False
 
 
 def test_non_kind_embedded_string_does_not_count_as_resource():
@@ -347,7 +350,7 @@ def test_non_kind_embedded_string_does_not_count_as_resource():
     )
     result = call(tuple(docs))
     assert "infra.backend_contract.missing_infra_owned_spc" in result["problems"]
-    assert "infra.backend_contract.creates_duplicate_service_account" not in result["problems"]
+    assert "infra.backend_contract.missing_infra_owned_service_account" in result["problems"]
 
 
 def test_infra_still_owns_namespace_and_spc_not_gitops():
