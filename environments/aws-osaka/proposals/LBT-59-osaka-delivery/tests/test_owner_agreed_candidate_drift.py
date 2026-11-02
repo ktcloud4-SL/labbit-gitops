@@ -165,6 +165,59 @@ def test_mismatched_np_selector_and_vs_route_are_hard_mismatches(tmp_path):
     assert "virtualservice.0.route_destinations" in result["mismatches"]
 
 
+@pytest.mark.parametrize(("case", "expected"), [
+    ("api_to_web", "virtualservice.0.http_contract"),
+    ("catchall_first", "virtualservice.0.http_contract"),
+    ("control_post", "virtualservice.1.http_contract"),
+    ("control_no_deny", "virtualservice.1.http_contract"),
+    ("wrong_host", "virtualservice.0.hosts"),
+    ("selector_extra", "networkpolicy.osaka-backend-ingress.podSelector.labels"),
+    ("open_egress", "networkpolicy.osaka-backend-egress.egress_contract"),
+    ("open_ingress", "networkpolicy.osaka-web-ingress.ingress_contract"),
+    ("policy_both", "networkpolicy.osaka-web-ingress.policyTypes"),
+])
+def test_owner_aligned_source_rejects_route_or_policy_relaxation(tmp_path, case, expected):
+    root = align_synthetic_copy(tmp_path)
+    assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    if case in {"api_to_web", "catchall_first", "wrong_host",
+                "control_post", "control_no_deny"}:
+        filename = ("virtualservice-control-only-proposal.yaml"
+                    if case.startswith("control_") else "virtualservice-proposal.yaml")
+        path = root / "networking" / filename
+        doc = load(path)
+        routes = doc["spec"]["http"]
+        if case == "api_to_web":
+            # Both endpoints are otherwise approved names and TCP8080; role
+            # binding must still prevent API requests reaching the Web pod.
+            routes[0]["route"][0]["destination"]["host"] = "web.labbit.svc.cluster.local"
+        elif case == "catchall_first":
+            routes.insert(0, routes.pop(-1))
+        elif case == "control_post":
+            routes[0]["match"][0]["method"]["exact"] = "POST"
+        elif case == "control_no_deny":
+            routes.pop(-1)
+        elif case == "wrong_host":
+            doc["spec"]["hosts"] = ["unreviewed-osaka.example.invalid"]
+        save(path, doc)
+    else:
+        path = root / "networking/networkpolicy-osaka-proposal.yaml"
+        docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        if case == "selector_extra":
+            docs[0]["spec"]["podSelector"]["matchLabels"]["other-team"] = "true"
+        elif case == "open_egress":
+            docs[2]["spec"]["egress"] = [{"to": [{"ipBlock": {"cidr": "0.0.0.0/0"}}]}]
+        elif case == "open_ingress":
+            docs[1]["spec"]["ingress"] = [{}]
+        elif case == "policy_both":
+            docs[1]["spec"]["policyTypes"] = ["Ingress", "Egress"]
+        path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+    result = inspect(root)
+    assert result["status"] == "HOLD_CANDIDATE_MIGRATION"
+    assert expected in result["mismatches"], (case, result)
+    assert result["activation_authorized"] is False
+    assert result["g5_go"] is False
+
+
 def test_missing_source_is_invalid_not_complete(tmp_path):
     root = copy_candidate(tmp_path)
     (root / "networking/virtualservice-proposal.yaml").unlink()
