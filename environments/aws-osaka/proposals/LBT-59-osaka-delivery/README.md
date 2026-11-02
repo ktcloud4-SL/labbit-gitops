@@ -1,14 +1,14 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
-## 2026-11-02 · 후속 Owner 계약 변경 수신 — 기존 검증기 계약 업데이트 대기
+## 2026-11-02 · 후속 Owner 계약 변경 수신 — 검증기 기대값 정렬 완료 / Owner PR 정렬 대기
 
 > [!IMPORTANT]
-> **현재 PR은 비배포 Draft이며 머지/Argo Sync/G5 실행 승인이 아닙니다.** 아래 새 합의는 진욱님이 Discord DM으로 안내한 **향후 수정 기준**입니다. 실제 공식 [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96)와 [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38)의 HEAD는 아직 정렬되지 않았습니다. 이전 10/30 문단의 'Backend SA는 GitOps가 생성' 및 기존 테스트의 `serviceAccount.create: true` 기대값은 **당시 기준선**입니다.
+> **현재 PR은 비배포 Draft이며 머지/Argo Sync/G5 실행 승인이 아닙니다.** 11/02 진욱님이 공유한 새 SA 소유권 기준에 맞춰 아래 검사기 세 개와 합성 테스트의 기대값을 수정했습니다. 그러나 실제 공식 [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96)과 [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38)의 HEAD는 아직 정렬되지 않았습니다. 10/30의 'Backend SA GitOps 생성'은 **당시 이력**입니다.
 
 - **새 Delivery Owner 합의:** Seoul/Osaka Web Service 포트는 **8080**, ALB Ingress는 **Terraform Infra**, Istio Gateway/VirtualService는 **Argo CD GitOps** 관리. Release/Service명은 `backend`·`web` 유지.
 - **새 Backend IAM/SA 합의:** Kubernetes ServiceAccount명 `backend`, **Infra #38에서 생성 및 Pod Identity 연결**, GitOps #96 Backend는 `serviceAccount.create: false, name: backend`로 **기존 SA 참조**. Infra SPC·Namespace Owner와 DSN/CSI 경로도 단일 소유를 확인해야 합니다. Web SA 생성 주체는 이번 회신에서 별도 변경 지시가 없으므로 임의 변경하지 않습니다.
 - **현재 직접 확인한 불일치:** #96 Backend `create: true, name: backend`; #38 Bootstrap/Foudation Backend SA 기본값 `osaka-backend` 및 Infra Chart SA 생성. Seoul Web Values의 Service 포트는 여전히 `80` / target `8080`. #96의 수정 파일 목록에는 Osaka Gateway/VS가 아직 추가되지 않았습니다.
-- **내 #89 검사 코드 후속:** `tests/check_official_osaka_owner_intake.py`, `tests/check_pinned_infra38_owner_contract.py`, `tests/check_owner_agreed_candidate_drift.py` 및 관련 synthetic fixtures/owner-aligned 후보 일부는 이전 `create: true`·GitOps-SA-owner 전제를 포함합니다. **기존 539 pytest + 7 subtests PASS는 새 Owner 계약 검증 PASS가 아닙니다.** 새 공식 PR SHA를 확보한 뒤 모든 기대값/fixture/회귀·Helm 렌더를 같은 단계에서 갱신합니다.
+- **내 #89 검사 코드 수정 완료:** `tests/check_official_osaka_owner_intake.py`, `tests/check_pinned_infra38_owner_contract.py`, `tests/check_owner_agreed_candidate_drift.py` 및 대응 합성 테스트의 Backend SA 검증을 **Infra 생성 / GitOps `create:false`**로 정렬했습니다. 기존 비배포 후보 YAML의 `osaka-*` 이름은 아직 HOLD이며, 공식 #96/#38에 대한 새 SHA 기반 실 소스 인수·통합 렌더는 **미완료**입니다. [최신 QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41396785549)·[Structure](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41396785505)는 성공했지만 **합성/정적 CI PASS ≠ 실제 Owner PR 정렬·G5 GO**입니다. 실제 Owner SHA가 변경되면 관련 계약/Helm 렌더를 다시 확인합니다.
 - **승인 경계:** 진욱님은 LBT-152 *사전설계* 자체에 이견 없다고 회신했고, 광근님은 LBT-152·153에 조건부 Done 의견을 주었지만 실제 LBT-59 구현·G5/G6 GO는 별도입니다. 서빈님 기술 회신·Infra/Data/Writer/Provider Fencing/비용·실행 승인 전 #89는 Draft/replica 0/Root 미등록 유지. [Jira LBT-59 최신 인계](https://samsunglions.atlassian.net/browse/LBT-59?focusedCommentId=11032).
 
 ---
