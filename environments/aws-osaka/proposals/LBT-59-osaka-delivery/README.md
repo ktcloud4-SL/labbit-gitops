@@ -2,6 +2,10 @@
 
 ## 2026-11-02 · 후속 Owner 계약 변경 수신 — 검증기 기대값 정렬 완료 / Owner PR 정렬 대기
 
+**11/02 파일별 최신 인수표:** [Owner 계약 전환 감사 — Values·Argo·NetworkPolicy·VirtualService·검사기](handoff/owner-contract-migration-audit-20261102.md)를 우선 참고합니다. 해당 기록은 #89 비배포 후보와 #96/#38 공식 소스를 구분하며, 세 검사기 외에 고정 #96 렌더 검사 및 구 #38 인계 검사에 남은 이전 SA·이름 기대값을 후속 수정 대상으로 명시합니다. **구 PR을 검사하는 테스트를 새 계약 PASS로 과장하지 않으며 실제 후보 파일은 보존**합니다.
+
+
+
 > [!IMPORTANT]
 > **현재 PR은 비배포 Draft이며 머지/Argo Sync/G5 실행 승인이 아닙니다.** 11/02 진욱님이 공유한 새 SA 소유권 기준에 맞춰 아래 검사기 세 개와 합성 테스트의 기대값을 수정했습니다. 그러나 실제 공식 [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96)과 [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38)의 HEAD는 아직 정렬되지 않았습니다. 10/30의 'Backend SA GitOps 생성'은 **당시 이력**입니다.
 
