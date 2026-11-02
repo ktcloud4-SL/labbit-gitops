@@ -1,5 +1,16 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-11-02 · 보안 회신 및 공식 Owner PR 신규 커밋 — 최신 인수 기준
+
+> **CURRENT / REVIEW ONLY:** 이 절은 동일 날짜의 아래 과거 시점 기록보다 최신입니다. #89는 계속 **Draft·미병합·replicaCount 0·Argo Root 미등록·비배포**입니다. 새 #96/#38이 통합 완료됐다는 뜻이 아니며, G5/G6 GO나 실제 Fencing 실증이 아닙니다. [개인 최신 이어하기 인계](https://github.com/wkfkeha784-pixel/KT-cloud-study/blob/main/프로젝트%203차/02_Labbit_Virtual_Lab/01_작업기록/1102_최신_채팅인계_이어하기.md)를 참조하세요.
+
+- **진욱 [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96)** HEAD `e85f075`: Osaka Istio Gateway/VirtualService 및 Argo networking Application 추가, GitOps SPC 중복 삭제, Seoul Web Service/VirtualService 8080 일부 정렬 확인. 그러나 **PR mergeable:false**, Seoul Web 이미지 `main:sha-fd1933c` vs `#96:sha-5a8dd06`, Backend SA `create:true/name:backend`는 11/02 Infra Owner 합의와 다름. [공식 Request Changes #5733073495](https://github.com/ktcloud4-SL/labbit-gitops/pull/96#pullrequestreview-5733073495) 등록. 병합·실적용·CI/운영 PASS로 표시 금지.
+- **서빈 [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38)** HEAD `b75b021`: Bootstrap/Warm Standby `backend_service_account`를 `backend`로 정렬했지만 **Infra Backend SA 생성 Template을 제거**하고 SPC만 남김. GitOps #96 `create:true`는 GitOps가 SA를 생성하도록 선언하고 있어, **11/02 'Infra creates SA / GitOps consumes existing SA' 합의와 불일치**. Infra의 optional `bootstrap/tests/render.py --gitops-root`는 삭제된 Infra SA가 렌더에 존재한다고 기대해 실패 가능(실행하지 않음). [공식 Request Changes #5733153115](https://github.com/ktcloud4-SL/labbit-infra/pull/38#pullrequestreview-5733153115). Owner가 최종 결정하기 전에는 내 **pinned Infra-SA** 검사의 기대값이나 실제 후보 YAML을 임의 뒤집지 않습니다.
+- **[LBT-60 주희 Security Fencing 회신](https://samsunglions.atlassian.net/browse/LBT-60?focusedCommentId=11044):** 구 Seoul Backend DB5432 Egress·Gateway→Backend8080 Ingress 차단 및 3개 `nc/curl/kubectl` Evidence 제안. **표준 Kubernetes NetworkPolicy는 allow 합집합**이므로 `fencing-isolate-all` 한 장 추가가 기존 allow를 덮어쓰는 것이 아닙니다. **기존 TCP/WSS 세션 자동 종료 여부는 구현별 확인**이 필요하고, `nc` 실패·HTTP 000·NP 객체 존재는 CNI Drop/DB Single Writer 증명이 아닙니다. 기존 정책 전체·CNI/Pod Endpoint 집행, 차단 전 성공/후 실패와 WSS·API/Worker/Provider Freeze, old DB Writer 격리와 새 Single Writer 증거를 각 Owner가 독립 확인해야 합니다. **주희님께 기술 보완 답장 발송 완료, 후속 회신 대기**입니다. [상세 기술 검토](https://github.com/wkfkeha784-pixel/KT-cloud-study/blob/main/프로젝트%203차/02_Labbit_Virtual_Lab/01_작업기록/1102_주희_Fencing_보안회신_검증및_보완안.md).
+- **안전한 다음 작업:** #96/#38 **새 Owner SHA 및 합의** → 공식 Source/Helm Render+기존 Seoul/Local 회귀 → 이 Draft의 pinned Owner 검증기/fixture 전환 및 `HOLD_CANDIDATE_MIGRATION` 점검 → 주희 CNI/DB·광근 Backend/PM 범위·비용·G5 승인이 있을 때만 실제 Fencing/DB/DR. 현재 `tests/check_owner_agreed_candidate_drift.py`가 구 실제 후보의 이름·Policy·VS 차이를 의도적으로 HOLD로 보고하는 상태는 유지합니다.
+
+
+
 ## 2026-11-02 · 후속 Owner 계약 변경 수신 — 검증기 기대값 정렬 완료 / Owner PR 정렬 대기
 
 **11/02 파일별 최신 인수표:** [Owner 계약 전환 감사 — Values·Argo·NetworkPolicy·VirtualService·검사기](handoff/owner-contract-migration-audit-20261102.md)를 우선 참고합니다. 해당 기록은 #89 비배포 후보와 #96/#38 공식 소스를 구분하며, 세 검사기 외에 고정 #96 렌더 검사 및 구 #38 인계 검사에 남은 이전 SA·이름 기대값을 후속 수정 대상으로 명시합니다. **구 PR을 검사하는 테스트를 새 계약 PASS로 과장하지 않으며 실제 후보 파일은 보존**합니다.
