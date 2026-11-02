@@ -122,6 +122,48 @@ def inspect(root):
                       "app.kubernetes.io/instance"), AGREED_INSTANCE[name])
         check(f"networkpolicy.{n}.namespace",
               _nested(d, "metadata", "namespace"), "labbit")
+        # The agreed Release.Name must be the only workload selector.
+        # A partial/empty selector could silently select other workloads.
+        check(f"networkpolicy.{n}.podSelector.labels",
+              _nested(d, "spec", "podSelector", "matchLabels"),
+              {"app.kubernetes.io/name": "common-app",
+               "app.kubernetes.io/instance": AGREED_INSTANCE[name]})
+        direction = "Ingress" if n.endswith("-ingress") else "Egress"
+        check(f"networkpolicy.{n}.policyTypes",
+              _nested(d, "spec", "policyTypes"), [direction])
+        if direction == "Ingress":
+            expected_ingress = [{
+                "from": [{
+                    "namespaceSelector": {"matchLabels":
+                        {"kubernetes.io/metadata.name": "istio-system"}},
+                    "podSelector": {"matchLabels": {"istio": "ingressgateway"}},
+                }],
+                "ports": [{"protocol": "TCP", "port": 8080}],
+            }]
+            check(f"networkpolicy.{n}.ingress_contract",
+                  _nested(d, "spec", "ingress"), expected_ingress)
+            if "egress" in d.get("spec", {}):
+                problems.append(f"networkpolicy.{n}.unreviewed_egress")
+        else:
+            expected_egress = [
+                {"to": [{
+                    "namespaceSelector": {"matchLabels":
+                        {"kubernetes.io/metadata.name": "kube-system"}},
+                    "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+                }], "ports": [
+                    {"protocol": "UDP", "port": 53},
+                    {"protocol": "TCP", "port": 53},
+                ]},
+                {"to": [{
+                    "namespaceSelector": {"matchLabels":
+                        {"kubernetes.io/metadata.name": "istio-system"}},
+                    "podSelector": {"matchLabels": {"app": "istiod"}},
+                }], "ports": [{"protocol": "TCP", "port": 15012}]},
+            ]
+            check(f"networkpolicy.{n}.egress_contract",
+                  _nested(d, "spec", "egress"), expected_egress)
+            if "ingress" in d.get("spec", {}):
+                problems.append(f"networkpolicy.{n}.unreviewed_ingress")
 
     for i, vs in enumerate(virtualservices):
         routes = _nested(vs, "spec", "http")
@@ -145,6 +187,46 @@ def inspect(root):
                     problems.append(f"virtualservice.{i}.route_destinations")
         if not all_hosts:
             problems.append(f"virtualservice.{i}.missing_backend_or_web_route")
+        # Host membership alone is insufficient: Web could accidentally receive
+        # /api or catch-all could precede protected Control GET, yet both hosts
+        # and port 8080 would appear individually valid. Compare exact ordered
+        # routing contracts, including method and final 503 denial.
+        backend_dest = {"host": "backend.labbit.svc.cluster.local",
+                        "port": {"number": 8080}}
+        web_dest = {"host": "web.labbit.svc.cluster.local",
+                    "port": {"number": 8080}}
+        if i == 0:
+            expected_http = [
+                {"name": n, "match": [{"uri": {"prefix": prefix}}],
+                 "route": [{"destination": dest}]}
+                for n, prefix, dest in (
+                    ("backend-api", "/api/v1", backend_dest),
+                    ("backend-connector", "/connector/v1", backend_dest),
+                    ("backend-realtime", "/realtime/v1", backend_dest),
+                    ("frontend-web", "/", web_dest),
+                )
+            ]
+            expected_annotations = {"labbit.io/dr-status":
+                                    "proposal-not-deployable"}
+        else:
+            expected_http = [
+                {"name": "recovery-connector-control-only",
+                 "match": [{"uri": {"exact": "/connector/v1/control"},
+                            "method": {"exact": "GET"}}],
+                 "route": [{"destination": backend_dest}]},
+                {"name": "recovery-deny-other-traffic",
+                 "match": [{"uri": {"prefix": "/"}}],
+                 "directResponse": {"status": 503}},
+            ]
+            expected_annotations = {
+                "labbit.io/dr-status": "proposal-not-deployable",
+                "labbit.io/dr-phase": "control-only-draft",
+            }
+        check(f"virtualservice.{i}.http_contract", routes, expected_http)
+        check(f"virtualservice.{i}.hosts",
+              _nested(vs, "spec", "hosts"), ["labbit.jinnythecloud.cloud"])
+        check(f"virtualservice.{i}.inert_annotations",
+              _nested(vs, "metadata", "annotations"), expected_annotations)
         # These must remain proposal-only; no operational Gateway reference.
         gateways = _nested(vs, "spec", "gateways")
         if gateways != ["REPLACE_WITH_APPROVED_OSAKA_GATEWAY"]:
