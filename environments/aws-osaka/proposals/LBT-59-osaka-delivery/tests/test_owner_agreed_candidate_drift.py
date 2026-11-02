@@ -44,6 +44,12 @@ def align_synthetic_copy(tmp_path):
         app_path = root / "argocd" / f"{name}-application.yaml"
         app = load(app_path)
         app["metadata"]["name"] = name
+        # Match the effective Helm input to the audited handoff candidate.
+        # The synthetic Application remains unregistered and has a placeholder SHA.
+        app["spec"]["source"]["helm"]["valueFiles"] = [
+            "../../environments/aws-osaka/proposals/"
+            f"LBT-59-osaka-delivery/handoff-candidates/{name}-handoff-values.yaml"
+        ]
         save(app_path, app)
     policy_path = root / "networking/networkpolicy-osaka-proposal.yaml"
     policies = list(yaml.safe_load_all(policy_path.read_text(encoding="utf-8")))
@@ -76,6 +82,8 @@ def test_actual_legacy_candidates_are_flagged_hold_not_silently_ready():
         "handoff.backend.legacy_deploymentStrategy",
         "argo.backend.name",
         "argo.web.name",
+        "argo.backend.valueFiles",
+        "argo.web.valueFiles",
         "networkpolicy.osaka-backend-ingress.podSelector.instance",
         "networkpolicy.osaka-web-egress.podSelector.instance",
         "virtualservice.0.route_destinations",
@@ -116,6 +124,19 @@ def test_synthetic_owner_aligned_copy_only_source_consistent(tmp_path):
     ("argocd/backend-application.yaml",
      lambda x: x["spec"]["source"].update({"targetRevision": "main"}),
      "argo.backend.targetRevision.not_inert"),
+    ("argocd/backend-application.yaml",
+     lambda x: x["spec"]["source"]["helm"].update({
+         "valueFiles": [
+             "../../environments/aws-osaka/proposals/LBT-59-osaka-delivery/"
+             "values/backend-values.yaml"
+         ]
+     }), "argo.backend.valueFiles"),
+    ("argocd/web-application.yaml",
+     lambda x: x["spec"]["source"]["helm"].update({"valueFiles": []}),
+     "argo.web.valueFiles"),
+    ("argocd/backend-application.yaml",
+     lambda x: x["spec"]["source"]["helm"].update({"releaseName": "osaka-backend"}),
+     "argo.backend.releaseName"),
 ])
 def test_synthetic_integrated_contract_regressions_hold(tmp_path, filepart, mutator, expected):
     root = align_synthetic_copy(tmp_path)
