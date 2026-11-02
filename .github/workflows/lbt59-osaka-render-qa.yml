@@ -105,6 +105,24 @@ jobs:
               --namespace labbit --values "$candidate" \
               > "/tmp/lbt59-candidate-$name.yaml"
           done
+      - name: Compare owner-aligned backend/web network snapshot to local Helm output (NOT PR96 integration)
+        shell: bash
+        run: |
+          set -euo pipefail
+          proposal="environments/aws-osaka/proposals/LBT-59-osaka-delivery"
+          # The currently unmerged common-app Chart and local #89 handoff
+          # values are ONLY used to verify Helm Release.Name/selector/Service.
+          # These handoff values still have legacy SA and strategy metadata.
+          # Do not interpret this as a render of owner PR #96/#38 or G5 GO.
+          for name in backend web; do
+            values="$proposal/handoff-candidates/$name-handoff-values.yaml"
+            helm template "$name" charts/common-app \
+              --namespace labbit --values "$values" \
+              > "/tmp/lbt59-owner-aligned-$name.yaml"
+          done
+          python "$proposal/tests/verify_owner_aligned_render.py" \
+            /tmp/lbt59-owner-aligned-backend.yaml \
+            /tmp/lbt59-owner-aligned-web.yaml
       - name: Verify Osaka-only NetworkPolicy against both actual Helm render profiles
         run: |
           proposal="environments/aws-osaka/proposals/LBT-59-osaka-delivery"
