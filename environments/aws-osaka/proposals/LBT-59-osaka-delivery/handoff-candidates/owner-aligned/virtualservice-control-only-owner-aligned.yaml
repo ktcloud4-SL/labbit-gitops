@@ -1,0 +1,40 @@
+# LBT-59 OWNER-ALIGNED OFFLINE HANDOFF SNAPSHOT — NOT AN ARGO INPUT.
+# Candidate only: upstream #96/#38 SA/SPC/Pod Identity owners remain unresolved.
+# Retain old proposal for independent baseline QA. Do NOT apply or register.
+# LBT-59 NON-DEPLOYABLE RECOVERY-PHASE EXAMPLE.
+# This is intentionally separate from the broad business-open VirtualService.
+# Never place in active apps/platform or register with an Argo Root before
+# approved G5/Infra, effective Backend Fencing and Control authorization.
+# Only /connector/v1/control GET can reach the Backend. All other paths
+# receive an explicit 503; WSS upgrades/Provider operations are NOT proven safe.
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: osaka-control-only-route-proposal
+  namespace: istio-system
+  annotations:
+    labbit.io/dr-status: proposal-not-deployable
+    labbit.io/dr-phase: control-only-draft
+spec:
+  hosts:
+    - labbit.jinnythecloud.cloud
+  gateways:
+    - REPLACE_WITH_APPROVED_OSAKA_GATEWAY
+  http:
+    - name: recovery-connector-control-only
+      match:
+        - uri:
+            exact: /connector/v1/control
+          method:
+            exact: GET
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: recovery-deny-other-traffic
+      match:
+        - uri:
+            prefix: /
+      directResponse:
+        status: 503
