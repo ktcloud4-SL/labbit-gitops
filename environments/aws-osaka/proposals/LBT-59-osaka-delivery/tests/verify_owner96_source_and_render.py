@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from verify_owner_aligned_render import check_files
+from check_owner_agreed_candidate_drift import _documents
 
 
 OWNER_GIT_URL = "git@github.com:ktcloud4-SL/labbit-gitops.git"
@@ -23,7 +24,9 @@ REQUIRED_GATEWAY_SENTINEL = "REPLACE_WITH_APPROVED_OSAKA_GATEWAY"
 
 
 def parse_single(path: Path) -> dict:
-    docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+    # Reject symlinks, duplicate YAML keys and empty documents before checking
+    # the pinned owner's contract. A second document must never be ignored.
+    docs = _documents(path)
     assert len(docs) == 1 and isinstance(docs[0], dict), (
         f"Expected exactly one YAML object: {path}"
     )
@@ -40,12 +43,26 @@ def verify_official_inputs(owner: Path) -> None:
     assert root.get("kind") == "Application"
     assert root.get("metadata", {}).get("name") == "root-app-osaka"
     assert root.get("metadata", {}).get("namespace") == "argocd"
+    assert root.get("apiVersion") == "argoproj.io/v1alpha1"
     spec = root["spec"]
+    assert set(spec) == {"project", "sources", "destination", "syncPolicy"}, (
+        "Osaka Root contains unreviewed application spec fields"
+    )
+    assert spec["project"] == "default"
+    assert spec["destination"] == {
+        "server": "https://kubernetes.default.svc", "namespace": "argocd"
+    }
+    assert spec["syncPolicy"] == {"syncOptions": ["CreateNamespace=true"]}, (
+        "Osaka Root sync options changed; owner review required"
+    )
     assert "automated" not in spec.get("syncPolicy", {}), (
         "Osaka Root unexpectedly auto-syncs"
     )
     assert len(spec.get("sources", [])) == 1, "Osaka Root sources not reviewed"
     source = spec["sources"][0]
+    assert set(source) == {"repoURL", "targetRevision", "path", "directory"}, (
+        "Osaka Root source contains unreviewed renderer or Helm inputs"
+    )
     assert source.get("repoURL") == OWNER_GIT_URL
     assert source.get("targetRevision") == "main"
     assert source.get("path") == "apps/aws-osaka"
@@ -62,7 +79,15 @@ def verify_official_inputs(owner: Path) -> None:
         assert app.get("kind") == "Application"
         assert app.get("metadata", {}).get("name") == name
         assert app.get("metadata", {}).get("namespace") == "argocd"
+        assert app.get("apiVersion") == "argoproj.io/v1alpha1"
         app_spec = app["spec"]
+        assert set(app_spec) == {
+            "project", "source", "destination", "syncPolicy"
+        }, f"{name}: unreviewed Argo spec inputs"
+        assert app_spec["project"] == "default"
+        assert app_spec["syncPolicy"] == {
+            "syncOptions": ["ServerSideApply=true"]
+        }, f"{name}: unreviewed sync options"
         assert "automated" not in app_spec.get("syncPolicy", {}), (
             f"{name} unexpectedly auto-syncs"
         )
@@ -70,10 +95,16 @@ def verify_official_inputs(owner: Path) -> None:
             "server": "https://kubernetes.default.svc", "namespace": "labbit"
         }
         src = app_spec["source"]
+        assert set(src) == {"repoURL", "targetRevision", "path", "helm"}, (
+            f"{name}: unreviewed source renderer/parameters"
+        )
         assert src["repoURL"] == OWNER_GIT_URL
         assert src["targetRevision"] == "main"
         assert src["path"] == SOURCE_CHART
         helm = src["helm"]
+        assert isinstance(helm, dict) and set(helm) <= {
+            "releaseName", "valueFiles"
+        }, f"{name}: unreviewed Helm overrides"
         assert helm.get("releaseName", name) == name
         path = f"../../environments/aws-osaka/apps/{name}-values.yaml"
         assert helm["valueFiles"] == [path]
