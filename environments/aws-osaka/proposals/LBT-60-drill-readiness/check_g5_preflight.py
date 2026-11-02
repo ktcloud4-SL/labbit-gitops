@@ -74,7 +74,9 @@ def _https_evidence(v):
     if (url.scheme != "https" or not host or url.username is not None
             or url.password is not None or not url.netloc or port == 0):
         return False
-    if (host in INVALID_EVIDENCE_HOSTS or host.startswith("127.")
+    if (host in INVALID_EVIDENCE_HOSTS
+            or any(host.endswith("." + name) for name in INVALID_EVIDENCE_HOSTS)
+            or host.startswith("127.")
             or host.endswith((".invalid", ".test", ".example", ".localhost", ".local"))):
         return False
     try:
@@ -83,7 +85,10 @@ def _https_evidence(v):
         address = None  # Hostnames are not resolved by this offline tool.
     if address is not None:
         mapped = getattr(address, "ipv4_mapped", None)
-        if address.is_loopback or (mapped is not None and mapped.is_loopback):
+        # Even without network calls, an RFC1918/link-local/unspecified
+        # address is not a shareable independent audit evidence reference.
+        # Check the mapped IPv4 too (e.g., ::ffff:10.0.0.1).
+        if not address.is_global or (mapped is not None and not mapped.is_global):
             return False
     return True
 
