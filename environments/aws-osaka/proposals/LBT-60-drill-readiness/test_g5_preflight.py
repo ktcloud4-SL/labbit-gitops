@@ -52,6 +52,34 @@ class TestG5InertPreflight(unittest.TestCase):
         doc["checkpoints"]["seoul_g4_baseline"]["evidence_ref"] = "https://github.com:443/ktcloud4-SL/labbit-gitops/pull/95"
         self.assertEqual(review(doc)[0], "INPUT_COMPLETE_NOT_GATE_GO")
 
+    def test_documentation_subdomains_and_nonpublic_ip_references_hold(self):
+        # These are placeholder or non-shareable references, never G5 evidence.
+        urls = (
+            "https://foo.example.com/evidence",
+            "https://sub.example.org./record",
+            "https://team.example.net/check",
+            "https://192.168.0.42/report",
+            "https://10.0.0.5/health",
+            "https://169.254.169.254/latest",
+            "https://[fd00::abcd]/record",
+            "https://[::ffff:10.0.0.1]/record",
+            "https://0.0.0.0/report",
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                doc = complete()
+                doc["checkpoints"]["osaka_infra_data_and_secret"]["evidence_ref"] = url
+                status, missing, unsafe = review(doc)
+                self.assertEqual(status, "HOLD")
+                self.assertIn("checkpoints.osaka_infra_data_and_secret.evidence_ref", missing)
+                self.assertFalse(unsafe)
+        # Public, syntactically valid link remains only INPUT_COMPLETE,
+        # never a real evidence or G5 approval claim.
+        doc = complete()
+        doc["checkpoints"]["osaka_infra_data_and_secret"]["evidence_ref"] = (
+            "https://github.com/ktcloud4-SL/labbit-gitops/pull/95")
+        self.assertEqual(review(doc)[0], "INPUT_COMPLETE_NOT_GATE_GO")
+
     def test_incomplete_original_is_hold(self):
         status, missing, unsafe = review(template())
         self.assertEqual(status, "HOLD")
