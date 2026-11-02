@@ -1,0 +1,55 @@
+# LBT-59 OWNER-ALIGNED OFFLINE HANDOFF SNAPSHOT — NOT AN ARGO INPUT.
+# Candidate only: upstream #96/#38 SA/SPC/Pod Identity owners remain unresolved.
+# Retain old proposal for independent baseline QA. Do NOT apply or register.
+# LBT-59 Osaka review-only VirtualService route contract.
+# NOT DEPLOYABLE: unregistered proposal + unresolved Gateway sentinel.
+# Do NOT copy to active platform/apps or replace Gateway before G5 approval.
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: osaka-labbit-route-proposal
+  namespace: istio-system
+  annotations:
+    labbit.io/dr-status: proposal-not-deployable
+spec:
+  hosts:
+    - labbit.jinnythecloud.cloud
+  gateways:
+    - REPLACE_WITH_APPROVED_OSAKA_GATEWAY
+  http:
+    - name: backend-api
+      match:
+        - uri:
+            prefix: /api/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: backend-connector
+      match:
+        - uri:
+            prefix: /connector/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: backend-realtime
+      match:
+        - uri:
+            prefix: /realtime/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: frontend-web
+      match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: web.labbit.svc.cluster.local
+            port:
+              number: 8080
