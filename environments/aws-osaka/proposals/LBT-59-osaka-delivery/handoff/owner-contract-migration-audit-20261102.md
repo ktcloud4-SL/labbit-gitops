@@ -121,3 +121,36 @@
 5. **Sprint 03 11/06 18:00 KST Review:** 미승인/미실행 부분을 `NOT VERIFIED`로 남기고 Done/G5 GO/G6 PASS를 앞당겨 선언하지 않음. 추가 Sprint 자동 연장·강행 배포 없음.
 
 **검증 상태 표기:** `#89 STATIC PASS` ≠ `#38/#96 INTEGRATED PASS` ≠ `G5 ENTRY GO` ≠ `G6 DR PASS`. 이 단계의 산출물은 11/03 기준 **오프라인 문서 인수 갱신**이다. 기존의 이미 승인받은 실험/운영 결과는 변경하지 않았고 Team main·AWS/DB/Argo/DNS·공식 PR #38/#96도 건드리지 않았다.
+
+## 7. 2026-11-03 Owner P1 원본 파일별 수정·인수 지침 (17단계)
+
+> **새 Owner Commit/리뷰 회신 없음.** GitHub API로 재확인한 HEAD는 Infra [#38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) `b75b0213fc666943313f649b55cbf6ed26b11b17` (OPEN/Draft), GitOps [#96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) `e85f0755a2c4fff2dbfc8a56bfb545e8efc40db0` (OPEN/`mergeable=false`). 기존 `CHANGES_REQUESTED` 리뷰 2건을 반복 게시하지 않는다. 본 절은 해당 파일의 **검증된 현재 선언과 Owner의 수정·인수 요건**만 설명하며, 두 공식 PR을 수정하거나 실제 적용한 기록이 아니다.
+
+### 7-A. Infra #38 · 서빈님 수정·검증 입력
+
+| 실제 파일/선언 | 직접 확인한 현재 상태 | Owner 수정 후 인수 증거 |
+| --- | --- | --- |
+| `aws/terraform/environments/osaka/bootstrap/charts/backend-contract/templates/contract.yaml` | **`SecretProviderClass` 1종만 렌더**. 합의된 `ServiceAccount` 생성 객체 없음 | Infra 소유 `v1 ServiceAccount`를 `labbit` Namespace/`backend` 이름으로 한 번만 생성하는 매니페스트·Helm 템플릿 추가. 생성 순서/소유권과 SPC를 함께 검토 |
+| `.../bootstrap/charts/backend-contract/values.yaml` | `serviceAccount: osaka-backend` 기본값 **구식**. 단, Terraform `helm_release.backend_contract`가 실제로는 `serviceAccount = var.backend_service_account`를 덮어쓰므로 이 파일만으로 현재 배포 이름 불일치를 단정할 수 없음 | 기본값도 `backend`로 정렬하거나 불변 입력 요구 처리. `terraform test`/최종 Helm render에서 실제 이름이 `backend`인지 확인 |
+| `.../bootstrap/variables.tf` 및 `.../warm-standby/variables.tf` | 양쪽 `backend_service_account` 기본값이 **`backend`**로 정렬됨 | 실제 승인된 tfvars/환경별 Override가 기본값과 다르지 않은지 민감정보 제외 출력으로 재검증 |
+| `.../bootstrap/main.tf` | `helm_release.backend_contract`는 `helm_release.app_namespace` 후 실행, `values = yamlencode({serviceAccount=var.backend_service_account, secretArn=...})` | Namespace→SA/SPC와 Pod Identity/Backend Deployment 적용 순서가 안전하게 보장되는지 테스트·실행 Runbook으로 명시. *다른 root의 Terraform dependency는 자동 교차 보장되지 않음* |
+| `.../warm-standby/main.tf` | `aws_eks_pod_identity_association.backend`가 `namespace=var.backend_namespace`, `service_account=var.backend_service_account`만 참조. **Pod Identity Association 자체가 SA를 생성하지 않음** | SA 실존 및 Association이 같은 Namespace/이름을 참조함을 *실제 인수 단계*에서 확인. API/Secrets Manager/CSI 실제 접근은 배포 승인 뒤 별도 |
+| `.../bootstrap/tests/render.py` | `--gitops-root` 분기에서 `next(d for d in documents if d.kind == "ServiceAccount" ...)`로 SA를 **반드시 기대**하지만 현재 Backend Contract chart에는 해당 객체가 없음 | 단독 회귀 + `--gitops-root` **선택 통합 경로**를 최신 #89 참조 파일과 실행해 정상 SA 1개/Name/Owner/SPC 확인, 음성 테스트 유지. 실제 #38 현재 HEAD에서 선택 경로 PASS는 **미확인** |
+
+### 7-B. GitOps #96 · 진욱님 수정·검증 입력
+
+| 실제 파일/선언 | 현재 상태 | Owner 수정 후 인수 증거 |
+| --- | --- | --- |
+| `environments/aws-osaka/apps/backend-values.yaml` | `serviceAccount: {create: true, name: backend}`이며 Chart의 `templates/serviceaccount.yaml`은 `create:true`에서 실제 SA를 생성함. Replica=0, `strategy.type=Recreate`, worker off는 유지 | **Infra가 동일 SA를 먼저 생성하도록 수정·인수한 다음**, `create:false,name:backend`로 소비자 정렬. SA 객체 중복·누락 모두 0, Rendered Deployment `serviceAccountName=backend` 확인. Web SA(`web/create:true`)는 별도 근거 없이 변경하지 않음 |
+| `apps/aws-osaka/backend.yaml` | Argo 소스 `charts/common-app`, `releaseName=backend`, `valueFiles=../../environments/aws-osaka/apps/backend-values.yaml`, `targetRevision=main` | 변경된 Backend Values를 **실제 Argo 참조 경로와 정확히 동일한 값**으로 Helm Render. `main`/Merge 기준 SHA와 G5 실행 시 Pin/Sync 경계를 분리 |
+| `environments/aws-seoul/apps/web-values.yaml` | PR의 `image.tag=sha-5a8dd06` vs 조회한 현재 main `sha-fd1933c`; PR은 Service 8080, main은 기존 Service 80. `mergeable=false` | **현재 main 배포 이미지 태그를 보존**하고 필요한 8080 Service·서울 VS 포트 변경만 적용된 최종 충돌 해결 Diff, Seoul/Local Chart 회귀·PR CI 증거 필요. 다른 파일의 잠재 충돌도 재조회 |
+| `charts/common-app/templates/deployment.yaml` | 선택형 `.Values.strategy` 처리. #89 레거시 후보의 `deploymentStrategy`와 별개 | 최신 공식 Chart의 Backend `Recreate` 렌더, Seoul 기본 RollingUpdate 유지, Web/Backend 모두 Pod/SA·Service/Selector·Port 계약 재확인 |
+
+### 7-C. 희철 Delivery Consumer 인수 판정 절차
+
+1. **수정된 #38·#96의 정확한 새 HEAD와 Owner CI 링크를 받기 전**: `OWNER_CONTRACT_HOLD` 유지. 이전 #89 [inert QA #41491011070](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41491011070) `641 pytest + 7 subtests`는 **구 공식 PR96 고정 SHA `828ac1ad...`** 대상으로 최신 상호 통합 PASS가 아님.
+2. **Owner SA 생성 → GitOps SA 소비**를 함께 보는 합성·실 Chart/Values 렌더 및 Infra `--gitops-root` 테스트. `ServiceAccount backend`가 **정확히 하나**, `labbit` Namespace/Pod Identity association/SPC 참조가 같은 계약인지 확인. Web SA는 기존 GitOps 소유 그대로. **Terraform test 또는 Helm render로 실제 EKS 권한을 보장했다고 쓰지 않음.**
+3. Seoul `main` 최신 이미지 digest, Osaka Backend/Web Image, Release/Selector/Service8080/VS Gateway, NetworkPolicy egress·RDS5432 및 차단 조건, DSN CSI/Secret, Rollback, standby/active와 RTO/RPO 증거 경계 확인 후 필요 시 **#89 비배포 후보를 별도 안전 PR로 수정**. 기존 비활성 레거시 후보를 통과한 것으로 조작하거나 임의 값으로 업데이트하지 않음.
+4. **운영 전 승인**: 광근 PM의 G5 Entry 7조건·비용·시험창·Writer/Provider/기수락 작업 Fencing, 서빈 Infra/Data·Failback 및 진욱 Platform·주희 Security 인수. 승인 전 AWS/DB/DNS/Argo Sync·Scale·DNS Cutover를 실행하지 않음.
+
+**17단계 결론:** 새 Owner 변경이 없으므로 통합 PASS/새 Review 요청/실환경 실행을 강행하지 않는다. 위 파일별 증거 조건이 충족되는 즉시 **정확한 신규 두 SHA**를 기준으로 1회 신규 통합 검증하고, 기존 P1이 해소됐는지만 확인한다.
