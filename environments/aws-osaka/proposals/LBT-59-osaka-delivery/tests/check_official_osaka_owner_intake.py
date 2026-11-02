@@ -48,7 +48,8 @@ def _declares_kind(source, kind):
 
 def check(backend, web, backend_app, web_app, infra_handoff,
           infra_backend_chart, infra_foundation_main,
-          gitops_namespace_present, gitops_spc_present):
+          gitops_namespace_present, gitops_spc_present,
+          gitops_managed_spc_present=False):
     """Return a never-approved review result; all code paths are non-deploying."""
     problems = []
     reviews = []
@@ -179,6 +180,8 @@ def check(backend, web, backend_app, web_app, infra_handoff,
 
     if gitops_namespace_present:
         problems.append("gitops.root_app.includes_infra_owned_namespace")
+    if gitops_managed_spc_present:
+        problems.append("gitops.root_app.includes_infra_owned_spc")
     if gitops_spc_present:
         reviews.append(
             "GitOps SPC source exists outside root; keep unregistered and remove "
@@ -207,6 +210,30 @@ def check(backend, web, backend_app, web_app, infra_handoff,
     }
 
 
+def _managed_infra_resource_kinds(directory):
+    """Inspect ALL YAML documents in the official Argo app tree, not filenames.
+
+    A resource named something other than namespace.yaml or an extra YAML
+    document must not bypass the Infra Namespace/SPC ownership boundary.
+    The directory may be empty in synthetic tests; no Argo or cluster access.
+    """
+    kinds = set()
+    if not directory.is_dir():
+        raise ValueError("official app directory missing")
+    paths = sorted((*directory.rglob("*.yaml"), *directory.rglob("*.yml")))
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("unreviewed official app manifest path")
+        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+            if doc is None:
+                continue
+            if not isinstance(doc, dict):
+                raise ValueError("invalid official app YAML document")
+            if doc.get("kind") in {"Namespace", "SecretProviderClass"}:
+                kinds.add(doc["kind"])
+    return kinds
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("backend", "web", "backend-app", "web-app", "infra-handoff",
@@ -217,13 +244,15 @@ def main():
     try:
         def read_yaml(name):
             return yaml.safe_load(args[name].read_text(encoding="utf-8"))
+        managed = _managed_infra_resource_kinds(args["official_app_directory"])
         result = check(read_yaml("backend"), read_yaml("web"),
                        read_yaml("backend_app"), read_yaml("web_app"),
                        json.loads(args["infra_handoff"].read_text(encoding="utf-8")),
                        args["infra_backend_chart"].read_text(encoding="utf-8"),
                        args["infra_foundation_main"].read_text(encoding="utf-8"),
-                       (args["official_app_directory"] / "namespace.yaml").exists(),
-                       args["official_spc_path"].exists())
+                       "Namespace" in managed,
+                       args["official_spc_path"].exists(),
+                       "SecretProviderClass" in managed)
     except (OSError, UnicodeError, ValueError, yaml.YAMLError):
         result = {
             "status": "INVALID_INPUT", "activation_authorized": False,
