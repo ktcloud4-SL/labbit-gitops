@@ -288,6 +288,99 @@ def test_inert_application_rejects_extra_helm_or_activation_inputs(
     assert result["official_pr96_combined_render_checked"] is False
 
 
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("np_kind", "networkpolicy.osaka-backend-ingress.kind"),
+    ("np_apiversion", "networkpolicy.osaka-backend-ingress.apiVersion"),
+    ("np_finalizer", "networkpolicy.osaka-backend-ingress.unreviewed_finalizers"),
+    ("np_match_expression", "networkpolicy.osaka-backend-ingress.podSelector.shape"),
+    ("np_extra_spec", "networkpolicy.osaka-backend-ingress.unexpected_spec_fields"),
+    ("vs_kind", "virtualservice.0.kind"),
+    ("vs_apiversion", "virtualservice.0.apiVersion"),
+    ("vs_namespace", "virtualservice.0.namespace"),
+    ("vs_name", "virtualservice.0.name"),
+    ("vs_finalizer", "virtualservice.0.unreviewed_finalizers"),
+    ("vs_extra_tcp", "virtualservice.0.unexpected_spec_fields"),
+    ("vs_extra_export_to", "virtualservice.0.unexpected_spec_fields"),
+])
+def test_np_vs_resource_identity_and_unreviewed_spec_fields(
+        tmp_path, case, expected):
+    """An unchanged route/selector cannot excuse the wrong resource kind/scope."""
+    root = align_synthetic_copy(tmp_path)
+    assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    is_np = case.startswith("np_")
+    path = root / "networking" / (
+        "networkpolicy-osaka-proposal.yaml" if is_np
+        else "virtualservice-proposal.yaml")
+    docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+    item = docs[0]
+    if case in ("np_kind", "vs_kind"):
+        item["kind"] = "ConfigMap"
+    elif case in ("np_apiversion", "vs_apiversion"):
+        item["apiVersion"] = "v1"
+    elif case in ("np_finalizer", "vs_finalizer"):
+        item["metadata"]["finalizers"] = ["unreviewed.example/finalizer"]
+    elif case == "np_match_expression":
+        item["spec"]["podSelector"]["matchExpressions"] = [
+            {"key": "team", "operator": "Exists"}
+        ]
+    elif case == "np_extra_spec":
+        item["spec"]["unreviewedEgressPolicy"] = [{}]
+    elif case == "vs_namespace":
+        item["metadata"]["namespace"] = "default"
+    elif case == "vs_name":
+        item["metadata"]["name"] = "different-route"
+    elif case == "vs_extra_tcp":
+        item["spec"]["tcp"] = [{"match": [{"port": 8080}]}]
+    elif case == "vs_extra_export_to":
+        item["spec"]["exportTo"] = ["*"]
+    path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+    out = inspect(root)
+    assert out["status"] == "HOLD_CANDIDATE_MIGRATION", (case, out)
+    assert expected in out["mismatches"], (case, out)
+    assert out["activation_authorized"] is False
+    assert out["g5_go"] is False
+
+
+@pytest.mark.parametrize("case", [
+    "np_metadata_list", "np_spec_list", "np_selector_list", "np_name_list",
+    "vs_metadata_list", "vs_spec_list", "values_list", "argo_source_list",
+])
+def test_malformed_yaml_document_is_invalid_not_crash_or_pass(tmp_path, case):
+    """Malformed but syntactically valid YAML must return a stable fail-closed result."""
+    root = align_synthetic_copy(tmp_path)
+    if case.startswith("np_"):
+        path = root / "networking/networkpolicy-osaka-proposal.yaml"
+        docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        if case == "np_metadata_list":
+            docs[0]["metadata"] = []
+        elif case == "np_spec_list":
+            docs[0]["spec"] = []
+        elif case == "np_selector_list":
+            docs[0]["spec"]["podSelector"] = []
+        elif case == "np_name_list":
+            docs[0]["metadata"]["name"] = ["osaka-backend-ingress"]
+        path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+    elif case.startswith("vs_"):
+        path = root / "networking/virtualservice-proposal.yaml"
+        doc = load(path)
+        doc["metadata" if case == "vs_metadata_list" else "spec"] = []
+        save(path, doc)
+    elif case == "values_list":
+        path = root / "handoff-candidates/backend-handoff-values.yaml"
+        save(path, [])
+    elif case == "argo_source_list":
+        path = root / "argocd/backend-application.yaml"
+        doc = load(path)
+        doc["spec"]["source"] = []
+        save(path, doc)
+    out = inspect(root)
+    assert out["status"] == "INVALID_SOURCE", (case, out)
+    assert "input.invalid_document_structure" in out["mismatches"]
+    assert out["activation_authorized"] is False
+    assert out["g5_go"] is False
+
+
 def test_missing_source_is_invalid_not_complete(tmp_path):
     root = copy_candidate(tmp_path)
     (root / "networking/virtualservice-proposal.yaml").unlink()
