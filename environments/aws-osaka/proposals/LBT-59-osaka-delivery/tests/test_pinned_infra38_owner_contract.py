@@ -63,7 +63,7 @@ def fixture(tmp_path, *, aligned=False):
             'variable "backend_namespace" {\n'
             '  type = string\n'
             + ('  default = "labbit"\n' if folder == BOOT else '')
-            '}\n'
+            + '}\n'
         ))
     write(i, WARM / "main.tf", (
         'resource "aws_eks_pod_identity_association" "backend" {\n'
@@ -189,10 +189,10 @@ def test_foundation_namespace_default_must_not_be_assumed(tmp_path):
     g, i = fixture(tmp_path, aligned=True)
     path = i / WARM / "variables.tf"
     source = path.read_text(encoding="utf-8")
-    old = 'variable "backend_namespace" {\\n  type = string\\n}'
+    old = 'variable "backend_namespace" {\n  type = string\n}'
     assert old in source
     path.write_text(source.replace(
-        old, 'variable "backend_namespace" {\\n  type = string\\n  default = "labbit"\\n}'
+        old, 'variable "backend_namespace" {\n  type = string\n  default = "labbit"\n}'
     ), encoding="utf-8")
     out = check(g, i)
     assert out["status"] == "OWNER_CONTRACT_HOLD"
