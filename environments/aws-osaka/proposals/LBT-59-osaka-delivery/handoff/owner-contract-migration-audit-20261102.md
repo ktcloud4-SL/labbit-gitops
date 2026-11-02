@@ -76,3 +76,48 @@
 **CI·검증 해석:** #89 `cbfda904`의 GitHub Actions [렌더/정적 QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41407470162), [Structure Lint](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41407470175)는 SUCCESS. 그러나 워크플로 `lbt59-osaka-render-qa.yml`의 공식 Owner snapshot 체크아웃은 여전히 **#96 `828ac1ad...`를 고정 참조**하며, 현재 공식 HEAD `e85f0755...`가 아니다. 따라서 결과는 **구 핀 스냅샷에 대한 통과**이지 최신 #96/#38 통합 인수 PASS가 아니다. 공식 Owner 코드 및 Infra SA 생성·Web Seoul 태그/충돌 해결 후 핀·검사 계약과 교차 렌더를 함께 갱신한다.
 
 **조치 경계:** #89에서는 문서 근거만 갱신. 공식 #96/#38 코드·Jira 상태·Root/Argo/AWS/RDS/DNS/운영 리소스는 변경하지 않음. 기존 `replicaCount:0`, Sentinel, DB egress 제한 및 Draft 상태 유지.
+
+## 6. 2026-11-03 Final Sprint · 공식 Owner 인수·G5 Entry HOLD 체크포인트 (16단계)
+
+> **판정: G5_ENTRY_NOT_APPROVED / OWNER_CONTRACT_HOLD / 실제 DR 미실행.** 본 절은 11/03 KST GitHub PR HEAD, Jira LBT-55/56/57/59/60/152/153와 Confluence 공식 [AWS Gate](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398877), [Sprint 03 Final](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/46202881), [Ownership](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19497282)를 읽고 정리한 **인수 조건표**다. AWS/IaC/Argo/RDS/Route53 실환경 조회·적용이나 비밀 값 접근은 수행하지 않았다. 이전 §1~§5는 작성 당시의 코드·리뷰 스냅샷으로 보존한다.
+
+### 6-A. 현재 기준선과 승인 경계
+
+- **확정:** [D-24](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/6815749) Osaka **Warm Standby 전략**. 다시 Pilot Light/Warm Standby를 선택하는 일은 G5 HOLD 사유가 아니다. 다만 `replicaCount:0`은 *배포 전 비활성 프로필*이며 실가동 Warm Standby 증거가 아니다.
+- **2026-11-02 Final Sprint 결정:** 11/02~**11/06 18:00 KST** 운영; **G3/G4만을 위한 새 환경 재구축·별도 재시험은 하지 않는다.** [LBT-55](https://samsunglions.atlassian.net/browse/LBT-55)는 기존 Evidence 인수·범위 인계로 **완료**되었지만 **G4 전체 PASS가 아니다**. G5 Seoul 기준선은 ‘G4 PASS **또는** DR 차단 Known Issue 해소 + 복구 Product/DB/Delivery revision 고정’의 공식 조건으로 판정한다. G5 운영 GO는 별도 승인.
+- **Jira 11/03:** [LBT-57](https://samsunglions.atlassian.net/browse/LBT-57) **진행 중/서빈**, [LBT-59](https://samsunglions.atlassian.net/browse/LBT-59) **진행 중/희철**, [LBT-60](https://samsunglions.atlassian.net/browse/LBT-60) **해야 할 일/희철**, LBT-152·153 **검토 중/희철**, LBT-56 **완료/서빈(사전설계만)**. 과거 이슈 상태·과거 시험 PASS를 현재 DR 실행 PASS로 바꾸지 않는다.
+- **GitHub:** [GitOps PR #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) **OPEN·미병합·mergeable=false**, HEAD `e85f0755a2c4fff2dbfc8a56bfb545e8efc40db0`; [Infra PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) **Draft·미병합**, HEAD `b75b0213fc666943313f649b55cbf6ed26b11b17`; [본 PR #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89) **Draft·미병합**, 이 점검 직전 HEAD `c06db779d4bbb6f1355353fe787687a9b9302949`. #96·#38의 기존 **Request Changes**는 계속 유효하며 같은 댓글을 반복 게시하지 않는다.
+- **#89 정적 검증 완료분:** [Actions #41489967277](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41489967277) **641 pytest + 7 subtests/Helm 렌더 PASS**, Structure Lint [#41489967243](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41489967243) PASS. 워크플로의 **공식 #96 체크아웃은 구 `828ac1ad842701ff46186a3ae25d0e464a7f1fab` 고정**이므로 최신 #96 HEAD와 #38의 **통합 PASS 아님**. 코드·의존성 변경 없이 핀만 임의 갱신하지 않는다.
+
+### 6-B. Owner별 기술 인수 및 PASS 증거 — 우선순위 순서
+
+| 우선 | 책임 Owner / 소유 Task | 직접 확인된 문제 / 미확인 입력 | 다음 인수에 반드시 필요한 조건·증거 | 현재 |
+| --- | --- | --- | --- | --- |
+| P1 | **서빈 · Infra #38 / LBT-57** | Bootstrap/Warm Standby `backend_service_account` 기본값은 `backend`, Pod Identity도 해당 변수 참조. 그러나 `bootstrap/charts/backend-contract/templates/contract.yaml`은 **SPC만 선언**, 별도 `app-namespace`는 Namespace만 선언. 합의한 **Infra 단독 SA 생성** 경로가 없음. | Infra Bootstrap의 실제 `ServiceAccount backend` 생성 **선언/소유/순서** 복구, Pod Identity/Namespace/CSI/SPC와 정렬, `bootstrap/tests/render.py --gitops-root` 포함 새 HEAD 검증. 실제 ARN/Applied tfvars/SA Annotation·IAM 최소권한은 배포 전 별도 확인. **Infra 준비 전에 GitOps `create:false`만 먼저 적용 금지.** | **P1 HOLD** |
+| P1 | **진욱 · GitOps #96 / 공통 Chart·Seoul Delivery 인계** | #96 Osaka Backend Values는 `serviceAccount.create:true,name:backend`라 합의한 Infra Owner와 불일치. Seoul Web의 main `image.tag=sha-fd1933c` vs #96 `sha-5a8dd06`; GitHub `mergeable=false`. | Infra SA 생성 준비와 **같은 단일 Owner 계약으로** GitOps Backend `create:false,name:backend` 전환. Seoul main 배포 이미지 태그를 보존하면서 Web Service/VS 포트 8080 최종 diff·merge conflict·선택형 Recreate/Seoul·Local 회귀 확인. #96 새 HEAD·렌더 증거 인계. | **P1 HOLD** |
+| P1 | **희철 · LBT-59 / #89 Delivery consumer** | #89 후보는 `osaka-*` 레거시 명칭, 구 `deploymentStrategy`, Argo `values/` 예시 등 **이전 비활성 제안**을 포함. 최신 #96/#38과 복합 렌더된 한 후보가 아님. | 공식 #38/#96 새 HEAD와 **동일 Release/Pod selector/SA/SPC/CSI·DSN**, 실제 Argo 참조 Values/Chart/`strategy`/Image digest/8080/VS Gateway/NetworkPolicy/RDS egress/보호 경계 통합 렌더. Seoul/Local 회귀·정적 부정 케이스 재확인. 채택한 Standby/Active 프로필·롤백·수동 Sync·stop gate 확정 후 승인된 별도 활성화 PR만 실행. | **정적 준비 PASS / 통합 HOLD** |
+| P1 | **서빈 · Data/Failback / LBT-57·56**, **광근 · Backend/PM**, **주희 · Security/Connector** | Seoul 환경은 종료 보고가 있어 과거 RDS/Pod/ARN을 현재 live로 가정할 수 없음. `api,realtime`(Worker off)는 **API/DB Write, 기존 Claim/UNKNOWN/Reconciliation/Provider mutation Fencing 아님**. | source DB 및 시험 데이터 **보존 복원 또는 승인된 신규 fixture** 선택, backup/replication/marker/WAL·읽기·쓰기·승격/역동기화 근거, API/Job/Worker **전체 쓰기 Freeze**, 신규 Claim/Dispatch 금지, 기수락/UNKNOWN/Reconciliation 처리, 이전 Writer 격리·재시작 방지, 보안/접근 경계. 실환경 적용 이전에 Abort/No-Go 조건과 Owner sign-off. | **G5 안전성 HOLD** |
+| P2 | **희철 · LBT-60 Drill DRI**, **광근 · G5/G6 최종 판단**, 경훈 · Evidence 입력 | LBT-60은 Jira **해야 할 일**, 실제 Osaka Drill 및 RTO/RPO/Failback·Cleanup 기록 없음. | G5 승인된 **실행창·비용/자원 상한**, Detection→DB/Data→Compute/App→Health→Traffic 순서, API/WSS/Worker/Connector 채택 테스트와 실측 RTO/RPO 기준·원장/시간증거, 실패·중단/수동 판단, Osaka→Seoul Failback·재보호, 실제 Cleanup/보존 범위 확정. | **실행 NOT RUN** |
+| P2 | **진희 · 기존 Seoul Infra/비용·보존 인계**, **광근 · 승인** | 과거 자원 종료와 신규 Osaka 테스트 인프라/월별 잔여비용은 별개. Sprint 종료나 이미 종료된 Resource만으로 비용 0·G5 GO를 추정할 수 없음. | 기존 state·backup·evidence·Route53/유지자원 목록, 실제 실행할 계정·Region·예상 시간/비용과 Cleanup·예산 가드레일 승인. 유료 EKS/RDS/LB/DB/DNS 적용은 운영 승인 뒤 실행. | **승인/증거 대기** |
+
+### 6-C. 공식 G5 Entry 7개 조건 — 현재 증거 수준
+
+| G5 필수 조건 (Confluence AWS Gate) | 11/03 판단 | 해소 후 제출해야 할 것 |
+| --- | --- | --- |
+| ① Seoul G4 기준선 | **조건부 HOLD**: LBT-55 Done ≠ G4 전체 PASS | DR 차단 Known Issue 해결 + Product/DB/Delivery 소스·버전·Evidence 고정, 또는 실제 G4 PASS |
+| ② DR 전략/Standby·Active/비용 | **전략 확정, 실행 프로필 미확정** | D-24 Warm Standby 유지 + Standby/Active 수치·규모·운영 경계 |
+| ③ Detection/운영 판단 | **설계 인계 필요** | Signal/Alert 지속조건·운영자 결정/Stop·Drill Evidence |
+| ④ Osaka Infra/Data | **#38 Draft/Owner 충돌 HOLD** | 동일 Backend SA/Pod Identity/SPC 소유, 준비 IaC/실행순서/Source Data/백업 |
+| ⑤ Delivery/Failback | **#96 충돌 + #89 미통합 HOLD** | 통합 렌더/Revision/Image/롤백/VS·DNS·DB·Failback·Data 정합성 |
+| ⑥ Drill 계획 | **LBT-153 검토 중, LBT-60 미착수** | 단계·측정 지점·Data marker·No-Go·RTO/RPO·Known Risk |
+| ⑦ Cost/Cleanup | **별도 GO 미확인** | 실제 유료 자원·예상 사용시간·예산·유지/삭제/담당자 승인 |
+
+### 6-D. 가장 짧은 실행/승인 순서 (별도 작업으로 끊어서 진행)
+
+1. **P1 Owner contract:** 서빈 #38의 SA 생성 및 선택적 `--gitops-root` 회귀 → 진욱 #96의 `create:false`+Seoul Web 최신 태그 보존/충돌 해결; 둘 모두 새 HEAD·CI 증거 제출. **상호 종속이라 한쪽만 먼저 배포 금지**.
+2. **P1 Consumer 통합:** 희철이 받은 정확한 두 SHA로 Chart/Values/Argo/SA/CSI/8080/DB·Gateway/NetworkPolicy 단일 후보를 정적 재검증하고, 구 고정 SHA 테스트와 최신 통합 테스트를 분리해 기록. #89의 기존 비활성 후보를 임의로 Live/Ready로 바꾸지 않음.
+3. **G5 Entry 판단:** PM 광근이 고정 Seoul Product·DB·Delivery 기준선(과거 G4 전체 PASS와 구분), source DB·테스트 데이터, Writer/Provider Fencing/기수락 작업, 비용·시험창·중단권한 및 **공식 7개 조건**의 근거로 **별도 Go/No-Go** 기록.
+4. **승인 후 실행만:** 서빈 Infra/Data 적용·복제/Promotion/Failback, 희철 Delivery·Traffic 및 LBT-60 Evidence 조율, 주희 Security/Connector Control, 진욱 Chart/Seoul/Local 회귀, 경훈 선택 관측, 진희 잔여비용/보존 인수. RTO/RPO는 **실측 전 목표/보장 아님**. 종료 시 G6와 Cleanup·비용 Evidence 별도 확인.
+5. **Sprint 03 11/06 18:00 KST Review:** 미승인/미실행 부분을 `NOT VERIFIED`로 남기고 Done/G5 GO/G6 PASS를 앞당겨 선언하지 않음. 추가 Sprint 자동 연장·강행 배포 없음.
+
+**검증 상태 표기:** `#89 STATIC PASS` ≠ `#38/#96 INTEGRATED PASS` ≠ `G5 ENTRY GO` ≠ `G6 DR PASS`. 이 단계의 산출물은 11/03 기준 **오프라인 문서 인수 갱신**이다. 기존의 이미 승인받은 실험/운영 결과는 변경하지 않았고 Team main·AWS/DB/Argo/DNS·공식 PR #38/#96도 건드리지 않았다.
