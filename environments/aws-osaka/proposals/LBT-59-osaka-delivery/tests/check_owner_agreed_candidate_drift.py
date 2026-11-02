@@ -19,8 +19,89 @@ COMPONENTS = ("backend", "web")
 AGREED_INSTANCE = {"backend": "backend", "web": "web"}
 
 
+# Only these review-only YAML paths belong to this audit.  The Namespace and
+# owner-aligned snapshots are intentionally allowed but never Argo-registered.
+# Extra manifests must not escape source review by living outside the fixed
+# files individually opened below.
+EXPECTED_YAML = {
+    "argocd": {
+        "backend-application.yaml", "web-application.yaml",
+    },
+    "networking": {
+        "namespace-osaka-proposal.yaml",
+        "networkpolicy-osaka-proposal.yaml",
+        "virtualservice-proposal.yaml",
+        "virtualservice-control-only-proposal.yaml",
+    },
+    "handoff-candidates": {
+        "backend-handoff-values.yaml", "web-handoff-values.yaml",
+        "owner-aligned/networkpolicy-owner-aligned.yaml",
+        "owner-aligned/virtualservice-owner-aligned.yaml",
+        "owner-aligned/virtualservice-control-only-owner-aligned.yaml",
+    },
+}
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """Reject duplicate mapping keys even when YAML is otherwise valid."""
+
+    def construct_mapping(self, node, deep=False):
+        if not isinstance(node, yaml.MappingNode):
+            raise yaml.constructor.ConstructorError(
+                None, None, "expected a YAML mapping", node.start_mark
+            )
+        self.flatten_mapping(node)
+        mapping = {}
+        for key_node, value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                if key in mapping:
+                    raise yaml.constructor.ConstructorError(
+                        "while constructing a mapping", node.start_mark,
+                        "duplicate YAML mapping key", key_node.start_mark
+                    )
+            except TypeError as exc:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    "unhashable YAML mapping key", key_node.start_mark
+                ) from exc
+            mapping[key] = self.construct_object(value_node, deep=deep)
+        return mapping
+
+
+def _documents(path):
+    # Never follow a symlink outside the audited proposal tree.
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("missing or symlinked YAML source")
+    docs = list(yaml.load_all(
+        path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader
+    ))
+    if not docs or any(doc is None for doc in docs):
+        raise ValueError("empty YAML document")
+    return docs
+
+
 def _load(path):
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+    docs = _documents(path)
+    if len(docs) != 1:
+        raise ValueError("exactly one YAML document required")
+    return docs[0]
+
+
+def _check_expected_files(root):
+    for area, expected in EXPECTED_YAML.items():
+        base = root / area
+        if not base.is_dir() or base.is_symlink():
+            raise ValueError("missing or symlinked audit directory")
+        entries = list(base.rglob("*"))
+        if any(entry.is_symlink() for entry in entries):
+            raise ValueError("symlink in audited proposal directory")
+        actual = {
+            entry.relative_to(base).as_posix() for entry in entries
+            if entry.is_file() and entry.suffix.lower() in {".yaml", ".yml"}
+        }
+        if actual != expected:
+            raise ValueError("unexpected or missing YAML source in audit tree")
 
 
 def _nested(doc, *keys):
@@ -35,15 +116,14 @@ def inspect(root):
     """Return a non-authorizing, list-of-paths result for REAL input YAML."""
     problems = []
     try:
+        _check_expected_files(root)
         vals = {name: _load(root / "handoff-candidates" /
                             f"{name}-handoff-values.yaml") for name in COMPONENTS}
         apps = {name: _load(root / "argocd" /
                             f"{name}-application.yaml") for name in COMPONENTS}
-        policy_docs = [
-            d for d in yaml.safe_load_all(
-                (root / "networking/networkpolicy-osaka-proposal.yaml")
-                .read_text(encoding="utf-8")) if d is not None
-        ]
+        policy_docs = _documents(
+            root / "networking/networkpolicy-osaka-proposal.yaml"
+        )
         virtualservices = [_load(root / "networking" / f) for f in (
             "virtualservice-proposal.yaml",
             "virtualservice-control-only-proposal.yaml",
