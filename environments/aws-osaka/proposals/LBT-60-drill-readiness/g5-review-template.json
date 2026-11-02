@@ -1,0 +1,81 @@
+{
+  "schema": "labbit-g5-drill-preflight/v1",
+  "scope": "LBT-60-PRE-G5-REVIEW",
+  "gate_decision": "HOLD",
+  "activation_authorized": false,
+  "g6_drill_executed": false,
+  "observed_rto_seconds": null,
+  "observed_rpo_seconds": null,
+  "numeric_target_status": "CANDIDATE_NOT_APPROVED",
+  "checkpoints": {
+    "seoul_g4_baseline": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "warm_standby_decision_and_capacity": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "detection_operator_and_stop": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "osaka_infra_data_and_secret": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "delivery_failback_definition": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "single_writer_fencing_and_unknown_reconciliation": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "drill_scope_and_validation": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    },
+    "budget_cleanup": {
+      "state": "PENDING",
+      "owner": null,
+      "evidence_ref": null
+    }
+  },
+  "drill_sequence": [
+    "detection_and_operator_decision",
+    "primary_writer_and_provider_fence",
+    "osaka_db_promote_and_data_check",
+    "osaka_compute_application_recovery",
+    "private_health_and_api_wss",
+    "traffic_cutover",
+    "connector_reconnect_and_reconciliation",
+    "failback_data_resync_and_writer_guard",
+    "failback_application_and_traffic",
+    "cleanup_and_cost_reconciliation"
+  ],
+  "measurement_plan": {
+    "rto_start_event": null,
+    "rto_end_event": null,
+    "rpo_method_and_data_markers": null,
+    "clock_source_and_sync": null,
+    "failure_stop_rule": null,
+    "failback_stop_rule": null
+  },
+  "cost_cleanup": {
+    "estimated_cost_krw": null,
+    "remaining_approved_budget_krw": null,
+    "budget_review_evidence_ref": null,
+    "planned_hours": null,
+    "cleanup_owner": null,
+    "cleanup_targets": []
+  },
+  "known_risks_evidence_ref": null
+}
