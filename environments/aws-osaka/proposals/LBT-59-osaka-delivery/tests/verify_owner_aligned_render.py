@@ -76,10 +76,32 @@ def verify_handoff(policy: list[dict], business: dict, control: dict,
     )
     services = {}
     for name, manifests in (("backend", rendered_backend), ("web", rendered_web)):
-        svc = [x for x in manifests if x.get("kind") == "Service"]
+        services_all = [x for x in manifests if x.get("kind") == "Service"]
         deploy = [x for x in manifests if x.get("kind") == "Deployment"]
-        assert len(svc) == len(deploy) == 1
-        s, d = svc[0], deploy[0]
+        primary = [x for x in services_all
+                   if x.get("metadata", {}).get("name") == name]
+        assert len(primary) == len(deploy) == 1, (
+            f"{name}: exactly one primary Service and Deployment are required"
+        )
+        s, d = primary[0], deploy[0]
+        # Official PR96 enables a second, metrics-only Backend Service.
+        # A blanket 'one Service per component' check would falsely reject
+        # the real Chart while concealing whether its extra Service is safe.
+        extras = [x for x in services_all if x is not s]
+        assert len(extras) <= 1 and (not extras or name == "backend"), (
+            f"{name}: unexpected extra Service in the official Helm output"
+        )
+        if extras:
+            metrics = extras[0]
+            assert metrics.get("metadata", {}).get("name") == "backend-metrics"
+            assert metrics.get("metadata", {}).get("namespace") in (None, "labbit")
+            assert metrics.get("metadata", {}).get("labels", {}).get(
+                "app.kubernetes.io/component") == "metrics"
+            assert metrics["spec"]["type"] == "ClusterIP"
+            assert metrics["spec"]["ports"] == [{
+                "name": "metrics", "port": 9090,
+                "targetPort": "metrics", "protocol": "TCP",
+            }]
         assert s["metadata"]["name"] == d["metadata"]["name"] == name
         assert s["metadata"].get("namespace") in (None, "labbit")
         assert d["metadata"].get("namespace") in (None, "labbit")
@@ -91,6 +113,10 @@ def verify_handoff(policy: list[dict], business: dict, control: dict,
         assert d["spec"]["selector"]["matchLabels"] == selector
         assert d["spec"]["template"]["metadata"]["labels"] == selector
         assert s["spec"]["selector"] == selector
+        if extras:
+            assert extras[0]["spec"]["selector"] == selector, (
+                "metrics-only Service must select the same Backend Pods"
+            )
         assert s["spec"]["type"] == "ClusterIP"
         assert len(s["spec"]["ports"]) == 1
         assert s["spec"]["ports"][0]["port"] == 8080
