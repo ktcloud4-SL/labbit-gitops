@@ -474,6 +474,105 @@ def test_cli_refuses_invalid_input_and_cannot_issue_go():
         assert json.loads(invalid.stdout)["status"] == "INVALID_INPUT"
 
 
+
+@pytest.mark.parametrize("mutation", [
+    "duplicate_backend_key",
+    "duplicate_nested_helm_key",
+    "extra_backend_document",
+    "extra_argo_document",
+    "empty_argo_document",
+    "duplicate_directory_kind",
+    "empty_directory_document",
+    "symlinked_backend_input",
+    "symlinked_directory_manifest",
+    "symlinked_directory_subfolder",
+    "duplicate_json_key",
+])
+def test_cli_rejects_duplicate_yaml_and_unreviewed_files(tmp_path, mutation):
+    """Real CLI inputs may be ambiguous even when the effective values look safe.
+
+    Synthetic file snapshots only: no real PR96/Infra38 checkout or cluster.
+    """
+    docs = fixture()
+    names = ["backend", "web", "backend-app", "web-app", "infra-handoff"]
+    paths = {}
+    for name, item in zip(names, docs):
+        path = tmp_path / (name + ".yaml")
+        path.write_text(json.dumps(item), encoding="utf-8")
+        paths[name] = path
+    chart = tmp_path / "chart.txt"
+    chart.write_text(docs[5], encoding="utf-8")
+    foundation = tmp_path / "foundation.tf"
+    foundation.write_text(docs[6], encoding="utf-8")
+    app_dir = tmp_path / "apps"
+    app_dir.mkdir()
+    spc = tmp_path / "spc-not-present.yaml"
+    args = [sys.executable, str(SCRIPT)]
+    for name, path in paths.items():
+        args += ["--" + name, str(path)]
+    args += [
+        "--infra-backend-chart", str(chart),
+        "--infra-foundation-main", str(foundation),
+        "--official-app-directory", str(app_dir),
+        "--official-spc-path", str(spc),
+    ]
+    baseline = subprocess.run(args, capture_output=True, text=True)
+    assert baseline.returncode == 0, baseline.stderr
+    assert json.loads(baseline.stdout)["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+
+    if mutation == "duplicate_backend_key":
+        with paths["backend"].open("a", encoding="utf-8") as out:
+            out.write("\nreplicaCount: 0\n")
+    elif mutation == "duplicate_nested_helm_key":
+        with paths["backend-app"].open("a", encoding="utf-8") as out:
+            out.write("\nspec:\n  source:\n    helm:\n      releaseName: backend\n")
+    elif mutation == "extra_backend_document":
+        with paths["backend"].open("a", encoding="utf-8") as out:
+            out.write("\n---\nkind: ConfigMap\n")
+    elif mutation == "extra_argo_document":
+        with paths["web-app"].open("a", encoding="utf-8") as out:
+            out.write("\n---\nkind: ServiceAccount\n")
+    elif mutation == "empty_argo_document":
+        with paths["web-app"].open("a", encoding="utf-8") as out:
+            out.write("\n---\n")
+    elif mutation == "duplicate_directory_kind":
+        (app_dir / "hidden.yml").write_text(
+            "kind: Namespace\nkind: Application\n", encoding="utf-8")
+    elif mutation == "empty_directory_document":
+        (app_dir / "hidden.yaml").write_text(
+            "kind: Application\n---\n", encoding="utf-8")
+    elif mutation == "symlinked_backend_input":
+        original = tmp_path / "safe-backend.txt"
+        original.write_text(paths["backend"].read_text(encoding="utf-8"),
+                            encoding="utf-8")
+        paths["backend"].unlink()
+        paths["backend"].symlink_to(original)
+    elif mutation == "symlinked_directory_manifest":
+        original = tmp_path / "valid-manifest.txt"
+        original.write_text("kind: Application\n", encoding="utf-8")
+        (app_dir / "alias.yaml").symlink_to(original)
+    elif mutation == "symlinked_directory_subfolder":
+        outside = tmp_path / "unreviewed"
+        outside.mkdir()
+        (outside / "hidden.yaml").write_text("kind: Namespace\n", encoding="utf-8")
+        (app_dir / "alias-folder").symlink_to(outside, target_is_directory=True)
+    elif mutation == "duplicate_json_key":
+        with paths["infra-handoff"].open("a", encoding="utf-8") as out:
+            out.write('\n"delivery_handoff": {}')
+        # Ensure valid JSON with a duplicate top-level key.
+        paths["infra-handoff"].write_text(
+            '{"delivery_handoff": {}, "delivery_handoff": {}}',
+            encoding="utf-8",
+        )
+    result = subprocess.run(args, capture_output=True, text=True)
+    assert result.returncode == 2, (mutation, result.stderr)
+    parsed = json.loads(result.stdout)
+    assert parsed["status"] == "INVALID_INPUT", (mutation, parsed)
+    assert parsed["problems"] == ["input.unreadable_or_invalid"]
+    assert parsed["activation_authorized"] is False
+    assert parsed["g5_go"] is False
+
+
 def test_cli_checker_has_no_cloud_or_mutation_calls():
     source = SCRIPT.read_text(encoding="utf-8")
     for bad in ("boto3", "kubectl apply", "terraform apply", "argocd app sync",
