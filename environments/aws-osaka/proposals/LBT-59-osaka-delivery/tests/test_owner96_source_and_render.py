@@ -1,0 +1,179 @@
+"""Offline synthetic negative tests for the pinned PR #96 input/render gate."""
+from copy import deepcopy
+
+import pytest
+import yaml
+
+from verify_owner96_source_and_render import (
+    verify_official_inputs, verify_official_render,
+)
+from test_owner_aligned_render import fake_render
+
+
+def write_yaml(path, doc):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+
+
+def fixture(tmp_path):
+    root = tmp_path / "owner"
+    chart = root / "charts/common-app"
+    chart.joinpath("templates").mkdir(parents=True)
+    write_yaml(chart / "Chart.yaml", {"apiVersion": "v2", "name": "common-app",
+                                      "version": "0.1.0"})
+    (chart / "templates/deployment.yaml").write_text(
+        "{{- with .Values.strategy }}\nstrategy:\n{{- end }}", encoding="utf-8"
+    )
+    write_yaml(root / "bootstrap/root-app-aws-osaka.yaml", {
+        "kind": "Application", "metadata": {"name": "root-app-osaka", "namespace": "argocd"},
+        "spec": {
+            "sources": [{"repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
+                         "targetRevision": "main", "path": "apps/aws-osaka",
+                         "directory": {"recurse": True}}],
+            "syncPolicy": {"syncOptions": ["CreateNamespace=true"]},
+        },
+    })
+    for name in ("backend", "web"):
+        write_yaml(root / f"apps/aws-osaka/{name}.yaml", {
+            "kind": "Application",
+            "metadata": {"name": name, "namespace": "argocd"},
+            "spec": {
+                "source": {"repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
+                           "targetRevision": "main", "path": "charts/common-app",
+                           "helm": {"valueFiles": [
+                               f"../../environments/aws-osaka/apps/{name}-values.yaml"
+                           ]}},
+                "destination": {"server": "https://kubernetes.default.svc",
+                                "namespace": "labbit"},
+                "syncPolicy": {"syncOptions": ["ServerSideApply=true"]},
+            },
+        })
+        values = {
+            "replicaCount": 0,
+            "serviceAccount": {"create": True, "name": name},
+            "service": {"type": "ClusterIP", "port": 8080, "targetPort": 8080},
+            "imagePullSecrets": [{"name": "ghcr-secret"}],
+            "podSecurityContext": {"runAsNonRoot": True},
+            "securityContext": {"allowPrivilegeEscalation": False,
+                                "capabilities": {"drop": ["ALL"]}},
+        }
+        if name == "backend":
+            values["strategy"] = {"type": "Recreate"}
+            values["secretFileMounts"] = [{
+                "name": "db-dsn-volume",
+                "mountPath": "/var/secrets/labbit",
+                "readOnly": True,
+                "csi": {"driver": "secrets-store.csi.k8s.io",
+                        "readOnly": True,
+                        "volumeAttributes": {
+                            "secretProviderClass": "labbit-db-secret-provider"}},
+            }]
+            values["env"] = [
+                {"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
+                {"name": "LABBIT_DATABASE_DSN_FILE",
+                 "value": "/var/secrets/labbit/db-dsn"},
+                {"name": "OTEL_TRACES_EXPORTER", "value": "none"},
+            ]
+        write_yaml(root / f"environments/aws-osaka/apps/{name}-values.yaml", values)
+    write_yaml(root / "environments/aws-osaka/apps/secret-provider-class.yaml", {
+        "kind": "SecretProviderClass",
+        "metadata": {"name": "labbit-db-secret-provider", "namespace": "labbit"},
+    })
+    return root
+
+
+def test_synthetic_owner96_inputs_only_source_not_activation(tmp_path):
+    root = fixture(tmp_path)
+    verify_official_inputs(root)
+
+
+@pytest.mark.parametrize(("path", "mutation"), [
+    ("bootstrap/root-app-aws-osaka.yaml",
+     lambda x: x["spec"]["syncPolicy"].update({"automated": {"prune": True}})),
+    ("apps/aws-osaka/backend.yaml",
+     lambda x: x["spec"]["source"]["helm"].update({
+         "valueFiles": ["../../environments/aws-seoul/apps/backend-values.yaml"]})),
+    ("apps/aws-osaka/web.yaml",
+     lambda x: x["spec"]["syncPolicy"].update({"automated": {}})),
+    ("environments/aws-osaka/apps/backend-values.yaml",
+     lambda x: x["serviceAccount"].update({"name": "osaka-backend"})),
+    ("environments/aws-osaka/apps/backend-values.yaml",
+     lambda x: x.update({"replicaCount": 1})),
+    ("environments/aws-osaka/apps/backend-values.yaml",
+     lambda x: x.update({"strategy": {"type": "RollingUpdate"}})),
+    ("environments/aws-osaka/apps/backend-values.yaml",
+     lambda x: x["secretFileMounts"][0]["csi"]["volumeAttributes"].update({
+         "secretProviderClass": "unreviewed"})),
+    ("environments/aws-osaka/apps/web-values.yaml",
+     lambda x: x.update({"strategy": {"type": "Recreate"}})),
+    ("environments/aws-osaka/apps/secret-provider-class.yaml",
+     lambda x: x["metadata"].update({"name": "unreviewed"})),
+])
+def test_official_contract_source_drift_is_rejected(tmp_path, path, mutation):
+    root = fixture(tmp_path)
+    p = root / path
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    mutation(data)
+    write_yaml(p, data)
+    with pytest.raises(AssertionError):
+        verify_official_inputs(root)
+
+
+def fake_official_render(name):
+    out = deepcopy(fake_render(name))
+    pod = out[1]["spec"]["template"]["spec"] = {
+        "serviceAccountName": name,
+        "containers": [{"volumeMounts": []}],
+    }
+    if name == "backend":
+        out[1]["spec"]["strategy"] = {"type": "Recreate"}
+        pod["volumes"] = [{
+            "name": "db-dsn-volume",
+            "csi": {"volumeAttributes": {
+                "secretProviderClass": "labbit-db-secret-provider"}},
+        }]
+        pod["containers"][0]["volumeMounts"] = [{
+            "name": "db-dsn-volume", "mountPath": "/var/secrets/labbit",
+            "readOnly": True,
+        }]
+    return out
+
+
+def write_render(path, documents):
+    path.write_text(yaml.safe_dump_all(documents, sort_keys=False),
+                    encoding="utf-8")
+
+
+def test_valid_synthetic_official_render_matches_inert_network(tmp_path):
+    root = fixture(tmp_path)
+    b, w = tmp_path / "b.yaml", tmp_path / "w.yaml"
+    write_render(b, fake_official_render("backend"))
+    write_render(w, fake_official_render("web"))
+    verify_official_render(root, b, w)
+
+
+@pytest.mark.parametrize("drift", [
+    "backend_strategy", "backend_sa", "backend_csi", "web_strategy",
+    "web_release", "backend_scale",
+])
+def test_official_render_drift_rejected(tmp_path, drift):
+    root = fixture(tmp_path)
+    backend, web = fake_official_render("backend"), fake_official_render("web")
+    if drift == "backend_strategy":
+        backend[1]["spec"]["strategy"] = {"type": "RollingUpdate"}
+    elif drift == "backend_sa":
+        backend[1]["spec"]["template"]["spec"]["serviceAccountName"] = "osaka-backend"
+    elif drift == "backend_csi":
+        backend[1]["spec"]["template"]["spec"]["volumes"][0]["csi"][
+            "volumeAttributes"]["secretProviderClass"] = "missing"
+    elif drift == "web_strategy":
+        web[1]["spec"]["strategy"] = {"type": "Recreate"}
+    elif drift == "web_release":
+        web[0]["metadata"]["name"] = "osaka-web"
+    elif drift == "backend_scale":
+        backend[1]["spec"]["replicas"] = 1
+    b, w = tmp_path / "b.yaml", tmp_path / "w.yaml"
+    write_render(b, backend)
+    write_render(w, web)
+    with pytest.raises(AssertionError):
+        verify_official_render(root, b, w)
