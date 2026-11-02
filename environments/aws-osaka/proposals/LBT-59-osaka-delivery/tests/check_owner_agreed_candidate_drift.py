@@ -83,6 +83,31 @@ def inspect(root):
                 problems.append("handoff.web.unreviewed_strategy")
 
         app = apps[name]
+        # A ValueFiles-only inspection is insufficient: Argo/Helm may override
+        # replicaCount, runtime roles or SA via parameters/valuesObject/values.
+        # Review the entire inert Application input, not merely the YAML path.
+        check(f"argo.{name}.kind", _nested(app, "kind"), "Application")
+        check(f"argo.{name}.namespace",
+              _nested(app, "metadata", "namespace"), "argocd")
+        if _nested(app, "metadata", "finalizers") is not None:
+            problems.append(f"argo.{name}.unreviewed_finalizers")
+        if _nested(app, "spec", "sources") is not None:
+            problems.append(f"argo.{name}.unexpected_multi_source")
+        source = _nested(app, "spec", "source")
+        if not isinstance(source, dict) or (
+                set(source) - {"repoURL", "targetRevision", "path", "helm"}):
+            problems.append(f"argo.{name}.unreviewed_source_fields")
+        check(f"argo.{name}.repoURL",
+              _nested(app, "spec", "source", "repoURL"),
+              "git@github.com:ktcloud4-SL/labbit-gitops.git")
+        check(f"argo.{name}.destination",
+              _nested(app, "spec", "destination"),
+              {"name": "REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER",
+               "namespace": "labbit"})
+        helm = _nested(app, "spec", "source", "helm")
+        if not isinstance(helm, dict) or (
+                set(helm) - {"valueFiles", "releaseName"}):
+            problems.append(f"argo.{name}.helm.unreviewed_overrides")
         check(f"argo.{name}.name", _nested(app, "metadata", "name"), name)
         # These are isolated, no-activation Argo examples. Never require a
         # live destination, targetRevision=main, or any sync policy here.
@@ -104,8 +129,8 @@ def inspect(root):
         release_name = _nested(app, "spec", "source", "helm", "releaseName")
         if release_name is not None and release_name != name:
             problems.append(f"argo.{name}.releaseName")
-        if not str(_nested(app, "spec", "source", "targetRevision") or "").startswith(
-                "REPLACE_WITH_"):
+        if _nested(app, "spec", "source", "targetRevision") != (
+                "REPLACE_WITH_APPROVED_SHA"):
             problems.append(f"argo.{name}.targetRevision.not_inert")
 
     expected_policies = {f"osaka-{name}-{direction}" for name in COMPONENTS
