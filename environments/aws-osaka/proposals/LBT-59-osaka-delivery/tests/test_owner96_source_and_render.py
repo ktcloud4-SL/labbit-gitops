@@ -258,6 +258,12 @@ def fake_official_render(name):
             "name": "db-dsn-volume", "mountPath": "/var/secrets/labbit",
             "readOnly": True,
         }]
+    # Synthetic test manifests must carry the real chart's apiVersions.
+    for item in out:
+        if item["kind"] == "Deployment":
+            item["apiVersion"] = "apps/v1"
+        elif item["kind"] == "Service":
+            item["apiVersion"] = "v1"
     return out
 
 
@@ -365,7 +371,7 @@ def test_official_render_drift_rejected(tmp_path, drift):
     elif drift == "backend_metrics_missing":
         backend.pop()
     elif drift == "backend_metrics_port":
-        backend[2]["spec"]["ports"][0]["port"] = 8080
+        backend[3]["spec"]["ports"][0]["port"] = 8080
     b, w = tmp_path / "b.yaml", tmp_path / "w.yaml"
     write_render(b, backend)
     write_render(w, web)
