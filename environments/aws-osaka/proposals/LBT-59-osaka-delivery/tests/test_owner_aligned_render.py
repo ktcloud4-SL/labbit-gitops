@@ -84,3 +84,51 @@ def test_owner_aligned_candidate_rejects_drift(mutation):
         args[7][0]["spec"]["ports"][0]["port"] = 80
     with pytest.raises(AssertionError):
         verify_handoff(*args)
+
+
+def backend_metrics_service():
+    return {
+        "kind": "Service",
+        "metadata": {"name": "backend-metrics", "namespace": "labbit",
+                     "labels": {"app.kubernetes.io/component": "metrics"}},
+        "spec": {
+            "type": "ClusterIP",
+            "selector": {"app.kubernetes.io/name": "common-app",
+                         "app.kubernetes.io/instance": "backend"},
+            "ports": [{"name": "metrics", "port": 9090,
+                       "targetPort": "metrics", "protocol": "TCP"}],
+        },
+    }
+
+
+def test_official_backend_metrics_only_service_is_not_mistaken_for_duplicate_primary():
+    args = inputs()
+    args[6].append(backend_metrics_service())
+    verify_handoff(*args)
+
+
+@pytest.mark.parametrize("mutation", [
+    "wrong_name", "wrong_port", "wrong_selector",
+    "external_service", "additional_service", "web_metrics",
+])
+def test_unreviewed_additional_services_fail_closed(mutation):
+    args = inputs()
+    extra = backend_metrics_service()
+    if mutation == "wrong_name":
+        extra["metadata"]["name"] = "backend-admin"
+    elif mutation == "wrong_port":
+        extra["spec"]["ports"][0]["port"] = 8080
+    elif mutation == "wrong_selector":
+        extra["spec"]["selector"]["app.kubernetes.io/instance"] = "web"
+    elif mutation == "external_service":
+        extra["spec"]["type"] = "LoadBalancer"
+    elif mutation == "additional_service":
+        args[6].append(deepcopy(extra))
+    elif mutation == "web_metrics":
+        extra["metadata"]["name"] = "web-metrics"
+        extra["spec"]["selector"]["app.kubernetes.io/instance"] = "web"
+        args[7].append(extra)
+    if mutation != "web_metrics":
+        args[6].append(extra)
+    with pytest.raises(AssertionError):
+        verify_handoff(*args)
