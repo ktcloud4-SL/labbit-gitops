@@ -89,6 +89,20 @@ def inspect(root):
             problems.append(f"argo.{name}.syncPolicy.must_be_absent")
         check(f"argo.{name}.chart",
               _nested(app, "spec", "source", "path"), "charts/common-app")
+        # Do not accept a correctly aligned handoff YAML when the inert Argo
+        # example still points to the older values/ snapshot. The effective
+        # Helm input, not just the audited file, must be the reviewed candidate.
+        # This is still a placeholder revision and NOT an active Application.
+        expected_values = (
+            "../../environments/aws-osaka/proposals/"
+            f"LBT-59-osaka-delivery/handoff-candidates/{name}-handoff-values.yaml"
+        )
+        check(f"argo.{name}.valueFiles",
+              _nested(app, "spec", "source", "helm", "valueFiles"),
+              [expected_values])
+        release_name = _nested(app, "spec", "source", "helm", "releaseName")
+        if release_name is not None and release_name != name:
+            problems.append(f"argo.{name}.releaseName")
         if not str(_nested(app, "spec", "source", "targetRevision") or "").startswith(
                 "REPLACE_WITH_"):
             problems.append(f"argo.{name}.targetRevision.not_inert")
