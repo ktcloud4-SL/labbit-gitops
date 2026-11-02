@@ -57,6 +57,44 @@ def inspect(root):
             "mismatches": ["input.missing_or_invalid_yaml"],
         }
 
+    # Reject malformed document structures before any nested field traversal.
+    # Otherwise a list/null metadata or spec may cause TypeError/AttributeError
+    # instead of a stable, non-authorizing INVALID_SOURCE decision.
+    valid_shapes = (
+        all(isinstance(v, dict) for v in vals.values())
+        and all(
+            isinstance(app, dict)
+            and isinstance(app.get("metadata"), dict)
+            and isinstance(app.get("spec"), dict)
+            and isinstance(app["spec"].get("source"), dict)
+            and isinstance(app["spec"]["source"].get("helm"), dict)
+            for app in apps.values()
+        )
+        and all(
+            isinstance(d, dict)
+            and isinstance(d.get("metadata"), dict)
+            and isinstance(d["metadata"].get("name"), str)
+            and isinstance(d.get("spec"), dict)
+            and isinstance(d["spec"].get("podSelector"), dict)
+            and isinstance(d["spec"]["podSelector"].get("matchLabels"), dict)
+            for d in policy_docs
+        )
+        and all(
+            isinstance(vs, dict)
+            and isinstance(vs.get("metadata"), dict)
+            and isinstance(vs.get("spec"), dict)
+            for vs in virtualservices
+        )
+    )
+    if not valid_shapes:
+        return {
+            "status": "INVALID_SOURCE",
+            "activation_authorized": False,
+            "g5_go": False,
+            "actual_aws_checked": False,
+            "mismatches": ["input.invalid_document_structure"],
+        }
+
     def check(path, actual, expected):
         if type(actual) is not type(expected) or actual != expected:
             problems.append(path)
@@ -143,6 +181,22 @@ def inspect(root):
         if n not in expected_policies:
             continue
         name = "backend" if n.startswith("osaka-backend") else "web"
+        check(f"networkpolicy.{n}.apiVersion",
+              _nested(d, "apiVersion"), "networking.k8s.io/v1")
+        check(f"networkpolicy.{n}.kind", _nested(d, "kind"), "NetworkPolicy")
+        if "finalizers" in d["metadata"]:
+            problems.append(f"networkpolicy.{n}.unreviewed_finalizers")
+        expected_selector = {
+            "matchLabels": {"app.kubernetes.io/name": "common-app",
+                            "app.kubernetes.io/instance": AGREED_INSTANCE[name]}
+        }
+        check(f"networkpolicy.{n}.podSelector.shape",
+              _nested(d, "spec", "podSelector"), expected_selector)
+        allowed_spec_fields = ({"podSelector", "policyTypes", "ingress"}
+                               if n.endswith("-ingress")
+                               else {"podSelector", "policyTypes", "egress"})
+        if set(d["spec"]) - allowed_spec_fields:
+            problems.append(f"networkpolicy.{n}.unexpected_spec_fields")
         check(f"networkpolicy.{n}.podSelector.instance",
               _nested(d, "spec", "podSelector", "matchLabels",
                       "app.kubernetes.io/instance"), AGREED_INSTANCE[name])
@@ -192,6 +246,18 @@ def inspect(root):
                 problems.append(f"networkpolicy.{n}.unreviewed_ingress")
 
     for i, vs in enumerate(virtualservices):
+        check(f"virtualservice.{i}.apiVersion",
+              _nested(vs, "apiVersion"), "networking.istio.io/v1beta1")
+        check(f"virtualservice.{i}.kind", _nested(vs, "kind"), "VirtualService")
+        check(f"virtualservice.{i}.namespace",
+              _nested(vs, "metadata", "namespace"), "istio-system")
+        check(f"virtualservice.{i}.name", _nested(vs, "metadata", "name"),
+              ("osaka-labbit-route-proposal" if i == 0
+               else "osaka-control-only-route-proposal"))
+        if "finalizers" in vs["metadata"]:
+            problems.append(f"virtualservice.{i}.unreviewed_finalizers")
+        if set(vs["spec"]) - {"hosts", "gateways", "http"}:
+            problems.append(f"virtualservice.{i}.unexpected_spec_fields")
         routes = _nested(vs, "spec", "http")
         if not isinstance(routes, list):
             problems.append(f"virtualservice.{i}.routes")
