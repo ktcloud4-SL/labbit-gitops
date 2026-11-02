@@ -87,10 +87,10 @@ def fixture():
             infra, contract_chart, foundation_main)
 
 
-def call(doc=None, *, namespace=False, spc=False):
+def call(doc=None, *, namespace=False, spc=False, managed_spc=False):
     if doc is None:
         doc = fixture()
-    return check(*deepcopy(doc), namespace, spc)
+    return check(*deepcopy(doc), namespace, spc, managed_spc)
 
 
 def test_clean_synthetic_contract_is_review_only_never_approval():
@@ -367,6 +367,14 @@ def test_spc_outside_root_is_explicit_review_note_not_assumed_applied():
     assert result["spc_mount_verified"] is False
 
 
+def test_spc_inside_argo_managed_tree_is_hard_hold_even_if_external_exists():
+    result = call(spc=True, managed_spc=True)
+    assert result["status"] == "OWNER_CONTRACT_HOLD"
+    assert "gitops.root_app.includes_infra_owned_spc" in result["problems"]
+    assert result["g5_go"] is False
+    assert result["activation_authorized"] is False
+
+
 @pytest.mark.parametrize(("index", "field", "bad", "expected"), [
     (2, "name", "osaka-backend", "backend.argo.name"),
     (3, "name", "osaka-web", "web.argo.name"),
@@ -425,6 +433,42 @@ def test_cli_refuses_invalid_input_and_cannot_issue_go():
         assert result["status"] == "OWNER_CONTRACT_HOLD"
         assert "infra.service_account" in result["problems"]
         assert "gitops.root_app.includes_infra_owned_namespace" in result["problems"]
+
+        # Restore the standalone identity contract and prove an arbitrarily
+        # named nested, multi-document manifest cannot bypass SPC ownership.
+        docs[4]["delivery_handoff"]["value"]["service_account"] = "backend"
+        paths["infra-handoff"].write_text(json.dumps(docs[4]), encoding="utf-8")
+        app_dir.joinpath("namespace.yaml").unlink()
+        nested = app_dir / "shared"
+        nested.mkdir()
+        hidden_spc = nested / "unreviewed-resources.yml"
+        hidden_spc.write_text(
+            "apiVersion: argoproj.io/v1alpha1\nkind: Application\n"
+            "---\napiVersion: secrets-store.csi.x-k8s.io/v1\n"
+            "kind: SecretProviderClass\nmetadata:\n  name: labbit-db-secret-provider\n",
+            encoding="utf-8",
+        )
+        duplicate = subprocess.run(args, text=True, capture_output=True)
+        assert duplicate.returncode == 2, duplicate.stderr
+        duplicate_result = json.loads(duplicate.stdout)
+        assert duplicate_result["problems"] == ["gitops.root_app.includes_infra_owned_spc"]
+        assert duplicate_result["status"] == "OWNER_CONTRACT_HOLD"
+
+        # Comments alone are not a resource declaration.
+        hidden_spc.write_text(
+            "# kind: SecretProviderClass\n"
+            "apiVersion: argoproj.io/v1alpha1\nkind: Application\n",
+            encoding="utf-8",
+        )
+        still_inert = subprocess.run(args, text=True, capture_output=True)
+        assert still_inert.returncode == 0, still_inert.stderr
+        assert json.loads(still_inert.stdout)["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
+
+        # Malformed multi-document sources must not silently pass as safe.
+        hidden_spc.write_text("kind: Application\n---\n- unreviewed\n", encoding="utf-8")
+        invalid = subprocess.run(args, text=True, capture_output=True)
+        assert invalid.returncode == 2, invalid.stderr
+        assert json.loads(invalid.stdout)["status"] == "INVALID_INPUT"
 
 
 def test_cli_checker_has_no_cloud_or_mutation_calls():
