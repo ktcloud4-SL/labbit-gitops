@@ -223,6 +223,71 @@ def test_owner_aligned_source_rejects_route_or_policy_relaxation(tmp_path, case,
     assert result["g5_go"] is False
 
 
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("parameters", "argo.backend.helm.unreviewed_overrides"),
+    ("valuesObject", "argo.backend.helm.unreviewed_overrides"),
+    ("inline_values", "argo.backend.helm.unreviewed_overrides"),
+    ("fileParameters", "argo.backend.helm.unreviewed_overrides"),
+    ("passCredentials", "argo.backend.helm.unreviewed_overrides"),
+    ("extra_source", "argo.backend.unexpected_multi_source"),
+    ("source_plugin", "argo.backend.unreviewed_source_fields"),
+    ("changed_repo", "argo.backend.repoURL"),
+    ("live_destination", "argo.backend.destination"),
+    ("finalizer", "argo.backend.unreviewed_finalizers"),
+    ("wrong_kind", "argo.backend.kind"),
+    ("alternate_placeholder", "argo.backend.targetRevision.not_inert"),
+])
+def test_inert_application_rejects_extra_helm_or_activation_inputs(
+        tmp_path, case, expected):
+    """Fail closed even when an aligned valueFiles YAML keeps replicas at zero.
+
+    Only a temporary synthetic proposal copy is modified. This is a source
+    guard, not an actual Helm render, EKS/Argo run or G5 approval.
+    """
+    root = align_synthetic_copy(tmp_path)
+    assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    path = root / "argocd/backend-application.yaml"
+    app = load(path)
+    source = app["spec"]["source"]
+    helm = source["helm"]
+    if case == "parameters":
+        helm["parameters"] = [{"name": "replicaCount", "value": "1"}]
+    elif case == "valuesObject":
+        helm["valuesObject"] = {"replicaCount": 1}
+    elif case == "inline_values":
+        helm["values"] = "replicaCount: 1"
+    elif case == "fileParameters":
+        helm["fileParameters"] = [{"name": "secretFileMounts", "path": "/tmp/x"}]
+    elif case == "passCredentials":
+        helm["passCredentials"] = True
+    elif case == "extra_source":
+        app["spec"]["sources"] = [{"repoURL": "https://unreviewed.invalid/repo"}]
+    elif case == "source_plugin":
+        source["plugin"] = {"name": "unreviewed-renderer"}
+    elif case == "changed_repo":
+        source["repoURL"] = "https://unreviewed.invalid/other.git"
+    elif case == "live_destination":
+        app["spec"]["destination"] = {
+            "server": "https://kubernetes.default.svc", "namespace": "labbit"
+        }
+    elif case == "finalizer":
+        app["metadata"]["finalizers"] = [
+            "resources-finalizer.argocd.argoproj.io"
+        ]
+    elif case == "wrong_kind":
+        app["kind"] = "ConfigMap"
+    elif case == "alternate_placeholder":
+        source["targetRevision"] = "REPLACE_WITH_UNREVIEWED_SHA"
+    save(path, app)
+    result = inspect(root)
+    assert result["status"] == "HOLD_CANDIDATE_MIGRATION", (case, result)
+    assert expected in result["mismatches"], (case, result)
+    assert result["activation_authorized"] is False
+    assert result["g5_go"] is False
+    assert result["official_pr96_combined_render_checked"] is False
+
+
 def test_missing_source_is_invalid_not_complete(tmp_path):
     root = copy_candidate(tmp_path)
     (root / "networking/virtualservice-proposal.yaml").unlink()
