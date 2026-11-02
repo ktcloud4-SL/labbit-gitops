@@ -8,7 +8,7 @@
 
 - [공식 G5/G6 AWS Gate](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398877/03.+AWS+Gate): G5 Entry는 **준비/승인 판정**, G6 Exit는 **실제 Drill·RTO/RPO·Failback·Cleanup 실증**이다. 입력/문서만 일치하는 것을 Gate PASS로 표시하지 않는다.
 - [D-24](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/6815749/D-24): **Seoul Primary Multi-AZ → Osaka Warm Standby**, PostgreSQL Cross-Region Replica/PITR, 운영자 판단, DB 승격 후 DR Compute→Health→Traffic, Provider UUID 기반 Reconciliation, 불명확한 Mutation 자동 재실행 금지. **RTO≤30분·RPO≤1분은 검토 후보**, 보장값/승인된 목표 아님. 실제 Dril에서 정의한 기준으로 측정한다.
-- [Ownership](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19497282/06.+Ownership+Decision+Rights): 희철 LBT-59/60, 서빈 LBT-57/Data, 광근 Ops/Backend·Gate 조율. **G5/G6 DRI와 승인자는 공식 지정 전 미확정**. 주희 Security, 진욱 공통 Chart/Seoul 사전 인수는 구현·Gate 승인과 구분한다.
+- [Ownership](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19497282/06.+Ownership+Decision+Rights): 희철 LBT-59/60, 서빈 LBT-57/Data, 광근 Ops/Backend·Gate 조율. **2026-11-02 LBT-60 기준 실행·Evidence 조율 DRI는 희철, 최종 Scope·G5/G6 판정은 광근(PM/Dev/Ops Lead)**이다. 단, 실제 실행창·비용·고영향 변경은 별도 승인 대상이며, 승인 문서·실제 GO를 이 도구가 확인한 것은 아니다. 주희 Security, 진욱 공통 Chart/Seoul 사전 인수는 구현·Gate 승인과 구분한다.
 - Delivery [LBT-59 Draft PR #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89) 및 Infra [LBT-57 Draft PR #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38)는 **현재 0 replicas/Root 미등록/Infra 미적용**. 이 도구는 그 설정을 활성화하지 않는다.
 
 ## 새로 추가한 실제 검증
@@ -16,6 +16,7 @@
 - `g5-review-template.json`은 증거 8개 입력 분류, 순서가 정해진 Drill 10단계, 사전 RTO/RPO 측정 정의, 비용·정리 입력을 **전부 PENDING/미측정**으로 기록한다. 공식 G5 Entry는 7개 조건이며, 이 도구는 Writer/Fencing/Reconciliation 근거를 별도 입력으로 나눴다. 공식 Gate를 8개로 바꾸거나 새 승인 조건을 확정한 것이 아니다. 실제 AWS 계정·CIDR·Secret·Token·DSN/Endpoint 원문은 입력하지 않는다.
 - `check_g5_preflight.py`는 evidence reference·owner 누락, Writer/Provider Fencing 누락, RTO 시작/끝·RPO Data Marker 정의 누락, Cleanup/예산 불명확, 위험한 `GO`·`activation_authorized=true`·가짜 G6 측정값/순서 변조를 거부한다.
 - **예산 추가 가드:** 공식 유료 테스트 총예산 **15만 원**([Gate 원문](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/19398877)) 범위에서, 인수된 **승인 잔여 예산**(미확인시 null), 예산 검토 근거 URL, 예상 Osaka 비용을 따로 입력한다. 예상 비용이 승인 잔액을 초과하거나 잔액이 15만 원을 넘으면 준비 완료 판정을 거부한다. 총예산 전체를 Osaka 단독 가용액으로 가정하지 않으며 실제 소비 비용은 담당자가 확인해야 한다.
+- **2026-11-02 후속 URL 경계:** `foo.example.com` 등 문서용 예시 도메인의 하위 호스트와 사설·링크 로컬·미지정 IP, IPv4-mapped 비공인 IPv6도 증거 참조로 인정하지 않는다. 실제 외부 DNS 조회/HTTP 요청은 하지 않으며 **HTTPS URL 문법 통과는 증거의 진위·승인 확인이 아니다**.
 - **예시/가짜 근거 차단(후속 QA):** `REPLACE_WITH_REAL_*`·`TBD`·`PENDING`·`미정`·`예시` 같은 입력은 필수 정보로 인정하지 않는다. `example.invalid`, `example.com`, `localhost`, `.test`, `http://` 및 URL에 사용자 정보가 들어가는 형식은 근거 링크로 인정하지 않는다. 다만 **HTTPS URL 형식만 확인하고 링크의 실재성·내용은 조회하지 않는다.**
 - **평가 결과 정의:** `HOLD` exit **2** = 미입수 근거가 있어 계속 준비 필요; `INVALID_INERT_CONTRACT` exit **1** = 사전 검증 계약/비배포 안전장치 위반; `INPUT_COMPLETE_NOT_GATE_GO` exit **0** = 첨부 참조/필수 필드 형태만 충족. **어떤 경우에도 G5 GO/G6 PASS/실환경 확인을 의미하지 않는다.** 참조 링크의 실제 내용·최신성은 담당자가 읽고 판단해야 한다.
 - pytest/외부 SDK/AWS credential 없이 Python 3 표준 라이브러리만 사용한다. CI는 `unittest` 및 기존 PENDING 템플릿의 `HOLD` 출력을 예상·검사한다.
