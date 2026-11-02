@@ -238,6 +238,14 @@ def fake_official_render(name):
         "serviceAccountName": name,
         "containers": [{"volumeMounts": []}],
     }
+    # The pinned official #96 Chart has serviceAccount.create: true for both
+    # components. Include it in synthetic renders so missing/extra SA checks
+    # cannot accidentally pass against an unrealistic fixture.
+    out.append({
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {"name": name, "namespace": "labbit"},
+    })
     if name == "backend":
         out.append(backend_metrics_service())
         out[1]["spec"]["strategy"] = {"type": "Recreate"}
@@ -256,6 +264,73 @@ def fake_official_render(name):
 def write_render(path, documents):
     path.write_text(yaml.safe_dump_all(documents, sort_keys=False),
                     encoding="utf-8")
+
+
+
+@pytest.mark.parametrize(("component", "mutation"), [
+    ("backend", "unexpected_job"),
+    ("web", "unexpected_cronjob"),
+    ("backend", "unexpected_configmap"),
+    ("web", "unexpected_secret"),
+    ("backend", "unexpected_deployment"),
+    ("web", "unexpected_pod"),
+    ("backend", "unexpected_rolebinding"),
+    ("web", "unexpected_networkpolicy"),
+    ("backend", "duplicate_sa"),
+    ("web", "missing_sa"),
+    ("backend", "wrong_sa_name"),
+    ("web", "wrong_sa_namespace"),
+    ("backend", "wrong_sa_api_version"),
+    ("web", "extra_service"),
+    ("backend", "duplicate_yaml_key"),
+])
+def test_official_helm_manifest_inventory_fails_closed(
+        tmp_path, component, mutation):
+    """Review-only render guard: no live Pod, ServiceAccount or DR execution."""
+    root = fixture(tmp_path)
+    backend, web = fake_official_render("backend"), fake_official_render("web")
+    items = backend if component == "backend" else web
+    sa = next(d for d in items if d.get("kind") == "ServiceAccount")
+    if mutation.startswith("unexpected_"):
+        kind = {
+            "unexpected_job": "Job",
+            "unexpected_cronjob": "CronJob",
+            "unexpected_configmap": "ConfigMap",
+            "unexpected_secret": "Secret",
+            "unexpected_deployment": "Deployment",
+            "unexpected_pod": "Pod",
+            "unexpected_rolebinding": "RoleBinding",
+            "unexpected_networkpolicy": "NetworkPolicy",
+        }[mutation]
+        items.append({
+            "apiVersion": "v1", "kind": kind,
+            "metadata": {"name": "unreviewed", "namespace": "labbit"},
+        })
+    elif mutation == "duplicate_sa":
+        items.append(deepcopy(sa))
+    elif mutation == "missing_sa":
+        items.remove(sa)
+    elif mutation == "wrong_sa_name":
+        sa["metadata"]["name"] = "osaka-backend"
+    elif mutation == "wrong_sa_namespace":
+        sa["metadata"]["namespace"] = "default"
+    elif mutation == "wrong_sa_api_version":
+        sa["apiVersion"] = "other/v1"
+    elif mutation == "extra_service":
+        items.append({
+            "apiVersion": "v1", "kind": "Service",
+            "metadata": {"name": "unreviewed-service", "namespace": "labbit"},
+        })
+    b, w = tmp_path / "b.yaml", tmp_path / "w.yaml"
+    write_render(b, backend)
+    write_render(w, web)
+    if mutation == "duplicate_yaml_key":
+        with w.open("a", encoding="utf-8") as handle:
+            # A valid second declaration of the *same* property would have
+            # silently replaced the first under yaml.safe_load_all.
+            handle.write("\n---\nkind: Service\nkind: Service\n")
+    with pytest.raises((AssertionError, ValueError, yaml.YAMLError)):
+        verify_official_render(root, b, w)
 
 
 def test_valid_synthetic_official_render_matches_inert_network(tmp_path):
