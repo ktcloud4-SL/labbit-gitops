@@ -121,6 +121,111 @@ def test_official_contract_source_drift_is_rejected(tmp_path, path, mutation):
         verify_official_inputs(root)
 
 
+
+@pytest.mark.parametrize("case", [
+    "backend_duplicate_replica",
+    "web_duplicate_service_account",
+    "backend_additional_document",
+    "web_empty_document",
+    "root_additional_document",
+    "backend_values_symlink",
+    "backend_helm_parameters",
+    "backend_helm_values_object",
+    "web_helm_file_parameters",
+    "web_helm_inline_values",
+    "backend_helm_pass_credentials",
+    "web_source_plugin",
+    "backend_source_directory",
+    "backend_app_extra_spec",
+    "root_extra_helm_source",
+    "root_extra_spec",
+    "root_sync_prune",
+    "backend_sync_create_namespace",
+])
+def test_official_source_rejects_unreviewed_helm_and_yaml(tmp_path, case):
+    """Valid pinned-style inputs with a hidden second source must fail closed.
+
+    Only local synthetic files are modified. These tests never accept G5 GO.
+    """
+    root = fixture(tmp_path)
+    verify_official_inputs(root)
+    backend_v = root / "environments/aws-osaka/apps/backend-values.yaml"
+    web_v = root / "environments/aws-osaka/apps/web-values.yaml"
+    root_app = root / "bootstrap/root-app-aws-osaka.yaml"
+    backend_app = root / "apps/aws-osaka/backend.yaml"
+    web_app = root / "apps/aws-osaka/web.yaml"
+
+    if case == "backend_duplicate_replica":
+        backend_v.write_text(
+            backend_v.read_text(encoding="utf-8") + "\nreplicaCount: 0\n",
+            encoding="utf-8",
+        )
+    elif case == "web_duplicate_service_account":
+        web_v.write_text(
+            web_v.read_text(encoding="utf-8") +
+            "\nserviceAccount:\n  create: true\n  name: web\n",
+            encoding="utf-8",
+        )
+    elif case == "backend_additional_document":
+        backend_v.write_text(
+            backend_v.read_text(encoding="utf-8") + "\n---\nkind: ConfigMap\n",
+            encoding="utf-8",
+        )
+    elif case == "web_empty_document":
+        web_v.write_text(
+            web_v.read_text(encoding="utf-8") + "\n---\n",
+            encoding="utf-8",
+        )
+    elif case == "root_additional_document":
+        root_app.write_text(
+            root_app.read_text(encoding="utf-8") + "\n---\nkind: Application\n",
+            encoding="utf-8",
+        )
+    elif case == "backend_values_symlink":
+        source = tmp_path / "shadow-values.yaml"
+        source.write_text(backend_v.read_text(encoding="utf-8"), encoding="utf-8")
+        backend_v.unlink()
+        backend_v.symlink_to(source)
+    else:
+        path = root_app if case.startswith("root_") else (
+            web_app if case.startswith("web_") else backend_app
+        )
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if case == "backend_helm_parameters":
+            data["spec"]["source"]["helm"]["parameters"] = [
+                {"name": "replicaCount", "value": "1"}
+            ]
+        elif case == "backend_helm_values_object":
+            data["spec"]["source"]["helm"]["valuesObject"] = {"replicaCount": 1}
+        elif case == "web_helm_file_parameters":
+            data["spec"]["source"]["helm"]["fileParameters"] = [
+                {"name": "replicaCount", "path": "/tmp/values"}
+            ]
+        elif case == "web_helm_inline_values":
+            data["spec"]["source"]["helm"]["values"] = "replicaCount: 1"
+        elif case == "backend_helm_pass_credentials":
+            data["spec"]["source"]["helm"]["passCredentials"] = True
+        elif case == "web_source_plugin":
+            data["spec"]["source"]["plugin"] = {"name": "unreviewed"}
+        elif case == "backend_source_directory":
+            data["spec"]["source"]["directory"] = {"recurse": True}
+        elif case == "backend_app_extra_spec":
+            data["spec"]["ignoreDifferences"] = [{"group": "*", "kind": "*"}]
+        elif case == "root_extra_helm_source":
+            data["spec"]["sources"][0]["helm"] = {"values": "replicaCount: 1"}
+        elif case == "root_extra_spec":
+            data["spec"]["ignoreDifferences"] = [{"group": "*", "kind": "*"}]
+        elif case == "root_sync_prune":
+            data["spec"]["syncPolicy"]["syncOptions"].append("Prune=true")
+        elif case == "backend_sync_create_namespace":
+            data["spec"]["syncPolicy"]["syncOptions"].append("CreateNamespace=true")
+        else:
+            raise AssertionError(f"Unhandled test mutation: {case}")
+        write_yaml(path, data)
+    with pytest.raises((AssertionError, ValueError, yaml.YAMLError)):
+        verify_official_inputs(root)
+
+
 def fake_official_render(name):
     out = deepcopy(fake_render(name))
     pod = out[1]["spec"]["template"]["spec"] = {
