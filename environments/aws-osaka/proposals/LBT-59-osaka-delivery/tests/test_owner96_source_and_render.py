@@ -7,7 +7,7 @@ import yaml
 from verify_owner96_source_and_render import (
     verify_official_inputs, verify_official_render,
 )
-from test_owner_aligned_render import fake_render
+from test_owner_aligned_render import fake_render, backend_metrics_service
 
 
 def write_yaml(path, doc):
@@ -58,6 +58,8 @@ def fixture(tmp_path):
                                 "capabilities": {"drop": ["ALL"]}},
         }
         if name == "backend":
+            values["metrics"] = {"enabled": True, "port": 9090,
+                                 "serviceMonitor": {"enabled": False}}
             values["strategy"] = {"type": "Recreate"}
             values["secretFileMounts"] = [{
                 "name": "db-dsn-volume",
@@ -126,6 +128,7 @@ def fake_official_render(name):
         "containers": [{"volumeMounts": []}],
     }
     if name == "backend":
+        out.append(backend_metrics_service())
         out[1]["spec"]["strategy"] = {"type": "Recreate"}
         pod["volumes"] = [{
             "name": "db-dsn-volume",
@@ -154,7 +157,8 @@ def test_valid_synthetic_official_render_matches_inert_network(tmp_path):
 
 @pytest.mark.parametrize("drift", [
     "backend_strategy", "backend_sa", "backend_csi", "web_strategy",
-    "web_release", "backend_scale",
+    "web_release", "backend_scale", "backend_metrics_missing",
+    "backend_metrics_port",
 ])
 def test_official_render_drift_rejected(tmp_path, drift):
     root = fixture(tmp_path)
@@ -172,6 +176,10 @@ def test_official_render_drift_rejected(tmp_path, drift):
         web[0]["metadata"]["name"] = "osaka-web"
     elif drift == "backend_scale":
         backend[1]["spec"]["replicas"] = 1
+    elif drift == "backend_metrics_missing":
+        backend.pop()
+    elif drift == "backend_metrics_port":
+        backend[2]["spec"]["ports"][0]["port"] = 8080
     b, w = tmp_path / "b.yaml", tmp_path / "w.yaml"
     write_render(b, backend)
     write_render(w, web)
