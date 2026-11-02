@@ -1,0 +1,175 @@
+"""Offline LBT-59 cross-PR review: official #96 source + Helm output.
+
+Read a separately checked-out, SHA-pinned PR #96 tree, not the local #89
+common-app Chart. Never calls AWS/Kubernetes/Argo or obtains secrets. Passing
+means only that the source, local Helm renders and #89 network handoff agree.
+It never authorizes Osaka Activation, G5, Single Writer, or a real DR Drill.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import yaml
+
+from verify_owner_aligned_render import check_files
+
+
+OWNER_GIT_URL = "git@github.com:ktcloud4-SL/labbit-gitops.git"
+SOURCE_CHART = "charts/common-app"
+OWNER_COMPONENTS = ("backend", "web")
+REQUIRED_GATEWAY_SENTINEL = "REPLACE_WITH_APPROVED_OSAKA_GATEWAY"
+
+
+def parse_single(path: Path) -> dict:
+    docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+    assert len(docs) == 1 and isinstance(docs[0], dict), (
+        f"Expected exactly one YAML object: {path}"
+    )
+    return docs[0]
+
+
+def verify_official_inputs(owner: Path) -> None:
+    """Verify the Argo->Helm values contract in the pinned #96 source tree."""
+    owner = owner.resolve()
+    assert (owner / SOURCE_CHART / "Chart.yaml").is_file(), (
+        "PR96 chart missing"
+    )
+    root = parse_single(owner / "bootstrap/root-app-aws-osaka.yaml")
+    assert root.get("kind") == "Application"
+    assert root.get("metadata", {}).get("name") == "root-app-osaka"
+    assert root.get("metadata", {}).get("namespace") == "argocd"
+    spec = root["spec"]
+    assert "automated" not in spec.get("syncPolicy", {}), (
+        "Osaka Root unexpectedly auto-syncs"
+    )
+    assert len(spec.get("sources", [])) == 1, "Osaka Root sources not reviewed"
+    source = spec["sources"][0]
+    assert source.get("repoURL") == OWNER_GIT_URL
+    assert source.get("targetRevision") == "main"
+    assert source.get("path") == "apps/aws-osaka"
+    assert source.get("directory") == {"recurse": True}
+
+    chart = (owner / SOURCE_CHART / "templates/deployment.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "{{- with .Values.strategy }}" in chart, (
+        "PR96 optional Recreate template not present"
+    )
+    for name in OWNER_COMPONENTS:
+        app = parse_single(owner / f"apps/aws-osaka/{name}.yaml")
+        assert app.get("kind") == "Application"
+        assert app.get("metadata", {}).get("name") == name
+        assert app.get("metadata", {}).get("namespace") == "argocd"
+        app_spec = app["spec"]
+        assert "automated" not in app_spec.get("syncPolicy", {}), (
+            f"{name} unexpectedly auto-syncs"
+        )
+        assert app_spec["destination"] == {
+            "server": "https://kubernetes.default.svc", "namespace": "labbit"
+        }
+        src = app_spec["source"]
+        assert src["repoURL"] == OWNER_GIT_URL
+        assert src["targetRevision"] == "main"
+        assert src["path"] == SOURCE_CHART
+        helm = src["helm"]
+        assert helm.get("releaseName", name) == name
+        path = f"../../environments/aws-osaka/apps/{name}-values.yaml"
+        assert helm["valueFiles"] == [path]
+        resolved = (owner / SOURCE_CHART / path).resolve()
+        assert resolved.is_relative_to(owner)
+        assert resolved == (owner / f"environments/aws-osaka/apps/{name}-values.yaml").resolve()
+        values = parse_single(resolved)
+        assert type(values.get("replicaCount")) is int and values["replicaCount"] == 0
+        assert values.get("serviceAccount") == {"create": True, "name": name}
+        assert values.get("service") == {
+            "type": "ClusterIP", "port": 8080, "targetPort": 8080
+        }
+        assert values.get("imagePullSecrets") == [{"name": "ghcr-secret"}]
+        assert values.get("podSecurityContext", {}).get("runAsNonRoot") is True
+        assert values.get("securityContext", {}).get("allowPrivilegeEscalation") is False
+        assert values.get("securityContext", {}).get("capabilities", {}).get("drop") == ["ALL"]
+        if name == "backend":
+            assert values.get("strategy") == {"type": "Recreate"}
+            assert "deploymentStrategy" not in values
+            assert values.get("secretFileMounts") == [{
+                "name": "db-dsn-volume",
+                "mountPath": "/var/secrets/labbit",
+                "readOnly": True,
+                "csi": {
+                    "driver": "secrets-store.csi.k8s.io",
+                    "readOnly": True,
+                    "volumeAttributes": {
+                        "secretProviderClass": "labbit-db-secret-provider"
+                    },
+                },
+            }]
+            env = {e["name"]: e.get("value") for e in values["env"]}
+            assert len(values["env"]) == len(env), "duplicate Backend env"
+            assert env["LABBIT_RUNTIME_ROLES"] == "api,realtime"
+            assert env["LABBIT_DATABASE_DSN_FILE"] == "/var/secrets/labbit/db-dsn"
+            assert env["OTEL_TRACES_EXPORTER"] == "none"
+        else:
+            assert "strategy" not in values and "deploymentStrategy" not in values
+
+    # A source for a second SPC still exists. Do not interpret this as
+    # permission to manage the Infra-owned SecretProviderClass with GitOps.
+    spc = parse_single(owner / "environments/aws-osaka/apps/secret-provider-class.yaml")
+    assert spc.get("kind") == "SecretProviderClass"
+    assert spc["metadata"]["name"] == "labbit-db-secret-provider"
+    assert spc["metadata"]["namespace"] == "labbit"
+
+
+def verify_official_render(owner: Path, backend_render: Path, web_render: Path) -> None:
+    """Check the owner values against rendered strategy, SA, CSI and zero replicas."""
+    from verify_owner_aligned_render import docs
+
+    for name, path in (("backend", backend_render), ("web", web_render)):
+        items = docs(path)
+        deployment = [d for d in items if d.get("kind") == "Deployment"]
+        assert len(deployment) == 1
+        spec = deployment[0]["spec"]
+        assert spec.get("replicas") == 0
+        assert spec["template"]["spec"]["serviceAccountName"] == name
+        if name == "backend":
+            assert spec.get("strategy") == {"type": "Recreate"}
+            pod = spec["template"]["spec"]
+            volumes = pod.get("volumes", [])
+            assert len([v for v in volumes
+                        if v.get("csi", {}).get("volumeAttributes", {}).get(
+                            "secretProviderClass") == "labbit-db-secret-provider"]) == 1
+            containers = pod["containers"]
+            assert len(containers) == 1
+            assert {"name": "db-dsn-volume", "mountPath": "/var/secrets/labbit",
+                    "readOnly": True} in containers[0]["volumeMounts"]
+        else:
+            assert "strategy" not in spec, "Web should keep default RollingUpdate"
+    # Reuse independent #89 NetworkPolicy/VS checks on these ACTUAL #96
+    # owner Chart/values renders, rather than #89's local Helm Chart.
+    check_files(backend_render, web_render)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--owner-tree", type=Path, required=True)
+    p.add_argument("--backend-render", type=Path, required=True)
+    p.add_argument("--web-render", type=Path, required=True)
+    args = p.parse_args()
+    verify_official_inputs(args.owner_tree)
+    verify_official_render(args.owner_tree, args.backend_render, args.web_render)
+    print(json.dumps({
+        "status": "PINNED_PR96_SOURCE_HELM_NETWORK_PARITY_ONLY",
+        "g5_go": False, "activation_authorized": False,
+        "aws_or_drill_executed": False, "infra_pr38_integrated": False,
+        "unresolved": [
+            "Infra PR38 PodIdentity/SA name and create ownership",
+            "duplicate GitOps/Infra SecretProviderClass source ownership",
+            "RDS5432 Egress, live CNI, approved Gateway/TLS/DNS",
+            "Fencing/Single Writer, G4/G5 owner approval and drill evidence"
+        ],
+    }, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
