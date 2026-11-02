@@ -384,19 +384,19 @@ def test_malformed_yaml_document_is_invalid_not_crash_or_pass(tmp_path, case):
 
 @pytest.mark.parametrize(("area", "name", "append"), [
     ("handoff-candidates", "backend-handoff-values.yaml",
-     "replicaCount: 0\\n"),
+     "replicaCount: 0\n"),
     ("handoff-candidates", "backend-handoff-values.yaml",
-     "\\"replicaCount\\": 0\\n"),
+     "\"replicaCount\": 0\n"),
     ("handoff-candidates", "web-handoff-values.yaml",
-     "serviceAccount:\\n  create: true\\n  name: web\\n"),
-    ("argocd", "backend-application.yaml", "kind: Application\\n"),
-    ("argocd", "web-application.yaml", "metadata:\\n  name: web\\n"),
+     "serviceAccount:\n  create: true\n  name: web\n"),
+    ("argocd", "backend-application.yaml", "kind: Application\n"),
+    ("argocd", "web-application.yaml", "metadata:\n  name: web\n"),
     ("networking", "virtualservice-proposal.yaml",
-     "kind: VirtualService\\n"),
+     "kind: VirtualService\n"),
     ("networking", "virtualservice-control-only-proposal.yaml",
-     "spec:\\n  gateways: [REPLACE_WITH_APPROVED_OSAKA_GATEWAY]\\n"),
+     "spec:\n  gateways: [REPLACE_WITH_APPROVED_OSAKA_GATEWAY]\n"),
     ("networking", "networkpolicy-osaka-proposal.yaml",
-     "kind: NetworkPolicy\\n"),
+     "kind: NetworkPolicy\n"),
 ])
 def test_duplicate_yaml_keys_and_hidden_documents_fail_closed(
         tmp_path, area, name, append):
@@ -404,7 +404,7 @@ def test_duplicate_yaml_keys_and_hidden_documents_fail_closed(
     root = align_synthetic_copy(tmp_path)
     assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
     path = root / area / name
-    path.write_text(path.read_text(encoding="utf-8") + "\\n" + append,
+    path.write_text(path.read_text(encoding="utf-8") + "\n" + append,
                     encoding="utf-8")
     out = inspect(root)
     assert out["status"] == "INVALID_SOURCE", (area, name, out)
@@ -415,18 +415,18 @@ def test_duplicate_yaml_keys_and_hidden_documents_fail_closed(
 
 @pytest.mark.parametrize(("area", "name", "extra"), [
     ("handoff-candidates", "backend-handoff-values.yaml",
-     "---\\nreplicaCount: 0\\n"),
-    ("argocd", "web-application.yaml", "---\\nkind: Application\\n"),
+     "---\nreplicaCount: 0\n"),
+    ("argocd", "web-application.yaml", "---\nkind: Application\n"),
     ("networking", "virtualservice-proposal.yaml",
-     "---\\nkind: VirtualService\\n"),
-    ("networking", "networkpolicy-osaka-proposal.yaml", "---\\n"),
+     "---\nkind: VirtualService\n"),
+    ("networking", "networkpolicy-osaka-proposal.yaml", "---\n"),
 ])
 def test_extra_yaml_documents_or_empty_policy_document_fail_closed(
         tmp_path, area, name, extra):
     root = align_synthetic_copy(tmp_path)
     assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
     path = root / area / name
-    path.write_text(path.read_text(encoding="utf-8") + "\\n" + extra,
+    path.write_text(path.read_text(encoding="utf-8") + "\n" + extra,
                     encoding="utf-8")
     out = inspect(root)
     assert out["status"] == "INVALID_SOURCE", (area, name, out)
@@ -447,7 +447,7 @@ def test_unlisted_additional_yaml_files_fail_closed(tmp_path, area, extra):
     assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
     path = root / area / extra
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("apiVersion: v1\\nkind: ConfigMap\\n", encoding="utf-8")
+    path.write_text("apiVersion: v1\nkind: ConfigMap\n", encoding="utf-8")
     out = inspect(root)
     assert out["status"] == "INVALID_SOURCE", (area, extra, out)
     assert out["activation_authorized"] is False
