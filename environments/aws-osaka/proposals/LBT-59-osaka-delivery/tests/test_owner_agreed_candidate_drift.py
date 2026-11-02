@@ -36,7 +36,7 @@ def align_synthetic_copy(tmp_path):
     for name in ("backend", "web"):
         value_path = root / "handoff-candidates" / f"{name}-handoff-values.yaml"
         data = load(value_path)
-        data["serviceAccount"] = {"create": True, "name": name}
+        data["serviceAccount"] = {"create": name == "web", "name": name}
         if name == "backend":
             data["strategy"] = {"type": "Recreate"}
             data.pop("deploymentStrategy", None)
@@ -75,7 +75,6 @@ def test_actual_legacy_candidates_are_flagged_hold_not_silently_ready():
     result = inspect(ROOT)
     assert result["status"] == "HOLD_CANDIDATE_MIGRATION"
     for key in (
-        "handoff.backend.serviceAccount.create",
         "handoff.backend.serviceAccount.name",
         "handoff.web.serviceAccount.name",
         "handoff.backend.strategy",
@@ -107,6 +106,12 @@ def test_synthetic_owner_aligned_copy_only_source_consistent(tmp_path):
 @pytest.mark.parametrize(("filepart", "mutator", "expected"), [
     ("handoff-candidates/backend-handoff-values.yaml",
      lambda x: x.update({"replicaCount": 1}), "handoff.backend.replicaCount"),
+    ("handoff-candidates/backend-handoff-values.yaml",
+     lambda x: x["serviceAccount"].update({"create": True}),
+     "handoff.backend.serviceAccount.create"),
+    ("handoff-candidates/web-handoff-values.yaml",
+     lambda x: x["serviceAccount"].update({"create": False}),
+     "handoff.web.serviceAccount.create"),
     ("handoff-candidates/backend-handoff-values.yaml",
      lambda x: x["serviceAccount"].update({"name": "osaka-backend"}),
      "handoff.backend.serviceAccount.name"),
