@@ -62,7 +62,7 @@ def fixture(tmp_path, *, aligned=False):
             '}\n'
             'variable "backend_namespace" {\n'
             '  type = string\n'
-            '  default = "labbit"\n'
+            + ('  default = "labbit"\n' if folder == BOOT else '')
             '}\n'
         ))
     write(i, WARM / "main.tf", (
@@ -183,6 +183,20 @@ def test_duplicate_in_argo_root_fails_even_if_infra_fixed(tmp_path):
     })
     out = check(g, i)
     assert "gitops.argo_manages_infra_owned_namespace_or_spc" in out["problems"]
+
+
+def test_foundation_namespace_default_must_not_be_assumed(tmp_path):
+    g, i = fixture(tmp_path, aligned=True)
+    path = i / WARM / "variables.tf"
+    source = path.read_text(encoding="utf-8")
+    old = 'variable "backend_namespace" {\\n  type = string\\n}'
+    assert old in source
+    path.write_text(source.replace(
+        old, 'variable "backend_namespace" {\\n  type = string\\n  default = "labbit"\\n}'
+    ), encoding="utf-8")
+    out = check(g, i)
+    assert out["status"] == "OWNER_CONTRACT_HOLD"
+    assert "infra.foundation_namespace_must_be_explicit_input" in out["problems"]
 
 
 def test_source_outside_argo_root_is_only_review_note(tmp_path):
