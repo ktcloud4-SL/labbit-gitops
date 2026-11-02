@@ -154,3 +154,35 @@
 4. **운영 전 승인**: 광근 PM의 G5 Entry 7조건·비용·시험창·Writer/Provider/기수락 작업 Fencing, 서빈 Infra/Data·Failback 및 진욱 Platform·주희 Security 인수. 승인 전 AWS/DB/DNS/Argo Sync·Scale·DNS Cutover를 실행하지 않음.
 
 **17단계 결론:** 새 Owner 변경이 없으므로 통합 PASS/새 Review 요청/실환경 실행을 강행하지 않는다. 위 파일별 증거 조건이 충족되는 즉시 **정확한 신규 두 SHA**를 기준으로 1회 신규 통합 검증하고, 기존 P1이 해소됐는지만 확인한다.
+
+## 8. 2026-11-03 Stage 18 · CI 종료 확인 및 Seoul 공유 EKS 용량 하위 호환성 감사
+
+> **정적 인수 결과 · G5_ENTRY_HOLD · 운영 미적용.** #89 이전 HEAD `675c0d9a`의 [LBT-59 Osaka inert Helm QA #41493287190](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41493287190) 최종 상태가 **SUCCESS**로 확정되고 [Repository Structure Lint #41493287271](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41493287271)도 **SUCCESS**였다. 문서 변경 후 CI 종료 확인이며 공식 #38/#96 신규 통합 렌더·운영 배포 성과가 아니다. 기존 확정된 Pytest 641개/서브테스트 7개 증거는 #41491011070에 보존되어 있다.
+
+### 8-A. 공식 Owner PR 재조회 (신규 수정·회신 없음)
+
+| PR | 11/03 재조회 HEAD·상태 | 판정 |
+| --- | --- | --- |
+| [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) · 서빈 | `b75b0213fc666943313f649b55cbf6ed26b11b17`; OPEN/Draft, 기존 `CHANGES_REQUESTED` | Infra Backend SA 생성 누락/SA·PodIdentity·SPC 단일 Owner 미해결. 변경되지 않은 소스를 재합격 판정하지 않음 |
+| [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) · 진욱 | `e85f0755a2c4fff2dbfc8a56bfb545e8efc40db0`; OPEN, `mergeable=false`, 기존 `CHANGES_REQUESTED` | Backend `create:true`, Seoul Web 최신 태그 보존/병합 충돌 미해결 |
+| [내 GitOps #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89) | `675c0d9a20b151b8151fd35350d4d6df3c3a9698` (본 절 작성 전); Draft/미병합 | 비배포 제안 및 정적 감사만 계속 가능 |
+
+### 8-B. 추가 확인된 P1 호환성 위험 — Seoul Service Worker Spot 기본값 변경
+
+**기존 Infra 리뷰어의 [댓글 #6570624285](https://github.com/ktcloud4-SL/labbit-infra/pull/38#issuecomment-6570624285)에 이미 보고된 내용이다.** 이번 감사는 원본의 양쪽 ref를 비교해 사실관계를 독립 재확인한 것으로, 동일 의견을 Owner PR에 반복 게시하지 않는다.
+
+| 코드 기준 | 현재 확인된 선언 | 영향 및 해소조건 |
+| --- | --- | --- |
+| Infra `main` `aws/terraform/modules/eks/main.tf` | Service `eks_managed_node_groups`의 `capacity_type = "ON_DEMAND"` | 기존 Seoul Service Node 안정성 기준선 |
+| Infra PR #38 `aws/terraform/modules/eks/variables.tf` | 새 공유 변수 `service_capacity_type`의 `default = "SPOT"` | 이 PR 병합 후 변수를 생략한 호출자는 기본 **SPOT**을 받게 됨 |
+| Infra PR #38 `aws/terraform/modules/eks/main.tf` | Service Node `capacity_type = var.service_capacity_type` | 기본값이 실제 Service Worker 노드 용량 유형에 직접 연결 |
+| `aws/terraform/environments/seoul/02-cluster/main.tf` (main과 PR #38 같은 blob) | `module "eks_cluster"`는 `../../../modules/eks`을 호출하지만 `service_capacity_type`을 전달하지 않음 | Seoul의 **향후 새 Plan/재적용** 시 기존 On-Demand→Spot 변화가 발생할 위험. 실환경 적용·기존 노드 전환은 이번 감사에서 **미관측** |
+| Infra PR #38 `aws/terraform/environments/osaka/warm-standby/main.tf` | `service_capacity_type = "SPOT"`을 **명시** | 공유 모듈 기본값을 `ON_DEMAND`로 회복해도 Osaka 의도적 Spot 구성은 유지 가능 |
+
+**Owner에게 필요한 최소 수정·검증:** 서빈님이 공유 EKS 모듈 `service_capacity_type` 기본값을 기존 Seoul의 **`ON_DEMAND`**로 맞추고, Osaka는 이미 명시한 `SPOT`을 유지. 변경 전후 Seoul 및 Osaka의 **Terraform Mock Plan 또는 module test**에서 예상 Service Node `capacity_type`이 각 ON_DEMAND/SPOT인지 증거 제출. 실제 AWS Plan/Apply·Live Seoul/Osaka 상태 확인은 별도 비용·권한·G5 승인 필요. 이 위험은 **공유 모듈 하위 호환성 P1**이며, 이미 종료된 G3/G4 전용 실환경 재구축을 새로 요구하는 것이 아니다.
+
+### 8-C. DR 인수 종합 판정
+
+- 두 Owner HEAD가 수정되기 전에는 동일 고정 소스를 매번 테스트 재실행하거나 #89의 기존 후보를 무단 정렬하지 않는다. 수정될 경우 새로운 두 HEAD·수정 내용·Chart/Values/SA/CSI/Seoul 회귀·shared module capacity를 **한 번에 통합 인수**한다.
+- **G5 GO 미승인**, Writer/Provider Fencing·source DB/복제/시험 데이터·승인된 예산/실행창·Failback/RTO/RPO 측정 미실행은 모두 기존대로 유지. Jira [LBT-59](https://samsunglions.atlassian.net/browse/LBT-59) 진행 중·[LBT-60](https://samsunglions.atlassian.net/browse/LBT-60) 해야 할 일 상태를 정적 문서 PASS로 바꾸지 않는다.
+- **이번 단계의 변경 범위는 #89 Draft 내 감사 문서 1개.** 팀 main·Infra #38/GitOps #96 코드·Terraform/Warm Standby·공유 AWS/DB/Argo/DNS에 변경을 가하지 않는다.
