@@ -14,6 +14,32 @@ from urllib.parse import urlsplit
 
 import yaml
 
+# Reuse the strict offline parser introduced for the proposal audit.
+# This imports no cloud SDKs and performs no reads or writes on import.
+from check_owner_agreed_candidate_drift import _documents
+
+
+def _read_regular_text(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("required source must be a regular file")
+    return path.read_text(encoding="utf-8")
+
+
+def _single_yaml(path):
+    docs = _documents(path)
+    if len(docs) != 1 or not isinstance(docs[0], dict):
+        raise ValueError("expected one YAML mapping document")
+    return docs[0]
+
+
+def _unique_json_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError("duplicate JSON key")
+        out[key] = value
+    return out
+
 
 def _obj(x):
     return x if isinstance(x, dict) else {}
@@ -220,15 +246,15 @@ def _managed_infra_resource_kinds(directory):
     The directory may be empty in synthetic tests; no Argo or cluster access.
     """
     kinds = set()
-    if not directory.is_dir():
-        raise ValueError("official app directory missing")
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError("official app directory missing or symlinked")
+    # Check symlinked folders too; rglob("*.yaml") alone need not descend
+    # into them, so a policy object could otherwise be invisible to the scan.
+    if any(path.is_symlink() for path in directory.rglob("*")):
+        raise ValueError("unreviewed symlink in official app tree")
     paths = sorted((*directory.rglob("*.yaml"), *directory.rglob("*.yml")))
     for path in paths:
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("unreviewed official app manifest path")
-        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
-            if doc is None:
-                continue
+        for doc in _documents(path):
             if not isinstance(doc, dict):
                 raise ValueError("invalid official app YAML document")
             if doc.get("kind") in {"Namespace", "SecretProviderClass"}:
@@ -245,15 +271,19 @@ def main():
     args = vars(parser.parse_args())
     try:
         def read_yaml(name):
-            return yaml.safe_load(args[name].read_text(encoding="utf-8"))
+            return _single_yaml(args[name])
         managed = _managed_infra_resource_kinds(args["official_app_directory"])
+        spc = args["official_spc_path"]
+        if spc.is_symlink() or (spc.exists() and not spc.is_file()):
+            raise ValueError("unreviewed SPC source path")
         result = check(read_yaml("backend"), read_yaml("web"),
                        read_yaml("backend_app"), read_yaml("web_app"),
-                       json.loads(args["infra_handoff"].read_text(encoding="utf-8")),
-                       args["infra_backend_chart"].read_text(encoding="utf-8"),
-                       args["infra_foundation_main"].read_text(encoding="utf-8"),
+                       json.loads(_read_regular_text(args["infra_handoff"]),
+                                  object_pairs_hook=_unique_json_pairs),
+                       _read_regular_text(args["infra_backend_chart"]),
+                       _read_regular_text(args["infra_foundation_main"]),
                        "Namespace" in managed,
-                       args["official_spc_path"].exists(),
+                       spc.is_file(),
                        "SecretProviderClass" in managed)
     except (OSError, UnicodeError, ValueError, yaml.YAMLError):
         result = {
