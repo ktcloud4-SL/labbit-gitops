@@ -123,6 +123,30 @@ jobs:
           python "$proposal/tests/verify_owner_aligned_render.py" \
             /tmp/lbt59-owner-aligned-backend.yaml \
             /tmp/lbt59-owner-aligned-web.yaml
+      - name: Fetch exact PR96 GitOps owner snapshot (read-only, no activation)
+        uses: actions/checkout@v4
+        with:
+          repository: ktcloud4-SL/labbit-gitops
+          ref: 828ac1ad842701ff46186a3ae25d0e464a7f1fab
+          path: .lbt59-pr96-readonly
+          persist-credentials: false
+      - name: Render official PR96 Chart and values against inert backend/web NP and VS
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner=".lbt59-pr96-readonly"
+          expected="828ac1ad842701ff46186a3ae25d0e464a7f1fab"
+          test "$(git -C "$owner" rev-parse HEAD)" = "$expected"
+          for name in backend web; do
+            helm template "$name" "$owner/charts/common-app" \
+              --namespace labbit \
+              --values "$owner/environments/aws-osaka/apps/$name-values.yaml" \
+              > "$RUNNER_TEMP/lbt59-official-pr96-$name.yaml"
+          done
+          python environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_owner96_source_and_render.py \
+            --owner-tree "$owner" \
+            --backend-render "$RUNNER_TEMP/lbt59-official-pr96-backend.yaml" \
+            --web-render "$RUNNER_TEMP/lbt59-official-pr96-web.yaml"
       - name: Verify Osaka-only NetworkPolicy against both actual Helm render profiles
         run: |
           proposal="environments/aws-osaka/proposals/LBT-59-osaka-delivery"
