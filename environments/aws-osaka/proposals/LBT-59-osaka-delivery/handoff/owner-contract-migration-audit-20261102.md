@@ -57,3 +57,22 @@
 - [ ] 별도 승인 하의 실제 EKS/RDS/Route53/Argo/Provider Drill 및 제품·RTO/RPO Evidence
 
 **명확한 결론:** 여기 기록한 어느 단계도 #89 Ready·Approve·Merge를 자동 승인하지 않는다. 기존 0 replica, 미등록 Root, Gateway/Cluster/SHA Sentinel 및 DB egress 차단은 유지한다.
+
+## 5. 2026-11-02 후속 파일별 교차 감사 — 공식 Owner HEAD 갱신
+
+> **대상:** #89 `cbfda904` / 공식 GitOps #96 `e85f0755` / Infra #38 `b75b0213`. 정확한 SHA는 각 PR 최신 HEAD 재조회 결과이다. 아래는 정적 비교이며 **실제 Helm 통합 렌더·EKS/Argo 실증 또는 G5 GO를 뜻하지 않는다**.
+
+| 항목 | 이번 직접 확인된 사실 | 판정 및 후속 |
+| --- | --- | --- |
+| 공식 #96 Osaka Backend Values | `serviceAccount.create:true,name:backend`; `strategy.type:Recreate`; `replicaCount:0`; CSI DSN 마운트 선언 | **HOLD:** 11/02 SA Infra Owner 합의와 불일치. `create:false`만 독립 변경하면 SA가 사라질 수 있음 |
+| 공식 Infra #38 Backend SA | Bootstrap/Warm Standby 변수 기본값은 모두 `backend`, Warm Standby Pod Identity association도 해당 변수를 참조. 반면 Bootstrap `backend-contract/templates/contract.yaml`은 SPC만 생성, `app-namespace` 템플릿은 Namespace만 생성 | **HOLD:** 실제 Infra SA 생성 객체가 아직 확인되지 않음. #38에는 이미 Request Changes 등록됨. 새 SHA에서 생성·연관·검증 정렬 확인 |
+| 공식 #96 Web/네트워크 | Osaka Web SA `web/create:true`, Service 8080. 신규 Gateway와 공식 VirtualService는 `/api/v1`, `/connector/v1`, `/realtime/v1`, `/`을 Backend/Web 8080으로 라우팅 | **부분 정렬:** #89 owner-aligned VS의 서비스명/순서는 일치. 단 #89 Gateway는 의도적 Sentinel, 공식 VS는 Control-only/Fencing 검증이 아님 |
+| #89 Backend handoff candidate | `name:osaka-backend/create:false`, `deploymentStrategy.type:Recreate`, Backend 이미지 `sha-019ff7e` | **HOLD_CANDIDATE_MIGRATION:** 합의 이름 `backend`와 불일치하며, 공식 Chart는 `.Values.strategy`를 읽음. 공식 #96 이미지 `sha-aaa99d8`와도 다름. 비배포 상태 유지 |
+| #89 Web handoff candidate | `name:osaka-web/create:true`, Service 8080, 이미지 `sha-5a8dd06` | **HOLD:** 공식 #96는 `name:web`. 이미지/포트 일부 일치만으로 Release/Pod 계약 정렬 완료 아님 |
+| #89 Argo Application 예시 | `osaka-backend/osaka-web`와 레거시 `values/*.yaml` 참조. Root/SHA/Cluster 실제 연결 없음 | **의도적 INERT:** handoff-candidates/owner-aligned 파일은 실제 Argo 입력이 아니며, 공식 #96 앱을 대체하지 않음 |
+| #89 owner-aligned NetworkPolicy | Backend/Web PodSelector `common-app` + release `backend/web`; DNS·Istiod 제한 egress; Backend→RDS TCP5432 미허용 | **의도적 HOLD:** 실제 CNI/SG/Endpoint 승인·Connection 검증 전 임의 5432 허용 금지. 공식 #96에는 이 후보가 포함되지 않음 |
+| #89 Control-only VS | `GET /connector/v1/control`만 Backend, 다른 경로 503 예시 | **비배포 안전 참조:** 실제 Gateway/Authorization/Provider·Writer Fencing을 대체하지 않음 |
+
+**CI·검증 해석:** #89 `cbfda904`의 GitHub Actions [렌더/정적 QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41407470162), [Structure Lint](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41407470175)는 SUCCESS. 그러나 워크플로 `lbt59-osaka-render-qa.yml`의 공식 Owner snapshot 체크아웃은 여전히 **#96 `828ac1ad...`를 고정 참조**하며, 현재 공식 HEAD `e85f0755...`가 아니다. 따라서 결과는 **구 핀 스냅샷에 대한 통과**이지 최신 #96/#38 통합 인수 PASS가 아니다. 공식 Owner 코드 및 Infra SA 생성·Web Seoul 태그/충돌 해결 후 핀·검사 계약과 교차 렌더를 함께 갱신한다.
+
+**조치 경계:** #89에서는 문서 근거만 갱신. 공식 #96/#38 코드·Jira 상태·Root/Argo/AWS/RDS/DNS/운영 리소스는 변경하지 않음. 기존 `replicaCount:0`, Sentinel, DB egress 제한 및 Draft 상태 유지.
