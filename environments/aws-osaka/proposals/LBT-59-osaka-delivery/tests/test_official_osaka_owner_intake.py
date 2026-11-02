@@ -521,11 +521,16 @@ def test_cli_rejects_duplicate_yaml_and_unreviewed_files(tmp_path, mutation):
     assert json.loads(baseline.stdout)["status"] == "INPUT_CONTRACT_ONLY_NOT_G5_GO"
 
     if mutation == "duplicate_backend_key":
-        with paths["backend"].open("a", encoding="utf-8") as out:
-            out.write("\nreplicaCount: 0\n")
+        paths["backend"].write_text(
+            yaml.safe_dump(docs[0], sort_keys=False) + "replicaCount: 0\n",
+            encoding="utf-8",
+        )
     elif mutation == "duplicate_nested_helm_key":
-        with paths["backend-app"].open("a", encoding="utf-8") as out:
-            out.write("\nspec:\n  source:\n    helm:\n      releaseName: backend\n")
+        paths["backend-app"].write_text(
+            yaml.safe_dump(docs[2], sort_keys=False) +
+            "spec:\n  source:\n    helm:\n      releaseName: backend\n",
+            encoding="utf-8",
+        )
     elif mutation == "extra_backend_document":
         with paths["backend"].open("a", encoding="utf-8") as out:
             out.write("\n---\nkind: ConfigMap\n")
@@ -557,9 +562,7 @@ def test_cli_rejects_duplicate_yaml_and_unreviewed_files(tmp_path, mutation):
         (outside / "hidden.yaml").write_text("kind: Namespace\n", encoding="utf-8")
         (app_dir / "alias-folder").symlink_to(outside, target_is_directory=True)
     elif mutation == "duplicate_json_key":
-        with paths["infra-handoff"].open("a", encoding="utf-8") as out:
-            out.write('\n"delivery_handoff": {}')
-        # Ensure valid JSON with a duplicate top-level key.
+        # Valid JSON with a duplicate top-level key, not a syntax error.
         paths["infra-handoff"].write_text(
             '{"delivery_handoff": {}, "delivery_handoff": {}}',
             encoding="utf-8",
