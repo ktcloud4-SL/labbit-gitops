@@ -1,4 +1,18 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
+
+## 2026-11-02 · 후속 Owner 계약 변경 수신 — 기존 검증기 계약 업데이트 대기
+
+> [!IMPORTANT]
+> **현재 PR은 비배포 Draft이며 머지/Argo Sync/G5 실행 승인이 아닙니다.** 아래 새 합의는 진욱님이 Discord DM으로 안내한 **향후 수정 기준**입니다. 실제 공식 [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96)와 [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38)의 HEAD는 아직 정렬되지 않았습니다. 이전 10/30 문단의 'Backend SA는 GitOps가 생성' 및 기존 테스트의 `serviceAccount.create: true` 기대값은 **당시 기준선**입니다.
+
+- **새 Delivery Owner 합의:** Seoul/Osaka Web Service 포트는 **8080**, ALB Ingress는 **Terraform Infra**, Istio Gateway/VirtualService는 **Argo CD GitOps** 관리. Release/Service명은 `backend`·`web` 유지.
+- **새 Backend IAM/SA 합의:** Kubernetes ServiceAccount명 `backend`, **Infra #38에서 생성 및 Pod Identity 연결**, GitOps #96 Backend는 `serviceAccount.create: false, name: backend`로 **기존 SA 참조**. Infra SPC·Namespace Owner와 DSN/CSI 경로도 단일 소유를 확인해야 합니다. Web SA 생성 주체는 이번 회신에서 별도 변경 지시가 없으므로 임의 변경하지 않습니다.
+- **현재 직접 확인한 불일치:** #96 Backend `create: true, name: backend`; #38 Bootstrap/Foudation Backend SA 기본값 `osaka-backend` 및 Infra Chart SA 생성. Seoul Web Values의 Service 포트는 여전히 `80` / target `8080`. #96의 수정 파일 목록에는 Osaka Gateway/VS가 아직 추가되지 않았습니다.
+- **내 #89 검사 코드 후속:** `tests/check_official_osaka_owner_intake.py`, `tests/check_pinned_infra38_owner_contract.py`, `tests/check_owner_agreed_candidate_drift.py` 및 관련 synthetic fixtures/owner-aligned 후보 일부는 이전 `create: true`·GitOps-SA-owner 전제를 포함합니다. **기존 539 pytest + 7 subtests PASS는 새 Owner 계약 검증 PASS가 아닙니다.** 새 공식 PR SHA를 확보한 뒤 모든 기대값/fixture/회귀·Helm 렌더를 같은 단계에서 갱신합니다.
+- **승인 경계:** 진욱님은 LBT-152 *사전설계* 자체에 이견 없다고 회신했고, 광근님은 LBT-152·153에 조건부 Done 의견을 주었지만 실제 LBT-59 구현·G5/G6 GO는 별도입니다. 서빈님 기술 회신·Infra/Data/Writer/Provider Fencing/비용·실행 승인 전 #89는 Draft/replica 0/Root 미등록 유지. [Jira LBT-59 최신 인계](https://samsunglions.atlassian.net/browse/LBT-59?focusedCommentId=11032).
+
+---
+
 ## 2026-10-30 후속 · CSI·GHCR 인수 및 SA/SPC 주석 오탐 교정 (정적)
 
 - **검사기 후속 개선:** [Owner 교차검사](tests/check_official_osaka_owner_intake.py)가 Infra Chart의 `kind: ServiceAccount`·`kind: SecretProviderClass` **단순 문자열 포함 여부**를 판단하던 문제를 수정. 이제 YAML `kind` 선언 라인만 확인하여 주석 속 옛 SA 예시를 중복 생성으로 오인하거나, 주석 속 SPC 예시를 실제 리소스로 인정하지 않는다. [4개 회귀 테스트](tests/test_official_osaka_owner_intake.py) 추가, [QA #41038676364](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41038676364) **476 pytest +7 subtests PASS**, [Structure #41038676382](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41038676382) SUCCESS. Helm 템플릿을 실제 렌더한 검사가 아니므로 Owner의 Chart/Infra 통합 검증은 별개.
