@@ -91,6 +91,12 @@ def verify_official_inputs(owner: Path) -> None:
         assert values.get("securityContext", {}).get("allowPrivilegeEscalation") is False
         assert values.get("securityContext", {}).get("capabilities", {}).get("drop") == ["ALL"]
         if name == "backend":
+            assert values.get("metrics", {}).get("enabled") is True
+            assert values.get("metrics", {}).get(
+                "serviceMonitor", {}).get("enabled") is False, (
+                "Unexpected ServiceMonitor in Osaka standby"
+            )
+            assert values.get("metrics", {}).get("port") == 9090
             assert values.get("strategy") == {"type": "Recreate"}
             assert "deploymentStrategy" not in values
             assert values.get("secretFileMounts") == [{
@@ -128,7 +134,13 @@ def verify_official_render(owner: Path, backend_render: Path, web_render: Path) 
     for name, path in (("backend", backend_render), ("web", web_render)):
         items = docs(path)
         deployment = [d for d in items if d.get("kind") == "Deployment"]
+        services = [d.get("metadata", {}).get("name") for d in items
+                    if d.get("kind") == "Service"]
         assert len(deployment) == 1
+        assert sorted(services) == (["backend", "backend-metrics"]
+                                    if name == "backend" else ["web"]), (
+            f"{name}: unexpected extra or missing official Service: {services}"
+        )
         spec = deployment[0]["spec"]
         assert spec.get("replicas") == 0
         assert spec["template"]["spec"]["serviceAccountName"] == name
