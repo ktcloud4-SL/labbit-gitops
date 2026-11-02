@@ -2,6 +2,8 @@
 
 > **PRE-G5 REVIEW ONLY / NOT EXECUTABLE / NOT APPROVED.** 이 디렉터리는 [LBT-60](https://samsunglions.atlassian.net/browse/LBT-60)의 DR Drill *계획·증거 인수*를 오프라인으로 점검한다. AWS/Kubernetes/Argo/DB/DNS/OpenStack를 호출하지 않는다. **Terraform apply, DB Promote, Worker 재개, Provider mutation, Traffic Cutover, Failback, 유료 인프라 생성은 모두 별도 승인 전 금지**한다.
 
+**11/02 G5 Owner Evidence 인수 현황:** [공식 G5 7개 준비 조건 ↔ LBT-57/59/60 Owner 인수표](./g5-owner-evidence-intake-20261102.md)에 확인된 설계·정적 검증과 실제 source DB/SA·SPC/실행 승인 누락을 구분했다. 이 문서는 입력 수집용이며 기존 `g5-review-template.json`을 미리 PASS로 채우거나 Gate GO를 발행하지 않는다.
+
 ## 기준과 분리
 
 **11/02 종합검토:** 증거 URL의 끝 점이 붙은 예시 도메인(`example.com.`), IPv6 loopback(`::1` 및 IPv4-mapped loopback), 잘못된 포트가 입력 완료로 인정되는 반례를 수정했다. URL 검사는 도메인 끝 점을 정규화하고 loopback·유효하지 않은 포트를 거부한다. DNS 조회나 링크 내용 검증은 수행하지 않는다. 로컬 **23개 테스트 성공**(기존 22 + URL 반례군 회귀 1개), 기본 템플릿 `HOLD`·exit2 확인. 원격 결과는 PR의 최신 HEAD와 CI 로그로 별도 확인한다.
