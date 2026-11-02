@@ -25,8 +25,12 @@ def fixture(tmp_path):
         "{{- with .Values.strategy }}\nstrategy:\n{{- end }}", encoding="utf-8"
     )
     write_yaml(root / "bootstrap/root-app-aws-osaka.yaml", {
+        "apiVersion": "argoproj.io/v1alpha1",
         "kind": "Application", "metadata": {"name": "root-app-osaka", "namespace": "argocd"},
         "spec": {
+            "project": "default",
+            "destination": {"server": "https://kubernetes.default.svc",
+                            "namespace": "argocd"},
             "sources": [{"repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
                          "targetRevision": "main", "path": "apps/aws-osaka",
                          "directory": {"recurse": True}}],
@@ -35,9 +39,11 @@ def fixture(tmp_path):
     })
     for name in ("backend", "web"):
         write_yaml(root / f"apps/aws-osaka/{name}.yaml", {
+            "apiVersion": "argoproj.io/v1alpha1",
             "kind": "Application",
             "metadata": {"name": name, "namespace": "argocd"},
             "spec": {
+                "project": "default",
                 "source": {"repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
                            "targetRevision": "main", "path": "charts/common-app",
                            "helm": {"valueFiles": [
