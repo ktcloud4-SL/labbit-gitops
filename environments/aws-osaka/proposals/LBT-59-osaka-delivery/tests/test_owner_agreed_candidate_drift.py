@@ -381,6 +381,107 @@ def test_malformed_yaml_document_is_invalid_not_crash_or_pass(tmp_path, case):
     assert out["g5_go"] is False
 
 
+
+@pytest.mark.parametrize(("area", "name", "append"), [
+    ("handoff-candidates", "backend-handoff-values.yaml",
+     "replicaCount: 0\\n"),
+    ("handoff-candidates", "backend-handoff-values.yaml",
+     "\\"replicaCount\\": 0\\n"),
+    ("handoff-candidates", "web-handoff-values.yaml",
+     "serviceAccount:\\n  create: true\\n  name: web\\n"),
+    ("argocd", "backend-application.yaml", "kind: Application\\n"),
+    ("argocd", "web-application.yaml", "metadata:\\n  name: web\\n"),
+    ("networking", "virtualservice-proposal.yaml",
+     "kind: VirtualService\\n"),
+    ("networking", "virtualservice-control-only-proposal.yaml",
+     "spec:\\n  gateways: [REPLACE_WITH_APPROVED_OSAKA_GATEWAY]\\n"),
+    ("networking", "networkpolicy-osaka-proposal.yaml",
+     "kind: NetworkPolicy\\n"),
+])
+def test_duplicate_yaml_keys_and_hidden_documents_fail_closed(
+        tmp_path, area, name, append):
+    """A duplicate that preserves the effective value is still ambiguous."""
+    root = align_synthetic_copy(tmp_path)
+    assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    path = root / area / name
+    path.write_text(path.read_text(encoding="utf-8") + "\\n" + append,
+                    encoding="utf-8")
+    out = inspect(root)
+    assert out["status"] == "INVALID_SOURCE", (area, name, out)
+    assert out["mismatches"] == ["input.missing_or_invalid_yaml"]
+    assert out["activation_authorized"] is False
+    assert out["g5_go"] is False
+
+
+@pytest.mark.parametrize(("area", "name", "extra"), [
+    ("handoff-candidates", "backend-handoff-values.yaml",
+     "---\\nreplicaCount: 0\\n"),
+    ("argocd", "web-application.yaml", "---\\nkind: Application\\n"),
+    ("networking", "virtualservice-proposal.yaml",
+     "---\\nkind: VirtualService\\n"),
+    ("networking", "networkpolicy-osaka-proposal.yaml", "---\\n"),
+])
+def test_extra_yaml_documents_or_empty_policy_document_fail_closed(
+        tmp_path, area, name, extra):
+    root = align_synthetic_copy(tmp_path)
+    assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    path = root / area / name
+    path.write_text(path.read_text(encoding="utf-8") + "\\n" + extra,
+                    encoding="utf-8")
+    out = inspect(root)
+    assert out["status"] == "INVALID_SOURCE", (area, name, out)
+    assert out["activation_authorized"] is False
+    assert out["g5_go"] is False
+
+
+@pytest.mark.parametrize(("area", "extra"), [
+    ("argocd", "unreviewed.yaml"),
+    ("argocd", "extra/nested-application.yml"),
+    ("networking", "unreviewed-networkpolicy.yaml"),
+    ("networking", ".hidden-manifest.yaml"),
+    ("handoff-candidates", "extra-values.yaml"),
+    ("handoff-candidates", "owner-aligned/extra-virtualservice.yaml"),
+])
+def test_unlisted_additional_yaml_files_fail_closed(tmp_path, area, extra):
+    root = align_synthetic_copy(tmp_path)
+    assert inspect(root)["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    path = root / area / extra
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("apiVersion: v1\\nkind: ConfigMap\\n", encoding="utf-8")
+    out = inspect(root)
+    assert out["status"] == "INVALID_SOURCE", (area, extra, out)
+    assert out["activation_authorized"] is False
+    assert out["g5_go"] is False
+
+
+@pytest.mark.parametrize("area", ["argocd", "networking", "handoff-candidates"])
+def test_expected_yaml_filename_cannot_be_symlinked_outside_tree(
+        tmp_path, area):
+    root = align_synthetic_copy(tmp_path)
+    filename = {
+        "argocd": "backend-application.yaml",
+        "networking": "virtualservice-proposal.yaml",
+        "handoff-candidates": "backend-handoff-values.yaml",
+    }[area]
+    path = root / area / filename
+    copy = tmp_path / f"original-{area}.yaml"
+    copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    path.unlink()
+    path.symlink_to(copy)
+    out = inspect(root)
+    assert out["status"] == "INVALID_SOURCE", (area, out)
+    assert out["activation_authorized"] is False
+    assert out["g5_go"] is False
+
+
+def test_expected_inert_namespace_and_owner_snapshots_are_allowed(tmp_path):
+    root = align_synthetic_copy(tmp_path)
+    out = inspect(root)
+    assert out["status"] == "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"
+    assert out["activation_authorized"] is False
+    assert out["official_pr96_combined_render_checked"] is False
+
+
 def test_missing_source_is_invalid_not_complete(tmp_path):
     root = copy_candidate(tmp_path)
     (root / "networking/virtualservice-proposal.yaml").unlink()
