@@ -163,7 +163,35 @@ def verify_official_render(owner: Path, backend_render: Path, web_render: Path) 
     from verify_owner_aligned_render import docs
 
     for name, path in (("backend", backend_render), ("web", web_render)):
-        items = docs(path)
+        # Parse the actual Helm output strictly, including duplicate keys.
+        # A known Service/Deployment contract does not exclude hidden Jobs,
+        # privileged workloads, extra ServiceAccounts or additional objects.
+        items = _documents(path)
+        assert all(isinstance(d, dict) and isinstance(d.get("metadata"), dict)
+                   for d in items), f"{name}: malformed rendered resource"
+        expected = {
+            ("apps/v1", "Deployment", name),
+            ("v1", "ServiceAccount", name),
+            ("v1", "Service", name),
+        }
+        if name == "backend":
+            expected.add(("v1", "Service", "backend-metrics"))
+        observed = [
+            (d.get("apiVersion"), d.get("kind"), d["metadata"].get("name"))
+            for d in items
+        ]
+        assert len(items) == len(expected) and set(observed) == expected, (
+            f"{name}: unreviewed, duplicated or missing Helm resource: "
+            f"{observed}"
+        )
+        assert all(d["metadata"].get("namespace") in (None, "labbit")
+                   for d in items), f"{name}: resource escaped labbit namespace"
+        sa = [d for d in items if d.get("kind") == "ServiceAccount"]
+        assert len(sa) == 1 and sa[0]["metadata"]["name"] == name, (
+            f"{name}: expected exactly one matching owner-chart ServiceAccount"
+        )
+        # The pinned #96 Chart currently creates this SA. This is evidence of
+        # the *unresolved* duplicate Owner contract, NOT Infra #38 approval.
         deployment = [d for d in items if d.get("kind") == "Deployment"]
         services = [d.get("metadata", {}).get("name") for d in items
                     if d.get("kind") == "Service"]
