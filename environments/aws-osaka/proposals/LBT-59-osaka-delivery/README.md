@@ -1,5 +1,15 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-11-03 · 공식 #96 e85f0755 고정 교차 검증 (현재 최신)
+
+> [!IMPORTANT]
+> **정적 교차 검증 통과 ≠ 공식 #96 Merge 승인/실 AWS G5 GO.** 내 PR #89의 CI는 이전 공식 #96 `828ac1a` 대신 **현재 #96 `e85f0755a2c4fff2dbfc8a56bfb545e8efc40db0`**를 SHA 고정 checkout하여 실제 Owner 소스·Chart/Values의 Helm Render와 비배포 네트워크 Snapshot을 검사한다. 동적 `main`을 임의 검증했다고 주장하지 않는다.
+
+- **SPC Owner 최신화:** 구 공식 스냅샷은 GitOps `environments/aws-osaka/apps/secret-provider-class.yaml`을 포함했으나 최신 #96에서는 제거됨. `verify_owner96_source_and_render.py`는 이제 **SPC 중복 파일이 생기면 FAIL**, 없을 때만 Infra-owned SPC 설계와 정합으로 판단한다. 실제 AWS SPC/CSI 연결 존재 검증은 별도.
+- **공식 Osaka Networking 소스 직접 검사:** #96 `apps/aws-osaka/networking.yaml`의 소스 경로·비자동 Sync·Namespace, `environments/aws-osaka/networking/`의 Gateway/VirtualService 유일 파일 구성, 호스트·게이트웨이 포트·Backend/Web 8080 목적지 및 URI 라우팅 순서를 fail-closed 대조. 유해한 경로 변경·추가 SPC 파일·잘못된 Gateway 호스트를 합성 부정 테스트로 거부한다. **Argo Root 등록·Istio 실제 교통·CNI 효력은 미검증.**
+- **검증 결과:** [코드 커밋 `8ef53234`](https://github.com/ktcloud4-SL/labbit-gitops/commit/8ef53234ba8e027956a28c8125388b447df046ab) [Helm QA #41588331053](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41588331053)와 [Structure Lint #41588330945](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41588330945) **둘 다 SUCCESS**. [PR #89 설명](https://github.com/ktcloud4-SL/labbit-gitops/pull/89)도 최신 계약을 최상단으로 정정했다.
+- **잔여 공식 Owner 이슈:** #96 `mergeable:false` 및 현재 서울 `main` Web `sha-fd1933c` / Service80 / VS80과 #96 `sha-5a8dd06` / Service8080 / VS8080의 차이는 **진욱님 코드 리뷰·통합 대상**. #89 local Chart의 Recreate는 아직 `PENDING_CHART`; **HOLD_CANDIDATE_MIGRATION/G5 HOLD**, `replicaCount:0`, 비배포 원본 Argo/NP/VS 격리는 유지한다.
+
 ## 2026-11-03 · 비배포 handoff 후보 SA 정렬·원본 격리 유지 (최신)
 
 > [!IMPORTANT]
