@@ -2,6 +2,16 @@
 
 > **문서 유형:** REVIEW ONLY / NOT DEPLOYABLE. 희철 담당 비배포 Draft [GitOps PR #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89)의 정적 파일 대조 기록. 이 문서는 PR Ready/Merge, Argo Root 등록·Sync, AWS/DB/Route53/Provider 실행, G5/G6 GO 또는 RTO/RPO 실측 승인 근거가 아니다.
 
+## 2026-11-03 검사기 정렬 결과 (아래 최초 계획보다 최신)
+
+[PR #89 HEAD `359584a1`](https://github.com/ktcloud4-SL/labbit-gitops/commit/359584a135431e75fd296b75875e5ad7548ff01b)까지의 코드 변경에서 아래 **3 검사기와 대응 합성 테스트 총 6파일**을 GitOps-owned Backend SA (`create:true,name:backend`) / Infra-owned PodIdentity·Namespace·SPC로 정렬했다. 원문 기준은 Infra #38 `233ee3ed`와 GitOps #96 `e85f0755`. [Repository Structure Lint](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41585585804)·[LBT-59 inert Helm render QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41585585661) **성공**.
+
+1. `check_pinned_infra38_owner_contract.py`/test: old Infra-SA 필수 기대 제거, Infra SA 중복/ GitOps `create:false` 부정 시나리오 도입
+2. `check_official_osaka_owner_intake.py`/test: 공식 `create:true`를 유효 입력으로 받고 Infra SA의 양성 선언은 차단
+3. `check_owner_agreed_candidate_drift.py`/test: 새 후보 목표 `create:true`, 기존 실제 후보 레거시 값은 그대로 `HOLD_CANDIDATE_MIGRATION`
+
+**다음 별도 변경:** `handoff-candidates/`·`argocd/`·`networking/` 비배포 후보 원자적 정렬 및 `check_infra_delivery_handoff.py`의 레거시 파일 대응; 공식 #96 병합/Seoul 이미지/실 AWS 활성화는 다른 Owner Gate. **기존 인계 계획 본문에서 "아직 코드 수정 아님"은 작성 당시 기록**이다. 이번 QA는 사전 Contract/합성 Fixture 검사이며 실제 PR #38 Infra checkout의 새 실행·G5 GO·DR 실증은 아니다.
+
 ## 2026-11-03 추가 인수 — SA Owner 최종 합의 및 공식 QA (이전 11/02 판단보다 우선)
 
 > [!important] **이번 절이 Backend SA 최신 기준이다.** 아래 기존 11/02 표와 구현 예정 목록은 **당시 이력**이며, 당시의 `Infra creates SA / GitOps create:false` 결정은 **서빈 최종 회신으로 대체**됐다. 아래 레거시 검사기는 코드가 수정되기 전까지 현행 Owner 계약을 판정하는 근거로 사용하지 않는다.
