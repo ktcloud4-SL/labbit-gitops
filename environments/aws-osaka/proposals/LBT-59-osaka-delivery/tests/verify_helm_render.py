@@ -20,7 +20,7 @@ HANDOFF_BACKEND_RESOURCES = {
     "limits": {"memory": "512Mi"},
 }
 HANDOFF_CSI_VOLUME = {
-    "name": "osaka-db-dsn",
+    "name": "db-dsn-volume",
     "csi": {
         "driver": "secrets-store.csi.k8s.io",
         "readOnly": True,
@@ -28,7 +28,7 @@ HANDOFF_CSI_VOLUME = {
     },
 }
 HANDOFF_CSI_MOUNT = {
-    "name": "osaka-db-dsn", "mountPath": "/var/secrets/labbit", "readOnly": True,
+    "name": "db-dsn-volume", "mountPath": "/var/secrets/labbit", "readOnly": True,
 }
 
 
@@ -43,17 +43,18 @@ def validate(path: str, component: str, *, handoff: bool = False) -> None:
     assert documents, f"{component}: Helm output is empty"
     assert all(isinstance(d, dict) for d in documents), f"{component}: malformed document"
     allowed = {"Deployment", "Service", "ServiceAccount"}
-    infra_owned_sa = handoff and component == "backend"
-    if infra_owned_sa:
-        allowed.remove("ServiceAccount")
+    handoff_backend = handoff and component == "backend"
+    # Confirmed GitOps SA owner: handoff Backend must also render one SA.
+    # Infra renders Namespace/SPC/Pod Identity only, never this ServiceAccount.
     kinds = {d.get("kind") for d in documents}
     assert kinds == allowed, f"{component}: unexpected kinds {sorted(kinds)}"
     assert len(documents) == len(allowed), f"{component}: duplicate objects"
 
     by_kind = {d["kind"]: d for d in documents}
-    expected = f"osaka-{component}"
+    expected = f"osaka-{component}"  # Inert legacy Helm release, not active owner app
+    expected_sa = component if handoff else expected
     for kind, obj in by_kind.items():
-        assert obj["metadata"]["name"] == expected, f"{component}: {kind} resource name"
+        assert obj["metadata"]["name"] == (expected_sa if kind == "ServiceAccount" else expected), f"{component}: {kind} resource name"
         assert not obj["metadata"].get("finalizers"), f"{component}: finalizer"
         # No external-dns annotations, IRSA roles, or unapproved sync hooks
         # may silently enter this deliberately inert proposal.
@@ -70,7 +71,7 @@ def validate(path: str, component: str, *, handoff: bool = False) -> None:
     sa = by_kind.get("ServiceAccount")
     assert dep["spec"]["replicas"] == 0, f"{component}: unsafe replica count"
     pod = dep["spec"]["template"]["spec"]
-    assert pod["serviceAccountName"] == expected
+    assert pod["serviceAccountName"] == expected_sa
     assert pod.get("automountServiceAccountToken") is False
     # The chart must preserve the approved registry pull reference. This only
     # validates rendered YAML, not that the Secret exists in Osaka.
@@ -132,7 +133,7 @@ def validate(path: str, component: str, *, handoff: bool = False) -> None:
         {"requests": {"cpu": "50m", "memory": "64Mi"},
          "limits": {"memory": "128Mi"}}
     )
-    if infra_owned_sa:
+    if handoff_backend:
         expected_resources = HANDOFF_BACKEND_RESOURCES
     assert c.get("resources") == expected_resources, (
         f"{component}: unreviewed resource limits or requests"
@@ -199,7 +200,7 @@ def validate(path: str, component: str, *, handoff: bool = False) -> None:
     assert pod_security.get("runAsNonRoot") is True
     assert pod_security.get("seccompProfile") == {"type": "RuntimeDefault"}
 
-    if infra_owned_sa:
+    if handoff_backend:
         assert pod.get("volumes") == [HANDOFF_CSI_VOLUME], f"{component}: unapproved CSI volumes"
         assert c.get("volumeMounts") == [HANDOFF_CSI_MOUNT], f"{component}: unapproved CSI mounts"
     else:
