@@ -29,8 +29,12 @@ def fixture_render(tmp_path, strategy=None, bad_web=False, bad_csi=False, web_st
         pod = deployment["spec"]["template"]
         pod["metadata"]["annotations"] = deepcopy(HANDOFF_ANNOTATIONS)
         pod["spec"]["nodeSelector"] = {"labbit.io/node-role": "service"}
+        # Handoff values now use GitOps-created backend/web SA, not Infra SA.
+        # Keep the legacy inert release names for Deployment/Service only.
+        sa = next(d for d in documents if d["kind"] == "ServiceAccount")
+        sa["metadata"]["name"] = name
+        pod["spec"]["serviceAccountName"] = name
         if name == "backend":
-            documents = [d for d in documents if d["kind"] != "ServiceAccount"]
             app = pod["spec"]["containers"][0]
             app["resources"] = deepcopy(HANDOFF_BACKEND_RESOURCES)
             app["volumeMounts"] = [deepcopy(HANDOFF_CSI_MOUNT)]
@@ -116,7 +120,7 @@ def test_explicit_web_rolling_update_keeps_backend_recreate_independent(tmp_path
 @pytest.mark.parametrize("strategy", [None, {"type": "Recreate"}])
 @pytest.mark.parametrize("change", [
     "service-selector", "missing-probe", "duplicate-worker", "extra-job",
-    "extra-volume", "duplicate-sa", "web-secret", "token-automount",
+    "extra-volume", "duplicate-sa", "missing-sa", "web-secret", "token-automount",
 ])
 def test_candidate_manifest_errors_fail_before_pending(tmp_path, strategy, change):
     """Regress the actual false-PENDING cases using complete render fixtures."""
@@ -139,6 +143,8 @@ def test_candidate_manifest_errors_fail_before_pending(tmp_path, strategy, chang
         pod["volumes"].append({"name": "unreviewed", "emptyDir": {}})
     elif change == "duplicate-sa":
         docs.append({"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "osaka-backend"}})
+    elif change == "missing-sa":
+        docs = [d for d in docs if d["kind"] != "ServiceAccount"]
     elif change == "web-secret":
         docs.append({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "synthetic-only"}})
     elif change == "token-automount":
