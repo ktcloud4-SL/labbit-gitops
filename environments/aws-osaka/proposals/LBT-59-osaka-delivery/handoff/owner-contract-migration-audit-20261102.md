@@ -2,6 +2,25 @@
 
 > **문서 유형:** REVIEW ONLY / NOT DEPLOYABLE. 희철 담당 비배포 Draft [GitOps PR #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89)의 정적 파일 대조 기록. 이 문서는 PR Ready/Merge, Argo Root 등록·Sync, AWS/DB/Route53/Provider 실행, G5/G6 GO 또는 RTO/RPO 실측 승인 근거가 아니다.
 
+## 2026-11-03 추가 인수 — SA Owner 최종 합의 및 공식 QA (이전 11/02 판단보다 우선)
+
+> [!important] **이번 절이 Backend SA 최신 기준이다.** 아래 기존 11/02 표와 구현 예정 목록은 **당시 이력**이며, 당시의 `Infra creates SA / GitOps create:false` 결정은 **서빈 최종 회신으로 대체**됐다. 아래 레거시 검사기는 코드가 수정되기 전까지 현행 Owner 계약을 판정하는 근거로 사용하지 않는다.
+
+- **새 고정 HEAD:** Infra [PR #38 `233ee3ed`](https://github.com/ktcloud4-SL/labbit-infra/pull/38) / 공식 GitOps [PR #96 `e85f0755`](https://github.com/ktcloud4-SL/labbit-gitops/pull/96). 희철 PR #89는 이번 기록 작성 시작 시 `4ace63d8` Draft/비배포. Owner SHA가 바뀌면 다시 검사한다.
+- **최종 Backend SA 소유권:** **GitOps** `serviceAccount.create:true,name:backend`가 `labbit/backend` SA 생성. **Infra**는 Namespace·SPC 소유와 해당 namespace/name의 Pod Identity Association 연결만 담당. 이전 11/02의 Infra-SA/`create:false` 결론은 더 이상 현행이 아니다. Web SA `web`은 공식 #96의 독립 설정으로 판단한다.
+- **공식 테스트 인수:** 서빈의 [#38 results.json](https://github.com/ktcloud4-SL/labbit-infra/blob/233ee3ed3041782e370b0df67cd4780d642eb7e3/runbooks/evidence/2026-11-03-LBT-57-sa-render-publish-results.json) `commands`/`test_summary`/`safe_logs`에서 Terraform bootstrap·warm-standby `validate` PASS, Mock **12+22 PASS**, `render.py --gitops-root` Helm **11 release**·GitOps owner·negative **5 PASS**, Python **46 PASS**를 확인. 사용자 작업 환경의 Provider 소켓 제한으로 독립 전체 Terraform 재실행은 BLOCKED였으나 공식 담당자 QA와 분리 기록한다.
+- **기존 Infra 리뷰:** SA/렌더 검사 P1의 기술적 지적은 RESOLVED. 다만 이전 GitHub `CHANGES_REQUESTED` 상태가 남아 있고 리뷰 dismissal 호출은 `Resource not accessible by integration`으로 실패했다. **해당 리뷰 종결과 전체 PR Approve/Merge는 별개**이며 권한 있는 Reviewer/Maintainer가 처리해야 한다.
+
+### 이 Draft #89의 정확한 후속 변경 (아직 코드 수정 아님)
+
+1. `tests/check_pinned_infra38_owner_contract.py`와 `tests/test_pinned_infra38_owner_contract.py`: Infra SA 생성 필수·GitOps `create:false`·`infra-bootstrap` Owner 기대를 **GitOps SA 1/Infra SA 0·PodIdentity/Namespace/SPC** 기준으로 바꾸고, 실제 GitOps #96 source/인수 결과 및 변형 반례를 독립 검증한다.
+2. `tests/check_official_osaka_owner_intake.py`와 `tests/test_official_osaka_owner_intake.py`: 공식 Backend `create:true,name:backend`는 정상으로, Infra Chart SA 선언과 기존 `create:false` 강제는 오류로 변경. Web `create:true,name:web`·SPC 단일 Owner·no activation·PSA/Secret 방어는 유지한다.
+3. `tests/check_owner_agreed_candidate_drift.py`·`tests/test_owner_agreed_candidate_drift.py`: 향후 **비배포 후보 정렬** 시 Backend 후보를 `create:true,name:backend`, `strategy.type=Recreate`로 바꿔야 하지만, 현재 레거시 `osaka-backend`·`deploymentStrategy`·Namespace/NP/VS 차단을 임의 PASS로 바꾸지 않는다. `handoff-candidates/backend-handoff-values.yaml`과 테스트의 기대값은 **같은 제한된 커밋에서** 이동시킨다.
+4. `tests/check_infra_delivery_handoff.py` 및 그 회귀, `verify_owner96_source_and_render.py` 계열과 README/CI 고정 SHA: **최신 파일별 기대값을 먼저 조사**한다. 기존 #89의 일부 도구는 과거 계약을 검사하고, 일부는 공식 #96의 `create:true`를 이미 기대하므로 무차별 치환 금지.
+5. 본 PR은 **Argo Root 미등록·Draft·replicaCount 0·G5 HOLD**를 유지한다. #96의 Seoul Web 이미지 회귀/병합 충돌은 **진욱 공식 Owner**의 별도 과제이며, #89 테스트가 통과해도 이를 해결한 것으로 보지 않는다.
+
+**진행 순서:** #89의 이 문서에 새 Owner 근거를 먼저 고정 → 테스트와 후보를 원자적으로 정렬 → 오프라인 source/Helm/negative와 PR CI 검증 → 진욱/서빈 인수. 기존 E1~E5 안전 Gate, 데이터 Ledger/ACK/Fixture·보관 위치, 실제 AWS 적용·G5/G6 GO는 독립 조건이다.
+
 ## 1. 확인된 기준선과 팀 합의
 
 - **희철 #89:** `6d9781f` (이 문서 작성 직전), Draft·미병합. 변경 파일은 proposal 및 PR 전용 QA에 한정. 기존 `osaka-*` 실후보와 `backend/web` owner-aligned 스냅샷은 의도적으로 분리.
