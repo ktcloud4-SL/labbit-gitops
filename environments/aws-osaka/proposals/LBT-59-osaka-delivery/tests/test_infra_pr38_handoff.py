@@ -41,7 +41,7 @@ def sample():
     }
     foundation = {"delivery_handoff": {"value": {
         "region": "ap-northeast-3", "cluster_name": "labbit-osaka-cluster",
-        "namespace": "labbit", "service_account": "osaka-backend",
+        "namespace": "labbit", "service_account": "backend",
         "security_contract": {
             "namespace_owner": "infra-bootstrap", "psa_profile": "restricted-v1.36",
             "network_policy": {
@@ -60,7 +60,7 @@ def sample():
     }}}
     bootstrap = {"delivery_handoff": {"value": {
         "cluster_name": "labbit-osaka-cluster", "namespace": "labbit",
-        "service_account": "osaka-backend",
+        "service_account": "backend",
         "secret_provider_class": "labbit-db-secret-provider",
         "secret_file": "/var/secrets/labbit/db-dsn",
         "backend_env": "LABBIT_DATABASE_DSN_FILE",
@@ -82,8 +82,8 @@ def sample():
         "replicaCount": 1, "nodeSelector": {"labbit.io/node-role": "service"},
         "podAnnotations": deepcopy(SIDECAR),
         "resources": deepcopy(BACKEND_RESOURCES),
-        "deploymentStrategy": {"type": "Recreate"},
-        "serviceAccount": {"name": "osaka-backend", "create": False},
+        "strategy": {"type": "Recreate"},
+        "serviceAccount": {"name": "backend", "create": True},
         "env": [{"name": "LABBIT_RUNTIME_ROLES", "value": "api,realtime"},
                 {"name": "LABBIT_DATABASE_DSN_FILE",
                  "value": "/var/secrets/labbit/db-dsn"}],
@@ -100,7 +100,7 @@ def sample():
     web = {
         "replicaCount": 1, "nodeSelector": {"labbit.io/node-role": "service"},
         "podAnnotations": deepcopy(SIDECAR), "resources": deepcopy(WEB_RESOURCES),
-        "serviceAccount": {"name": "osaka-web", "create": True},
+        "serviceAccount": {"name": "web", "create": True},
         "secretFileMounts": [],
     }
     return foundation, bootstrap, backend, web
@@ -125,7 +125,7 @@ def test_real_current_pr89_values_still_intentionally_block_activation():
     gaps = check(f, b, backend, web)
     for required_gap in (
         "backend.replicas", "web.replicas",
-        "backend.service_account_create", "backend.csi_mount",
+        "backend.service_account_name", "backend.csi_mount",
         "backend.resources", "backend.recreate", "backend.node_selector",
         "backend.pod_annotations.sidecar.istio.io/inject",
     ):
@@ -142,7 +142,8 @@ def test_real_current_pr89_values_still_intentionally_block_activation():
     ("bootstrap", "dns_managed", True, "bootstrap.dns_managed"),
     ("bootstrap", "app_sync_configured", True, "bootstrap.app_sync_configured"),
     ("backend", "replicaCount", 0, "backend.replicas"),
-    ("backend", "deploymentStrategy", {"type": "RollingUpdate"}, "backend.recreate"),
+    ("backend", "strategy", {"type": "RollingUpdate"}, "backend.recreate"),
+    ("backend", "deploymentStrategy", {"type": "Recreate"}, "backend.legacy_deploymentStrategy"),
     ("backend", "secretFileMounts", [], "backend.csi_mount"),
     ("backend", "nodeSelector", {}, "backend.node_selector"),
     ("web", "nodeSelector", {}, "web.node_selector"),
@@ -217,7 +218,7 @@ def test_malformed_new_contract_fields_report_mismatch_not_crash(section, field,
 
 def test_sa_owner_ambiguity_rejected():
     f, b, backend, web = sample()
-    backend["serviceAccount"]["create"] = True
+    backend["serviceAccount"]["create"] = False
     assert "backend.service_account_create" in check(f, b, backend, web)
 
 
@@ -332,7 +333,7 @@ def test_cli_json_reports_consistency_without_authorizing_go(tmp_path):
     assert report["aws_verified"] is False
     assert report["g5_pass"] is False
 
-    backend["serviceAccount"]["create"] = True
+    backend["serviceAccount"]["create"] = False
     (tmp_path / "backend.yaml").write_text(yaml.safe_dump(backend), encoding="utf-8")
     denied = subprocess.run(
         [sys.executable, str(script), *args], capture_output=True, text=True,
