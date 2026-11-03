@@ -33,6 +33,81 @@ def parse_single(path: Path) -> dict:
     return docs[0]
 
 
+def verify_official_networking(owner: Path) -> None:
+    """Check the actual #96 networking child Application, Gateway and VS.
+
+    A matching source tree is not live Argo registration, DNS or Gateway
+    admission. Reject unreviewed resources rather than silently accepting
+    a broad policy, external route or extra GitOps SecretProviderClass.
+    """
+    app = parse_single(owner / "apps/aws-osaka/networking.yaml")
+    assert app.get("apiVersion") == "argoproj.io/v1alpha1"
+    assert app.get("kind") == "Application"
+    assert app.get("metadata") == {
+        "name": "networking", "namespace": "argocd",
+        "finalizers": ["resources-finalizer.argocd.argoproj.io"],
+    }, "Osaka networking Application metadata drifted"
+    assert app.get("spec") == {
+        "project": "default",
+        "source": {
+            "repoURL": OWNER_GIT_URL, "targetRevision": "main",
+            "path": "environments/aws-osaka/networking",
+        },
+        "destination": {
+            "server": "https://kubernetes.default.svc",
+            "namespace": "istio-system",
+        },
+        "syncPolicy": {"syncOptions": ["ServerSideApply=true"]},
+    }, "Osaka networking Application source/sync/namespace changed"
+
+    folder = owner / "environments/aws-osaka/networking"
+    actual = {p.name for p in folder.iterdir() if p.is_file() or p.is_symlink()}
+    assert actual == {"gateway.yaml", "virtualservice.yaml"}, (
+        "Osaka networking has unreviewed resource, symlink or policy"
+    )
+    gateway = parse_single(folder / "gateway.yaml")
+    assert gateway == {
+        "apiVersion": "networking.istio.io/v1beta1",
+        "kind": "Gateway",
+        "metadata": {"name": "labbit-gateway", "namespace": "istio-system"},
+        "spec": {
+            "selector": {"istio": "ingressgateway"},
+            "servers": [{
+                "port": {"number": 80, "name": "http", "protocol": "HTTP"},
+                "hosts": ["labbit.jinnythecloud.cloud"],
+            }],
+        },
+    }, "Osaka Gateway scope/host/port drifted"
+
+    def route(name, prefix, service):
+        return {
+            "name": name, "match": [{"uri": {"prefix": prefix}}],
+            "route": [{"destination": {
+                "host": f"{service}.labbit.svc.cluster.local",
+                "port": {"number": 8080},
+            }}],
+        }
+
+    vs = parse_single(folder / "virtualservice.yaml")
+    assert vs == {
+        "apiVersion": "networking.istio.io/v1beta1",
+        "kind": "VirtualService",
+        "metadata": {
+            "name": "labbit-virtualservice", "namespace": "istio-system",
+        },
+        "spec": {
+            "hosts": ["labbit.jinnythecloud.cloud"],
+            "gateways": ["labbit-gateway"],
+            "http": [
+                route("backend-api", "/api/v1", "backend"),
+                route("backend-connector", "/connector/v1", "backend"),
+                route("backend-realtime", "/realtime/v1", "backend"),
+                route("frontend-web", "/", "web"),
+            ],
+        },
+    }, "Osaka VirtualService routes, ordering or port drifted"
+
+
 def verify_official_inputs(owner: Path) -> None:
     """Verify the Argo->Helm values contract in the pinned #96 source tree."""
     owner = owner.resolve()
@@ -157,6 +232,7 @@ def verify_official_inputs(owner: Path) -> None:
     assert not spc.exists() and not spc.is_symlink(), (
         "duplicate GitOps SecretProviderClass is forbidden: Infra owns SPC"
     )
+    verify_official_networking(owner)
 
 
 def verify_official_render(owner: Path, backend_render: Path, web_render: Path) -> None:
