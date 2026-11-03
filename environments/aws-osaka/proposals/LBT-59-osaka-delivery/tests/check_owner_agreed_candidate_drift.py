@@ -184,7 +184,7 @@ def inspect(root):
               _nested(values, "replicaCount"), 0)
         check(f"handoff.{name}.serviceAccount.create",
               _nested(values, "serviceAccount", "create"),
-              False if name == "backend" else True)
+              True)
         check(f"handoff.{name}.serviceAccount.name",
               _nested(values, "serviceAccount", "name"), name)
         check(f"handoff.{name}.service.port",
@@ -407,7 +407,7 @@ def inspect(root):
     return {
         "status": ("HOLD_CANDIDATE_MIGRATION" if problems
                    else "CANDIDATE_SOURCE_CONSISTENT_NOT_DEPLOY_APPROVED"),
-        "target_owner_contract": "Infra-Backend-SA-PodIdentity-SPC-Namespace; GitOps-Web-SA; Chart-strategy",
+        "target_owner_contract": "GitOps-Backend+Web-SA; Infra-PodIdentity-SPC-Namespace; Chart-strategy",
         "activation_authorized": False,
         "g5_go": False,
         "actual_aws_checked": False,
