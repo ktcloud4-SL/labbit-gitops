@@ -2,6 +2,14 @@
 
 > **문서 유형:** REVIEW ONLY / NOT DEPLOYABLE. 희철 담당 비배포 Draft [GitOps PR #89](https://github.com/ktcloud4-SL/labbit-gitops/pull/89)의 정적 파일 대조 기록. 이 문서는 PR Ready/Merge, Argo Root 등록·Sync, AWS/DB/Route53/Provider 실행, G5/G6 GO 또는 RTO/RPO 실측 승인 근거가 아니다.
 
+## 2026-11-03 handoff 후보 부분 정렬 및 CI 재검증 (기존 일정표보다 최신)
+
+- 최신 Owner: GitOps Backend/Web SA 생성(`create:true,name:backend/web`), Infra Namespace·SPC·Pod Identity. `handoff-candidates/*-handoff-values.yaml` 두 후보의 SA 이름/생성을 변경하고 Backend CSI volume을 `db-dsn-volume`로 정렬했으며 `replicaCount:0` 유지.
+- 구 `check_infra_delivery_handoff.py`는 Infra `233ee3e`, `backend/web`, SA 생성 `true` 및 향후 `strategy.type=Recreate`를 대조. 현재 실제 후보는 **로컬 Chart에 strategy 지원이 없어** `deploymentStrategy`만 유지하고 이 검사의 `backend.recreate` 및 `backend.legacy_deploymentStrategy` mismatch가 남는 것이 정상. 합성 Fixture에서만 새 공식 전략 계약을 투영하여 검증했고, 실제 승격/적용을 하지 않았다.
+- `verify_helm_render.py` 등은 handoff Backend SA가 GitOps에서 생성돼야 함을 렌더로 확인한다. 기존 원본 `values/`와 Argo 예시 `argocd/`, 구 `networking/` 원본은 역사적 비배포 경계로 보존. 실제 실행용 참조를 candidate로 바꾸지 않는다. 별도 `owner-aligned/` NP/VS와 Release backend/web 비교는 기 구축된 검증을 그대로 활용.
+- [Helm CI #41586967131](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41586967131) / [Structure #41586967156](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41586967156) 모두 SUCCESS. 해당 CI는 기본 Chart/Source 기반 정적 검사·Local Helm 렌더이고 live AWS/Argo 미실행, `HOLD_CANDIDATE_MIGRATION` 및 G5 HOLD는 유지.
+- 초기 2개 단계의 CI FAIL 기록(구 SA 기대값, 미지원 `strategy`, 구 합성 Fixture)은 보완 후 PASS로 구분한다. CI PASS를 과거 실패가 없던 것으로 표현하지 않는다.
+
 ## 2026-11-03 검사기 정렬 결과 (아래 최초 계획보다 최신)
 
 [PR #89 HEAD `359584a1`](https://github.com/ktcloud4-SL/labbit-gitops/commit/359584a135431e75fd296b75875e5ad7548ff01b)까지의 코드 변경에서 아래 **3 검사기와 대응 합성 테스트 총 6파일**을 GitOps-owned Backend SA (`create:true,name:backend`) / Infra-owned PodIdentity·Namespace·SPC로 정렬했다. 원문 기준은 Infra #38 `233ee3ed`와 GitOps #96 `e85f0755`. [Repository Structure Lint](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41585585804)·[LBT-59 inert Helm render QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41585585661) **성공**.
