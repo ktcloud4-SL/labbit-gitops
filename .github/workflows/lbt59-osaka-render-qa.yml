@@ -112,7 +112,7 @@ jobs:
           proposal="environments/aws-osaka/proposals/LBT-59-osaka-delivery"
           # The currently unmerged common-app Chart and local #89 handoff
           # values are ONLY used to verify Helm Release.Name/selector/Service.
-          # These handoff values still have legacy SA and strategy metadata.
+          # Handoff SA values are GitOps-owned; local Chart Recreate is still PENDING.
           # Do not interpret this as a render of owner PR #96/#38 or G5 GO.
           for name in backend web; do
             values="$proposal/handoff-candidates/$name-handoff-values.yaml"
@@ -127,7 +127,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ktcloud4-SL/labbit-gitops
-          ref: 828ac1ad842701ff46186a3ae25d0e464a7f1fab
+          ref: e85f0755a2c4fff2dbfc8a56bfb545e8efc40db0
           path: .lbt59-pr96-readonly
           persist-credentials: false
       - name: Render official PR96 Chart and values against inert backend/web NP and VS
@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           owner=".lbt59-pr96-readonly"
-          expected="828ac1ad842701ff46186a3ae25d0e464a7f1fab"
+          expected="e85f0755a2c4fff2dbfc8a56bfb545e8efc40db0"
           test "$(git -C "$owner" rev-parse HEAD)" = "$expected"
           for name in backend web; do
             helm template "$name" "$owner/charts/common-app" \
