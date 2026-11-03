@@ -90,7 +90,7 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         want(name + ".service.port", _get(v, "service", "port"), 8080)
         want(name + ".service.targetPort", _get(v, "service", "targetPort"), 8080)
         want(name + ".serviceAccount.create", _get(v, "serviceAccount", "create"),
-             False if name == "backend" else True)
+             True)
         want(name + ".serviceAccount.name", _get(v, "serviceAccount", "name"), name)
         want(name + ".imagePullSecrets", _get(v, "imagePullSecrets"),
              [{"name": "ghcr-secret"}])
@@ -177,8 +177,8 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         if _get(app, "spec", "syncPolicy", "automated") is not None:
             problems.append(name + ".argo.automated_sync_unreviewed")
 
-    # 2026-11-02 owner agreement: Infra owns Namespace, Backend SA, SPC,
-    # Pod Identity trust and association. GitOps references Backend SA only.
+    # 2026-11-03 confirmed owner agreement: GitOps creates Backend SA.
+    # Infra owns Namespace/SPC and Pod Identity trust/association, not SA.
     # No applied-resource state can be inferred from these source markers.
     want("infra.namespace", infra.get("namespace"), "labbit")
     want("infra.service_account", infra.get("service_account"), "backend")
@@ -186,8 +186,8 @@ def check(backend, web, backend_app, web_app, infra_handoff,
          "labbit-db-secret-provider")
     want("infra.namespace_owner", _get(infra, "namespace_security", "owner"),
          "infra-bootstrap")
-    if not _declares_kind(infra_backend_chart, "ServiceAccount"):
-        problems.append("infra.backend_contract.missing_infra_owned_service_account")
+    if _declares_kind(infra_backend_chart, "ServiceAccount"):
+        problems.append("infra.backend_contract.unexpected_infra_service_account")
     if not _declares_kind(infra_backend_chart, "SecretProviderClass"):
         problems.append("infra.backend_contract.missing_infra_owned_spc")
 
@@ -229,7 +229,7 @@ def check(backend, web, backend_app, web_app, infra_handoff,
         "ghcr_secret_exists_verified": False,
         "prerequisites_not_verified": [
             "Infra-owned SPC must exist before backend Pod admission",
-            "Infra-created backend ServiceAccount must match GitOps reference and Pod Identity labbit/backend",
+            "GitOps-created backend ServiceAccount must match Infra Pod Identity labbit/backend",
             "Approved out-of-band ghcr-secret must exist in labbit before Pod image pull",
             "CSI file mount and actual GHCR image pull require an approved live EKS smoke test",
         ],
