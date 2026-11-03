@@ -1,5 +1,16 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-11-03 · 비배포 handoff 후보 SA 정렬·원본 격리 유지 (최신)
+
+> [!IMPORTANT]
+> **Backend/Web handoff 후보 SA 값은 GitOps Owner 계약으로 실제 변경됐지만, 이는 배포용 Argo Application 전환이 아니다.** `replicaCount: 0`, `REPLACE_WITH_APPROVED_SHA`, `REPLACE_WITH_APPROVED_OSAKA_ARGO_CLUSTER`, Argo Root 미등록, 무자동 Sync, G5 HOLD를 유지한다. 개인 #89의 실제 `values/`·`argocd/`·`networking/` 구 예시는 **이전 리뷰용 차단 기준**으로 남기며, `handoff-candidates/owner-aligned/` 별도 스냅샷으로 새 Release/Route/Policy를 비교한다. 특히 handoff 후보를 원본 Argo `helm.valueFiles`에 연결하지 않는다.
+
+- **새 정렬:** `handoff-candidates/backend-handoff-values.yaml`의 `serviceAccount.create:true,name:backend`, Web `create:true,name:web`, CSI volume `db-dsn-volume`로 수정. `check_infra_delivery_handoff.py`, `test_infra_pr38_handoff.py`, `test_handoff_candidates.py`, `verify_helm_render.py`, `test_strict_recreate_cli.py`, `test_owner_agreed_candidate_drift.py`와 함께 변화 반영. 공식 기준은 Infra #38 `233ee3ed` 및 GitOps #96 `e85f0755`.
+- **Chart 의존성:** 진욱 공식 #96 공통 Chart는 `.Values.strategy` 지원하지만 **현재 #89의 GitOps main Chart는 아직 미지원**. 때문에 handoff 후보의 `deploymentStrategy: Recreate`는 의도만 기록하는 **무효 레거시 키**로 남겨 `PENDING_CHART`를 유지한다. 이를 `strategy`로 먼저 바꾸면 로컬 Chart가 해석하지 못하고, 기존 `test_strategy_key_intake.py`가 안전하게 실패한다. 새 키/실제 Recreate Render는 Owner Chart 통합 후 별도 검증.
+- **실제 검증:** [LBT-59 Helm CI #41586967131](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41586967131) **SUCCESS**, [Structure #41586967156](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41586967156) **SUCCESS**. 합성 테스트·제로 Replica 렌더·Owner 정렬 NP/VS 스냅샷·공식 #96 소스 비교·기존 Control-only/정적 Recreate PENDING 검사 모두 성공. *테스트 통과는 Argo Sync/AWS/IAM/CSI/DB/실제 Fencing·G5 인수가 아니다.*
+- **중간 오류 투명성:** 처음 `strategy` 키를 소유 Chart 지원보다 앞서 넣고 일부 옛 합성 렌더 Fixtures를 유지해 CI 실패. 로그를 근거로 Chart 변경 없이 후보를 PENDING 상태로 되돌리고 SA 생성 Fixtures 및 누락/중복 SA 반례를 수정한 후 CI 성공. 과거 실패를 삭제하거나 성공으로 대체하지 않았다.
+- **별도 후속:** Legacy Argo 예시가 `osaka-*` Release/원본 `values/`를 가리키고, `networking/` 원본 NP/VS도 `osaka-*`를 기준으로 하므로 `check_owner_agreed_candidate_drift.py`의 **`HOLD_CANDIDATE_MIGRATION`이 유지되는 게 정상**. 이미 분리된 `owner-aligned` NP/VS가 `backend/web:8080`로 검증되더라도 공식 #96 실제 정합/배포를 선언하지 않는다. `#96` 병합 충돌·Seoul Web 이미지/포트 정합·Owner 승인·Data/ACK Ledger·실제 E1–E5는 독립 남은 Gate.
+
 ## 2026-11-03 · Backend SA Owner 검사기 3쌍 정렬 및 CI 성공 (최신)
 
 > [!IMPORTANT]
