@@ -150,12 +150,13 @@ def verify_official_inputs(owner: Path) -> None:
         else:
             assert "strategy" not in values and "deploymentStrategy" not in values
 
-    # A source for a second SPC still exists. Do not interpret this as
-    # permission to manage the Infra-owned SecretProviderClass with GitOps.
-    spc = parse_single(owner / "environments/aws-osaka/apps/secret-provider-class.yaml")
-    assert spc.get("kind") == "SecretProviderClass"
-    assert spc["metadata"]["name"] == "labbit-db-secret-provider"
-    assert spc["metadata"]["namespace"] == "labbit"
+    # 2026-11-03 confirmed owner: Infra owns the SecretProviderClass.
+    # Reject a stale GitOps-owned SPC; old pinned PR96 had one, current e85f0755
+    # deliberately removed it. Never treat its absence as missing CSI wiring.
+    spc = owner / "environments/aws-osaka/apps/secret-provider-class.yaml"
+    assert not spc.exists() and not spc.is_symlink(), (
+        "duplicate GitOps SecretProviderClass is forbidden: Infra owns SPC"
+    )
 
 
 def verify_official_render(owner: Path, backend_render: Path, web_render: Path) -> None:
@@ -190,8 +191,8 @@ def verify_official_render(owner: Path, backend_render: Path, web_render: Path) 
         assert len(sa) == 1 and sa[0]["metadata"]["name"] == name, (
             f"{name}: expected exactly one matching owner-chart ServiceAccount"
         )
-        # The pinned #96 Chart currently creates this SA. This is evidence of
-        # the *unresolved* duplicate Owner contract, NOT Infra #38 approval.
+        # GitOps is the confirmed SA creator; Infra owns Namespace, SPC and
+        # Pod Identity association. Static render is not live IAM verification.
         deployment = [d for d in items if d.get("kind") == "Deployment"]
         services = [d.get("metadata", {}).get("name") for d in items
                     if d.get("kind") == "Service"]
@@ -234,8 +235,8 @@ def main():
         "g5_go": False, "activation_authorized": False,
         "aws_or_drill_executed": False, "infra_pr38_integrated": False,
         "unresolved": [
-            "Infra PR38 PodIdentity/SA name and create ownership",
-            "duplicate GitOps/Infra SecretProviderClass source ownership",
+            "Infra PR38 PodIdentity/SA trust and namespace runtime unverified",
+            "Infra-owned SPC existence/mount and CSI runtime unverified",
             "RDS5432 Egress, live CNI, approved Gateway/TLS/DNS",
             "Fencing/Single Writer, G4/G5 owner approval and drill evidence"
         ],
