@@ -40,8 +40,10 @@ resources:
     memory: 384Mi
   limits:
     memory: 512Mi
-# Official #96 common-app supports opt-in Recreate; this value remains a nondeployed proposal.
-strategy:
+# Official PR #96 supports opt-in .Values.strategy, but #89's local main Chart
+# does NOT yet support it. Keep only legacy intent until owner Chart is integrated;
+# this key is ignored, therefore Recreate is PENDING_CHART and NOT verified.
+deploymentStrategy:
   type: Recreate
 probes:
   liveness:
