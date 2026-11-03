@@ -83,11 +83,18 @@ def fixture(tmp_path):
                 {"name": "OTEL_TRACES_EXPORTER", "value": "none"},
             ]
         write_yaml(root / f"environments/aws-osaka/apps/{name}-values.yaml", values)
+    # Latest official #96 has no GitOps SecretProviderClass; Infra owns it.
+    return root
+
+
+def test_extra_gitops_secret_provider_class_is_rejected(tmp_path):
+    root = fixture(tmp_path)
     write_yaml(root / "environments/aws-osaka/apps/secret-provider-class.yaml", {
         "kind": "SecretProviderClass",
         "metadata": {"name": "labbit-db-secret-provider", "namespace": "labbit"},
     })
-    return root
+    with pytest.raises(AssertionError, match="duplicate GitOps SecretProviderClass"):
+        verify_official_inputs(root)
 
 
 def test_synthetic_owner96_inputs_only_source_not_activation(tmp_path):
@@ -114,9 +121,7 @@ def test_synthetic_owner96_inputs_only_source_not_activation(tmp_path):
          "secretProviderClass": "unreviewed"})),
     ("environments/aws-osaka/apps/web-values.yaml",
      lambda x: x.update({"strategy": {"type": "Recreate"}})),
-    ("environments/aws-osaka/apps/secret-provider-class.yaml",
-     lambda x: x["metadata"].update({"name": "unreviewed"})),
-])
+ ])
 def test_official_contract_source_drift_is_rejected(tmp_path, path, mutation):
     root = fixture(tmp_path)
     p = root / path
