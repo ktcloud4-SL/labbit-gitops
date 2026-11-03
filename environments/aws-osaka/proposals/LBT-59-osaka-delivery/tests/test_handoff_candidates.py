@@ -26,9 +26,11 @@ def candidate(name):
 def test_candidate_source_contract_matches_after_explicit_future_replicas_only():
     f, boot, _, _ = sample()
     b, w = deepcopy(candidate("backend")), deepcopy(candidate("web"))
-    # Only a *local copy* is projected to one replica for offline contract
-    # comparison. Never write these projected replicas back to the repository.
+    # Project ONLY a synthetic copy to future activation profile and
+    # newer official Chart strategy schema; this does not render #96 or grant GO.
     assert b["replicaCount"] == w["replicaCount"] == 0
+    assert b.get("deploymentStrategy") == {"type": "Recreate"}
+    b["strategy"] = b.pop("deploymentStrategy")
     b["replicaCount"] = w["replicaCount"] = 1
     assert check(f, boot, b, w) == []
 
@@ -61,8 +63,8 @@ def test_backend_gitops_owns_sa_and_infra_owns_csi_without_real_secret():
     assert mount["csi"]["driver"] == "secrets-store.csi.k8s.io"
     assert mount["csi"]["readOnly"] is True
     assert mount["csi"]["volumeAttributes"]["secretProviderClass"] == "labbit-db-secret-provider"
-    assert b["strategy"] == {"type": "Recreate"}
-    assert "deploymentStrategy" not in b
+    assert b["deploymentStrategy"] == {"type": "Recreate"}
+    assert "strategy" not in b  # Current local Chart cannot render it; pending owner integration.
     assert {e["name"]: e["value"] for e in b["env"]}["LABBIT_RUNTIME_ROLES"] == "api,realtime"
     assert "worker" not in {e["name"]: e["value"] for e in b["env"]}["LABBIT_RUNTIME_ROLES"].split(",")
     assert {e["name"]: e["value"] for e in b["env"]}["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
