@@ -2,7 +2,7 @@
 
 This checks schema/value agreement ONLY. It never connects to AWS, Terraform,
 Argo, GitOps, Kubernetes, DB or secret APIs and never authorizes deployment.
-Source contract: labbit-infra Draft PR #38 head f4f431f6a45bbf42a3e8060ea49fca1f007110b8.
+Source contract: labbit-infra Draft PR #38 head 233ee3ed3041782e370b0df67cd4780d642eb7e3.
 A matching synthetic case is not proof that the real infrastructure exists.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-INFRA_PR_SHA = "f4f431f6a45bbf42a3e8060ea49fca1f007110b8"
+INFRA_PR_SHA = "233ee3ed3041782e370b0df67cd4780d642eb7e3"
 SPC = "labbit-db-secret-provider"
 DSN_PATH = "/var/secrets/labbit/db-dsn"
 GATEWAY_SERVICE = "istio-ingressgateway.istio-system.svc.cluster.local"
@@ -55,7 +55,7 @@ def check(foundation, bootstrap, backend, web):
                 issues.append(root + ".required_" + key)
         equals("cross_root." + key, b.get(key), f.get(key))
     equals("foundation.namespace", f.get("namespace"), "labbit")
-    equals("foundation.service_account", f.get("service_account"), "osaka-backend")
+    equals("foundation.service_account", f.get("service_account"), "backend")
     equals("bootstrap.secret_provider_class", b.get("secret_provider_class"), SPC)
     equals("bootstrap.secret_file", b.get("secret_file"), DSN_PATH)
     equals("bootstrap.backend_env", b.get("backend_env"), "LABBIT_DATABASE_DSN_FILE")
@@ -63,7 +63,7 @@ def check(foundation, bootstrap, backend, web):
     for key in ("ingress_enabled", "dns_managed", "app_sync_configured"):
         equals("bootstrap." + key, b.get(key), False)
 
-    # Infra PR38 f4f431f: Namespace ownership/PSA is now an explicit,
+    # Infra PR38 233ee3e: Namespace ownership/PSA remains an explicit,
     # pre-backend Infra-owned release, not an unresolved create_namespace=true.
     namespace = b.get("namespace_security")
     if not isinstance(namespace, dict):
@@ -181,16 +181,15 @@ def check(foundation, bootstrap, backend, web):
             issues.append(name + ".required_service_account")
             service_account = {}
         equals(name + ".service_account_name",
-               service_account.get("name"), "osaka-" + name)
-        if name == "backend":
-            equals(name + ".service_account_create",
-                   service_account.get("create"), False)
-        # Infra owns *only* Backend ServiceAccount; Web stays Delivery-owned.
-        else:
-            equals(name + ".service_account_create",
-                   service_account.get("create"), True)
+               service_account.get("name"), name)
+        # GitOps owns Backend and Web ServiceAccounts; Infra has only Pod Identity,
+        # Namespace and SPC. Merely matching these inputs never proves live SA existence.
+        equals(name + ".service_account_create",
+               service_account.get("create"), True)
 
-    equals("backend.recreate", backend.get("deploymentStrategy"), {"type": "Recreate"})
+    equals("backend.recreate", backend.get("strategy"), {"type": "Recreate"})
+    if "deploymentStrategy" in backend:
+        issues.append("backend.legacy_deploymentStrategy")
     env = backend.get("env") or []
     if not isinstance(env, list) or any(
         not isinstance(x, dict) or not isinstance(x.get("name"), str)
