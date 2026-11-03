@@ -32,7 +32,7 @@ def fixture(tmp_path, *, aligned=False):
     g = tmp_path / "gitops"
     i = tmp_path / "infra"
     put_yaml(g, APP_VAL / "backend-values.yaml", {
-        "serviceAccount": {"create": not aligned, "name": "backend"}})
+        "serviceAccount": {"create": aligned, "name": "backend"}})
     for name in ("backend", "web"):
         put_yaml(g, AR / f"{name}.yaml", {
             "kind": "Application",
@@ -103,9 +103,10 @@ def fixture(tmp_path, *, aligned=False):
         '        objectAlias: db-dsn\n'
         '        objectVersionLabel: AWSCURRENT\n'
     )
-    contract = ('kind: ServiceAccount\n'
-                'metadata:\n  name: {{ .Values.serviceAccount }}\n'
-                '---\n' + contract)
+    if not aligned:
+        contract = ('kind: ServiceAccount\n'
+                    'metadata:\n  name: {{ .Values.serviceAccount }}\n'
+                    '---\n' + contract)
     write(i, BOOT / "charts/backend-contract/templates/contract.yaml", contract)
     return g, i
 
@@ -119,6 +120,7 @@ def test_actual_pr38_default_shape_holds_without_claiming_aws(tmp_path):
     }
     assert out["problems"] == [
         "gitops.backend.serviceAccount.create",
+        "infra.backend_contract_unexpected_sa",
         "infra.backend_sa_default_mismatches_gitops_backend",
     ]
     assert out["g5_go"] is False
@@ -133,9 +135,10 @@ def test_synthetically_aligned_owner_inputs_are_not_deployment_approval(tmp_path
     assert out["problems"] == []
     assert out["g5_go"] is False
     assert out["owner_pr38_applied"] is False
-    assert out["gitops_backend_sa_create"] is False
-    assert out["expected_backend_sa_owner"] == "infra-bootstrap"
-    assert out["infra_backend_contract_declares_sa"] is True
+    assert out["gitops_backend_sa_create"] is True
+    assert out["expected_backend_sa_owner"] == "gitops-common-app"
+    assert out["infra_backend_contract_declares_sa"] is False
+    assert out["infra_owner_components"] == ["namespace", "secret-provider-class", "pod-identity-association"]
 
 
 @pytest.mark.parametrize(("file", "mutate", "expected"), [
@@ -148,8 +151,8 @@ def test_synthetically_aligned_owner_inputs_are_not_deployment_approval(tmp_path
      "infra.spc_secret_version_or_alias_contract"),
     ("bootstrap/charts/backend-contract/templates/contract.yaml", "spc",
      "infra.backend_contract_missing_spc"),
-    ("bootstrap/charts/backend-contract/templates/contract.yaml", "sa_contract",
-     "infra.backend_contract_missing_sa"),
+    ("bootstrap/charts/backend-contract/templates/contract.yaml", "sa_duplicate",
+     "infra.backend_contract_unexpected_sa"),
 ])
 def test_infra_contract_drift_fails_closed(tmp_path, file, mutate, expected):
     g, i = fixture(tmp_path, aligned=True)
@@ -168,7 +171,8 @@ def test_infra_contract_drift_fails_closed(tmp_path, file, mutate, expected):
         "version": ('objectVersionLabel: AWSCURRENT',
                     'objectVersionLabel: AWSPREVIOUS'),
         "spc": ('kind: SecretProviderClass', 'kind: ConfigMap'),
-        "sa_contract": ('kind: ServiceAccount', 'kind: ConfigMap'),
+        "sa_duplicate": ('kind: SecretProviderClass',
+                         'kind: ServiceAccount\n---\nkind: SecretProviderClass'),
     }
     old, new = replacements[mutate]
     assert old in source
@@ -179,11 +183,11 @@ def test_infra_contract_drift_fails_closed(tmp_path, file, mutate, expected):
     assert result["g5_go"] is False
 
 
-def test_gitops_backend_sa_duplicate_create_fails_after_infra_owner_fix(tmp_path):
+def test_gitops_backend_sa_disabled_creation_fails_after_gitops_owner_fix(tmp_path):
     g, i = fixture(tmp_path, aligned=True)
     path = g / APP_VAL / "backend-values.yaml"
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    doc["serviceAccount"]["create"] = True
+    doc["serviceAccount"]["create"] = False
     put_yaml(g, APP_VAL / "backend-values.yaml", doc)
     out = check(g, i)
     assert out["status"] == "OWNER_CONTRACT_HOLD"
