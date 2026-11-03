@@ -84,7 +84,62 @@ def fixture(tmp_path):
             ]
         write_yaml(root / f"environments/aws-osaka/apps/{name}-values.yaml", values)
     # Latest official #96 has no GitOps SecretProviderClass; Infra owns it.
+    write_yaml(root / "apps/aws-osaka/networking.yaml", {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "Application",
+        "metadata": {
+            "name": "networking", "namespace": "argocd",
+            "finalizers": ["resources-finalizer.argocd.argoproj.io"],
+        },
+        "spec": {
+            "project": "default",
+            "source": {"repoURL": "git@github.com:ktcloud4-SL/labbit-gitops.git",
+                       "targetRevision": "main", "path": "environments/aws-osaka/networking"},
+            "destination": {"server": "https://kubernetes.default.svc",
+                            "namespace": "istio-system"},
+            "syncPolicy": {"syncOptions": ["ServerSideApply=true"]},
+        },
+    })
+    write_yaml(root / "environments/aws-osaka/networking/gateway.yaml", {
+        "apiVersion": "networking.istio.io/v1beta1",
+        "kind": "Gateway",
+        "metadata": {"name": "labbit-gateway", "namespace": "istio-system"},
+        "spec": {"selector": {"istio": "ingressgateway"},
+                 "servers": [{"port": {"number": 80, "name": "http", "protocol": "HTTP"},
+                              "hosts": ["labbit.jinnythecloud.cloud"]}]},
+    })
+    write_yaml(root / "environments/aws-osaka/networking/virtualservice.yaml", {
+        "apiVersion": "networking.istio.io/v1beta1",
+        "kind": "VirtualService",
+        "metadata": {"name": "labbit-virtualservice", "namespace": "istio-system"},
+        "spec": {
+            "hosts": ["labbit.jinnythecloud.cloud"], "gateways": ["labbit-gateway"],
+            "http": [
+                {"name": label, "match": [{"uri": {"prefix": prefix}}],
+                 "route": [{"destination": {
+                     "host": f"{service}.labbit.svc.cluster.local",
+                     "port": {"number": 8080}}}]}
+                for label, prefix, service in (
+                    ("backend-api", "/api/v1", "backend"),
+                    ("backend-connector", "/connector/v1", "backend"),
+                    ("backend-realtime", "/realtime/v1", "backend"),
+                    ("frontend-web", "/", "web"),
+                )
+            ],
+        },
+    })
     return root
+
+
+def test_extra_gitops_network_resource_is_rejected(tmp_path):
+    root = fixture(tmp_path)
+    write_yaml(root / "environments/aws-osaka/networking/secret-provider-class.yaml", {
+        "kind": "SecretProviderClass", "metadata": {
+            "name": "labbit-db-secret-provider", "namespace": "labbit",
+        },
+    })
+    with pytest.raises(AssertionError, match="unreviewed resource"):
+        verify_official_inputs(root)
 
 
 def test_extra_gitops_secret_provider_class_is_rejected(tmp_path):
@@ -112,6 +167,13 @@ def test_synthetic_owner96_inputs_only_source_not_activation(tmp_path):
      lambda x: x["spec"]["syncPolicy"].update({"automated": {}})),
     ("environments/aws-osaka/apps/backend-values.yaml",
      lambda x: x["serviceAccount"].update({"name": "osaka-backend"})),
+    ("apps/aws-osaka/networking.yaml",
+     lambda x: x["spec"]["source"].update({"path": "unapproved-networking"})),
+    ("environments/aws-osaka/networking/virtualservice.yaml",
+     lambda x: x["spec"]["http"][0]["route"][0]["destination"].update({
+         "host": "osaka-backend.labbit.svc.cluster.local"})),
+    ("environments/aws-osaka/networking/gateway.yaml",
+     lambda x: x["spec"]["servers"][0].update({"hosts": ["*.unapproved.example"]})),
     ("environments/aws-osaka/apps/backend-values.yaml",
      lambda x: x.update({"replicaCount": 1})),
     ("environments/aws-osaka/apps/backend-values.yaml",
