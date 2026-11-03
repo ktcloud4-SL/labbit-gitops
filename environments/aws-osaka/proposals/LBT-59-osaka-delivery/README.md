@@ -1,5 +1,16 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-11-03 · Backend SA Owner 검사기 3쌍 정렬 및 CI 성공 (최신)
+
+> [!IMPORTANT]
+> **이번 코드·합성 테스트 정렬은 비배포 사전 계약 검증이다.** Owner 합의(Backend SA=`GitOps create:true,name:backend`, Infra=Pod Identity·Namespace·SPC)를 검사기 3종에 반영했다. 과거 문서에서 `Infra-SA/create:false`가 *현행 기준*으로 적힌 부분은 역사 기록이며 더 이상 적용하지 않는다. **기존 실제 후보 Values/Argo/NP/VS는 그대로 레거시 HOLD, #89 Draft·미병합·Root 미등록·G5 GO=false**.
+
+- **코드 정렬:** `tests/check_pinned_infra38_owner_contract.py`는 GitOps가 Backend SA를 생성하고 Infra Chart는 SA를 생성하지 않도록 검증, Pod Identity·Namespace·SPC 소유권은 유지. `tests/check_official_osaka_owner_intake.py`는 공식 GitOps #96 `create:true`를 수용하고 Infra SA 중복을 거부. `tests/check_owner_agreed_candidate_drift.py`는 비배포 후보의 목표 소유권을 GitOps Backend/Web 생성으로 변경.
+- **부정 회귀 유지:** 각 `test_*.py` 합성 fixture에서 잘못된 `create:false`/SA 이름/Infra 중복 생성/누락된 SPC/Worker 활성화·Argo 비인가 등록을 자동으로 통과시키지 않는다. 실제 파일의 레거시 `osaka-backend`·옛 `deploymentStrategy`·NetworkPolicy/VS는 **계속 HOLD**.
+- **검증:** 코드 6파일 최종 HEAD [`359584a1`](https://github.com/ktcloud4-SL/labbit-gitops/commit/359584a135431e75fd296b75875e5ad7548ff01b) 기준 [Repository Structure Lint](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41585585804), [LBT-59 Osaka DR inert Helm render QA](https://github.com/ktcloud4-SL/labbit-gitops/actions/runs/41585585661) **둘 다 SUCCESS**. 검증기는 owner-pinned 실제 Infra 프라이빗 체크아웃/실 AWS 런타임/신규 GitOps #96 병합을 실행하거나 증명하지 않는다.
+- **아직 다음 단계:** `handoff-candidates/`·`argocd/`·`networking/`의 구 이름·`create:false`·Chart `strategy`·NP/VS를 **원자적으로 비배포 후보 정렬**하고 관련 구 `check_infra_delivery_handoff.py`/테스트를 맞춰야 한다. 진욱님의 공식 #96 Seoul Web SHA·merge conflict와 실제 Argo/CSI/DB·G5 승인은 별도.
+- **소스 기준:** [Infra #38 `233ee3ed`](https://github.com/ktcloud4-SL/labbit-infra/pull/38), [공식 GitOps #96 `e85f0755`](https://github.com/ktcloud4-SL/labbit-gitops/pull/96), [Infra 실행 근거 JSON](https://github.com/ktcloud4-SL/labbit-infra/blob/233ee3ed3041782e370b0df67cd4780d642eb7e3/runbooks/evidence/2026-11-03-LBT-57-sa-render-publish-results.json).
+
 ## 2026-11-03 · 최종 Backend SA Owner 확정 / 최신 인수 기준
 
 > [!IMPORTANT]
