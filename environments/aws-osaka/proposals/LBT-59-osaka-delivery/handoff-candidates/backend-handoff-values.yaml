@@ -16,8 +16,8 @@ image:
   pullPolicy: IfNotPresent
   tag: sha-019ff7e
 serviceAccount:
-  create: false # Infra PR #38 helm_release owns the existing osaka-backend SA
-  name: osaka-backend
+  create: true # GitOps common-app owns labbit/backend SA; Infra owns Pod Identity/Namespace/SPC
+  name: backend
 podSecurityContext:
   runAsNonRoot: true
   seccompProfile:
@@ -40,8 +40,8 @@ resources:
     memory: 384Mi
   limits:
     memory: 512Mi
-# Pending 진욱 common-app opt-in strategy; current shared Chart ignores this value.
-deploymentStrategy:
+# Official #96 common-app supports opt-in Recreate; this value remains a nondeployed proposal.
+strategy:
   type: Recreate
 probes:
   liveness:
@@ -81,7 +81,7 @@ config:
 # Infra PR #38's bootstrap owns SecretProviderClass; this is only a nondeployed
 # candidate Pod mount, not evidence of an existing Secret or Pod Identity.
 secretFileMounts:
-  - name: osaka-db-dsn
+  - name: db-dsn-volume
     mountPath: /var/secrets/labbit
     readOnly: true
     csi:
