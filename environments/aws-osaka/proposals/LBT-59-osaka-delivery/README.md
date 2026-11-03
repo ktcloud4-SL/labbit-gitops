@@ -1,5 +1,15 @@
 # LBT-59 Osaka DR Delivery — isolated proposal (2026-10-27)
 
+## 2026-11-03 · 최종 Backend SA Owner 확정 / 최신 인수 기준
+
+> [!IMPORTANT]
+> **아래 2026-11-02 기록은 당시 스냅샷이다.** 과거 `Infra Backend SA 생성 / GitOps create:false` 협의는 **서빈 최종 회신으로 대체**되었다. 이 PR은 여전히 **Draft·Argo 미등록·비배포·G5 HOLD**이며, 기존 테스트와 레거시 후보는 아직 최신 계약으로 전환되지 않았다. CI가 과거 계약을 PASS한다고 해서 새 Owner 인수를 통과한 것은 아니다.
+
+- **확정된 소유권:** 공식 [GitOps #96](https://github.com/ktcloud4-SL/labbit-gitops/pull/96) `e85f0755`가 Backend SA `labbit/backend` 생성(`create:true,name:backend`); [Infra #38](https://github.com/ktcloud4-SL/labbit-infra/pull/38) `233ee3ed`는 Pod Identity·Namespace·SPC 소유. `osaka-backend` 구 Chart 기본값은 Terraform에 의해 override되며 비실행이지만 문서 정리 권장.
+- **공식 검증 인수:** [#38 results.json](https://github.com/ktcloud4-SL/labbit-infra/blob/233ee3ed3041782e370b0df67cd4780d642eb7e3/runbooks/evidence/2026-11-03-LBT-57-sa-render-publish-results.json) 기준 Terraform 두 root validate PASS, Mock 12+22, 공식 Helm 11 release·negative5, Python46 PASS. 실 AWS/Argo/CSI/DB 적용·G5 GO는 별개.
+- **현재 #89 후속:** 3종 `check_*owner*` 검사기와 대응 회귀·후보 Values는 **구 Infra-SA/create:false 전제**가 남아 있다. [정확한 파일별 이관 계획](handoff/owner-contract-migration-audit-20261102.md#2026-11-03-추가-인수--sa-owner-최종-합의-및-공식-qa-이전-1102-판단보다-우선)을 우선 검토해 코드·합성 Fixture·부정 테스트를 한 단위로 정렬해야 한다. 현재 오래된 검사가 정상이라고 판단되도록 예외를 만들거나 `HOLD`를 `PASS`로 미리 고치지 않는다.
+- **별도 Owner 과제:** #96의 서울 Web 이미지/Service Port 회귀 및 `mergeable:false`는 진욱님이 정리. 예산·Source/ACK Ledger·Fencing E1~E5·실 DR 승인(광근)은 별도. [LBT-59 인수 기록 #11059](https://samsunglions.atlassian.net/browse/LBT-59?focusedCommentId=11059).
+
 ## 2026-11-02 · 보안 회신 및 공식 Owner PR 신규 커밋 — 최신 인수 기준
 
 > **CURRENT / REVIEW ONLY:** 이 절은 동일 날짜의 아래 과거 시점 기록보다 최신입니다. #89는 계속 **Draft·미병합·replicaCount 0·Argo Root 미등록·비배포**입니다. 새 #96/#38이 통합 완료됐다는 뜻이 아니며, G5/G6 GO나 실제 Fencing 실증이 아닙니다. [개인 최신 이어하기 인계](https://github.com/wkfkeha784-pixel/KT-cloud-study/blob/main/프로젝트%203차/02_Labbit_Virtual_Lab/01_작업기록/1102_최신_채팅인계_이어하기.md)를 참조하세요.
