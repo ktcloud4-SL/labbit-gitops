@@ -1,8 +1,9 @@
 """LBT-59: offline source-level PR96/Infra PR38 SA/PodIdentity/SPC intake.
 
 Run with locally checked-out, owner-approved source trees.
-Expected 2026-11-02 ownership: Infra creates Backend SA and SPC;
-GitOps references preexisting Backend SA (serviceAccount.create=false).
+Confirmed 2026-11-03 ownership: GitOps creates labbit/backend SA
+(serviceAccount.create=true); Infra owns Pod Identity association,
+Namespace and SecretProviderClass. No Infra Backend SA may be created.
 Older owner PR commits remain HOLD until both source trees are updated:
   python check_pinned_infra38_owner_contract.py \
     --gitops-root /path/to/pr96 --infra-root /path/to/pr38
@@ -135,7 +136,7 @@ def check(gitops_root: Path, infra_root: Path) -> dict:
             problems.append(label)
 
     expect("gitops.backend.serviceAccount.create",
-           b.get("serviceAccount", {}).get("create"), False)
+           b.get("serviceAccount", {}).get("create"), True)
     expect("gitops.backend.serviceAccount.name",
            b.get("serviceAccount", {}).get("name"), "backend")
     for label, app, name in (
@@ -165,8 +166,8 @@ def check(gitops_root: Path, infra_root: Path) -> dict:
     if infra_defaults["namespace_bootstrap"] != "labbit":
         problems.append("infra.backend_namespace_default_mismatch")
 
-    if not kind_defined(contract, "ServiceAccount"):
-        problems.append("infra.backend_contract_missing_sa")
+    if kind_defined(contract, "ServiceAccount"):
+        problems.append("infra.backend_contract_unexpected_sa")
     if not kind_defined(contract, "SecretProviderClass"):
         problems.append("infra.backend_contract_missing_spc")
     if not all(s in bootmain for s in (
@@ -220,7 +221,8 @@ def check(gitops_root: Path, infra_root: Path) -> dict:
                    else "INPUT_CONTRACT_ONLY_NOT_G5_GO"),
         "gitops_backend_sa": b.get("serviceAccount", {}).get("name"),
         "gitops_backend_sa_create": b.get("serviceAccount", {}).get("create"),
-        "expected_backend_sa_owner": "infra-bootstrap",
+        "expected_backend_sa_owner": "gitops-common-app",
+        "infra_owner_components": ["namespace", "secret-provider-class", "pod-identity-association"],
         "infra_backend_contract_declares_sa": kind_defined(contract, "ServiceAccount"),
         "infra_sa_defaults": {
             "bootstrap": infra_defaults["bootstrap"],
