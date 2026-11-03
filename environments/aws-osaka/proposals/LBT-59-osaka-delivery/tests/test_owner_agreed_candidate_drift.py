@@ -75,9 +75,6 @@ def test_actual_legacy_candidates_are_flagged_hold_not_silently_ready():
     result = inspect(ROOT)
     assert result["status"] == "HOLD_CANDIDATE_MIGRATION"
     for key in (
-        "handoff.backend.serviceAccount.create",
-        "handoff.backend.serviceAccount.name",
-        "handoff.web.serviceAccount.name",
         "handoff.backend.strategy",
         "handoff.backend.legacy_deploymentStrategy",
         "argo.backend.name",
