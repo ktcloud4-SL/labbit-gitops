@@ -48,10 +48,10 @@ def test_candidates_remain_zero_and_unreferenced_by_argo(name):
     assert app["spec"]["source"]["targetRevision"] == "REPLACE_WITH_APPROVED_SHA"
 
 
-def test_backend_infra_owns_sa_and_csi_alias_without_real_secret():
+def test_backend_gitops_owns_sa_and_infra_owns_csi_without_real_secret():
     b = candidate("backend")
-    assert b["serviceAccount"]["name"] == "osaka-backend"
-    assert b["serviceAccount"]["create"] is False
+    assert b["serviceAccount"]["name"] == "backend"
+    assert b["serviceAccount"]["create"] is True
     assert b["env"] and {
         e["name"]: e["value"] for e in b["env"]
     }["LABBIT_DATABASE_DSN_FILE"] == "/var/secrets/labbit/db-dsn"
@@ -61,7 +61,8 @@ def test_backend_infra_owns_sa_and_csi_alias_without_real_secret():
     assert mount["csi"]["driver"] == "secrets-store.csi.k8s.io"
     assert mount["csi"]["readOnly"] is True
     assert mount["csi"]["volumeAttributes"]["secretProviderClass"] == "labbit-db-secret-provider"
-    assert b["deploymentStrategy"] == {"type": "Recreate"}
+    assert b["strategy"] == {"type": "Recreate"}
+    assert "deploymentStrategy" not in b
     assert {e["name"]: e["value"] for e in b["env"]}["LABBIT_RUNTIME_ROLES"] == "api,realtime"
     assert "worker" not in {e["name"]: e["value"] for e in b["env"]}["LABBIT_RUNTIME_ROLES"].split(",")
     assert {e["name"]: e["value"] for e in b["env"]}["LABBIT_PUBLIC_ORIGIN"] == "https://unconfigured-dr-host.invalid"
@@ -83,12 +84,12 @@ def test_infra_node_and_sidecar_resource_contract(name):
             "limits": {"memory": "512Mi"},
         }
     else:
-        assert v["serviceAccount"]["name"] == "osaka-web"
+        assert v["serviceAccount"]["name"] == "web"
         assert v["serviceAccount"]["create"] is True
 
 
 @pytest.mark.parametrize(("name", "mutation", "expected"), [
-    ("backend", "duplicate-sa", "backend.service_account_create"),
+    ("backend", "missing-sa-owner", "backend.service_account_create"),
     ("backend", "worker-on", "backend.roles"),
     ("backend", "remove-csi", "backend.csi_mount"),
     ("backend", "wrong-spc", "backend.csi_spc"),
@@ -100,8 +101,8 @@ def test_candidate_contract_detects_negative_changes(name, mutation, expected):
     b, w = deepcopy(candidate("backend")), deepcopy(candidate("web"))
     b["replicaCount"] = w["replicaCount"] = 1
     v = b if name == "backend" else w
-    if mutation == "duplicate-sa":
-        v["serviceAccount"]["create"] = True
+    if mutation == "missing-sa-owner":
+        v["serviceAccount"]["create"] = False
     elif mutation == "worker-on":
         next(e for e in v["env"] if e["name"] == "LABBIT_RUNTIME_ROLES")["value"] = "api,realtime,worker"
     elif mutation == "remove-csi":
