@@ -1,0 +1,52 @@
+name: LBT-60 DR review-only evidence QA
+
+'on':
+  pull_request:
+    branches: [main]
+    paths:
+      - 'environments/aws-osaka/proposals/LBT-60-drill-readiness/**'
+      - '.github/workflows/lbt60-drill-preflight.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lbt60-preflight-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: Check nondeployed G5 evidence template
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run no-cloud negative and positive contract tests
+        run: |
+          python -m unittest discover -s environments/aws-osaka/proposals/LBT-60-drill-readiness -p 'test_*.py' -v
+      - name: Require initial G5 template to remain HOLD (not GO)
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="environments/aws-osaka/proposals/LBT-60-drill-readiness"
+          status=0
+          python "$root/check_g5_preflight.py" "$root/g5-review-template.json" > "$RUNNER_TEMP/g5-review.json" || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "Unsafe or unexpected preflight status: $status"
+            cat "$RUNNER_TEMP/g5-review.json"
+            exit 1
+          fi
+          python - "$RUNNER_TEMP/g5-review.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert data["status"] == "HOLD", data
+          assert data["missing_paths"], "Pending G5 evidence must not be silently pre-filled"
+          for flag in ("g5_go", "g6_pass", "activation_authorized", "aws_or_drill_executed"):
+              assert data[flag] is False, flag
+          print("EXPECTED_HOLD: G5 owner evidence missing; no deployment, no cost, no GO")
+          PY

@@ -1,6 +1,6 @@
 # Local 애플리케이션 접근 보안
 
-이 문서는 2026-10-16 기준 GitOps에 선언된 Local 보안 설정과 검증 범위를 설명한다. 적용 이력은 현재 따라야 할 배포 절차와 구분한다. AWS EKS 적용 여부는 이 문서의 Local 결과로 판단하지 않는다.
+이 문서는 현재 GitOps에 선언된 Local 보안 설정과 2026-10-16 당시의 검증 이력을 구분한다. 과거 검증 결과를 이후 배포에 대한 실측으로 확대하지 않으며, AWS EKS 적용 여부도 별도로 판단한다.
 
 ## 현재 선언된 설정
 
@@ -16,7 +16,7 @@ Local에서는 Istio CNI 준비와 Baseline 단계의 허용·거부 시험을 �
 
 이후 Backend/Web NetworkPolicy 네 개를 Local Cilium에 적용하고 정상 경로와 대표 차단 경로를 확인했다. 구체적인 당시 관찰값과 한계는 [LBT-110 검증 기록](evidence/2026-10-16-LBT-110-local-networkpolicy.md)에 남긴다. 2026-10-16 14:42 KST에는 당시 GitOps revision `0c25ea8`의 Argo CD Synced/Healthy, 두 Pod의 Ready, Gateway Web 200·비인증 API 401 및 Web→Backend 직접 연결 timeout을 다시 확인했다. 이 검증을 근거로 현재 배포된 Backend/Web에 대한 LBT-110 Local 범위는 완료 조건을 충족한 것으로 판단해 2026-10-16 Jira를 완료 처리했다.
 
-현재 Local Backend의 실행 역할은 `api,realtime`이며 Preview 역할과 전용 Preview Pod는 배포되지 않았다. 따라서 Preview 검증은 LBT-110의 현재 완료 조건이 아니다. 팀에서 Preview 배포를 결정하면 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서 실제 배포 형태와 통신 경로를 확인한다.
+2026-10-16 LBT-110 검증 당시 Local Backend의 실행 역할은 `api,realtime`이었고 Preview는 검증 범위 밖이었다. 이후 2026-10-19 [PR #68](https://github.com/ktcloud4-SL/labbit-gitops/pull/68) 병합으로 Preview 역할이 추가되어 현재 [Local Backend values](../../environments/local/apps/backend-values.yaml)는 `api,realtime,preview,worker`를 선언한다. 2026-10-20 [Pod 관측 기록](https://github.com/ktcloud4-SL/labbit-app/blob/main/docs/connector/evidence/LBT-25/2026-10-20/backend-initial.json)에서도 Preview가 포함된 기존 Backend Pod 설정을 확인했다. 다만 현재 클러스터 실행 상태는 재조회하지 않았으며, Preview 활성화 후 NetworkPolicy 정상/차단 경계 검증은 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)의 미완료 범위다.
 
 새 워크로드를 추가하거나 기존 워크로드의 통신 경로를 바꿀 때는 Pod 사양의 Restricted 적합성과 실제 라벨·허용 경로를 각각 확인한다. Secret 원문은 확인 명령이나 증거에 출력하지 않는다.
 

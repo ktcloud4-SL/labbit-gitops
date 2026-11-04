@@ -11,15 +11,23 @@ Local Cilium에서 검증했으며 AWS EKS에는 적용하지 않는다. `apps/l
 
 Backend/Web는 Ingress와 Egress 양쪽에서 선택되므로, 명시한 경로 외 통신은
 기본적으로 차단된다. Namespace 전체를 선택하는 default-deny는 배포하지 않았다.
-현재 `labbit`에는 Backend/Web만 있으며, 새 Pod의 통신 경로를 확인하기 전에
-Namespace 전체를 차단하면 새 서비스가 동작하지 않을 수 있기 때문이다.
-Local Backend의 현재 설정은
-`LABBIT_RUNTIME_ROLES=api,realtime`이며 별도 Preview Pod도 없다. Preview는 앱의
-선택적 실행 역할로, 현재 배포된 Backend/Web의 LBT-110 완료 조건에 포함되지 않는다.
-팀에서 Preview 배포를 결정하면 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서
-배포 형태와 실제 통신 경로를 확인한다. 기존 Backend Pod에 역할을 추가하는 경우
-현재 정책이 그 Pod를 계속 선택하므로 새 Gateway·Connector 경로를 재검증한다.
-별도 Pod로 분리하는 경우에는 그 Pod의 라벨과 ingress/egress 정책도 검토한다.
+새 Pod의 통신 경로를 확인하기 전에 Namespace 전체를 차단하면 새 서비스가
+동작하지 않을 수 있기 때문이다.
+
+2026-10-16 LBT-110 검증 당시 Local Backend 역할은 `api,realtime`이었고
+Preview 통신은 검증 범위 밖이었다. 2026-10-19 [PR #68](https://github.com/ktcloud4-SL/labbit-gitops/pull/68)
+병합 후 현재 GitOps `main`의 Backend 설정은
+`LABBIT_RUNTIME_ROLES=api,realtime,preview,worker`다. 2026-10-20에는 기존
+Backend Pod에 Preview 역할이 포함된 설정을 [관측했다](https://github.com/ktcloud4-SL/labbit-app/blob/main/docs/connector/evidence/LBT-25/2026-10-20/backend-initial.json).
+별도 Preview Deployment는 현재 GitOps에 선언되어 있지 않다.
+
+기존 Backend Pod에서 Preview를 함께 실행하면 현재 NetworkPolicy가 같은 라벨의
+Pod를 계속 선택하며, Preview Origin의 Istio VirtualService도 Backend 8080으로
+라우팅하도록 선언돼 있다. 그러나 선언과 과거 Pod 관측만으로 Preview의 실제
+정상 통신이나 비인가 통신 차단을 검증했다고 볼 수 없다. 현재 클러스터 상태와
+Gateway·Connector 경로의 허용/차단은 [LBT-180](https://samsunglions.atlassian.net/browse/LBT-180)에서
+확인한다. 나중에 Preview를 별도 Pod로 분리하면 새 라벨 및 ingress/egress 정책을
+다시 검토한다.
 
 이 정책은 다른 `labbit` Pod를 선택하지 않는다. DNS·Istiod·PostgreSQL·Alloy 및
 Gateway/Prometheus의 Namespace/Pod 라벨은 2026-10-16 Local 클러스터에서 확인했다.
@@ -36,9 +44,9 @@ kubectl -n observability get pod -l app.kubernetes.io/name=prometheus
 # Gateway Service IP/URL은 현재 환경에서 조회해서 사용한다.
 kubectl -n istio-system get svc istio-ingressgateway
 curl -sS -o /dev/null -w '%{http_code}\n' \
-  -H 'Host: labbit.jinwook.store' http://<gateway-cluster-ip>/
+  -H 'Host: jinwook.store' http://<gateway-cluster-ip>/
 curl -sS -o /dev/null -w '%{http_code}\n' \
-  -H 'Host: labbit.jinwook.store' http://<gateway-cluster-ip>/api/v1/me
+  -H 'Host: jinwook.store' http://<gateway-cluster-ip>/api/v1/me
 
 # 허용하지 않은 web → backend 연결은 timeout이어야 한다.
 kubectl -n labbit exec deploy/web -c common-app -- \

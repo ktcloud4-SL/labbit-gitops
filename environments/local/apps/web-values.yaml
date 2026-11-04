@@ -7,7 +7,7 @@ image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
   # 비루트 Web 이미지의 게시된 tag와 digest를 함께 고정한다.
-  tag: "sha-5a8dd06"
+  tag: "sha-4d74a4a"
 serviceAccount:
   create: true
   name: "web"
