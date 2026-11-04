@@ -1,0 +1,59 @@
+# Web (Frontend Next.js) AWS Osaka DR Values
+# DR 안전 원칙: 평시 대기(replica 0)
+replicaCount: 0
+
+nodeSelector:
+  labbit.io/node-role: service
+
+affinity: {}
+
+image:
+  repository: ghcr.io/ktcloud4-sl/web
+  pullPolicy: IfNotPresent
+  tag: "sha-8809ea7"
+
+serviceAccount:
+  create: true
+  name: "web"
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsUser: 101
+  runAsGroup: 101
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    path: /healthz
+    port: 8080
+    initialDelaySeconds: 3
+    periodSeconds: 5
+
+imagePullSecrets:
+  - name: ghcr-secret

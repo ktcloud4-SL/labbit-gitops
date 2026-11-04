@@ -1,0 +1,47 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: labbit-virtualservice
+  namespace: istio-system
+spec:
+  hosts:
+    - "labbit.jinnythecloud.cloud"
+  gateways:
+    - labbit-gateway
+  http:
+    - name: backend-api
+      match:
+        - uri:
+            prefix: /api/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: backend-connector
+      match:
+        - uri:
+            prefix: /connector/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: backend-realtime
+      match:
+        - uri:
+            prefix: /realtime/v1
+      route:
+        - destination:
+            host: backend.labbit.svc.cluster.local
+            port:
+              number: 8080
+    - name: frontend-web
+      match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: web.labbit.svc.cluster.local
+            port:
+              number: 8080
