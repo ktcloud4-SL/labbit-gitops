@@ -1,9 +1,7 @@
 # Web (Frontend SPA) AWS Seoul Values
 replicaCount: 2
-
 nodeSelector:
   labbit.io/node-role: service
-
 affinity:
   podAntiAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:
@@ -13,21 +11,17 @@ affinity:
             matchLabels:
               app.kubernetes.io/instance: web
           topologyKey: "kubernetes.io/hostname"
-
 image:
   repository: ghcr.io/ktcloud4-sl/web
   pullPolicy: IfNotPresent
-  tag: "sha-5a8dd06"
-
+  tag: "sha-fd1933c"
 serviceAccount:
   create: true
   name: "web"
-
 podSecurityContext:
   runAsNonRoot: true
   seccompProfile:
     type: RuntimeDefault
-
 securityContext:
   runAsUser: 101
   runAsGroup: 101
@@ -35,19 +29,16 @@ securityContext:
   capabilities:
     drop:
       - ALL
-
 service:
   type: ClusterIP
   port: 8080
   targetPort: 8080
-
 resources:
   requests:
     cpu: 50m
     memory: 64Mi
   limits:
     memory: 128Mi
-    
 probes:
   liveness:
     enabled: true
@@ -61,13 +52,10 @@ probes:
     port: 8080
     initialDelaySeconds: 3
     periodSeconds: 5
-
 config:
   enabled: false
   mountPath: /etc/config
   data: {}
-
 secretFileMounts: []
-
 imagePullSecrets:
   - name: ghcr-secret
