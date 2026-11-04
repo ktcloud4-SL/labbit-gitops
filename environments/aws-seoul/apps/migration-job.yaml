@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: ghcr.io/ktcloud4-sl/backend:sha-a27714e
+          image: ghcr.io/ktcloud4-sl/backend:sha-44e187c
           imagePullPolicy: IfNotPresent
           command: ["/app/labbit-migrate", "up"]
           securityContext:
