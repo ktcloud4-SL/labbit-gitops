@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -32,6 +33,54 @@ def parse_single(path: Path) -> dict:
     )
     return docs[0]
 
+
+
+def verify_official_product_images(owner: Path) -> None:
+    """Ensure the pinned G5 candidate has one source-level Product revision.
+
+    This compares declared tags, NOT image digests, GHCR availability, live
+    Pod images, DB schema compatibility, or an approved Product freeze.
+    A deliberate region-specific revision requires an explicit new review.
+    """
+    image_refs = {}
+    for name in OWNER_COMPONENTS:
+        expected_repo = f"ghcr.io/ktcloud4-sl/{name}"
+        for region in ("aws-seoul", "aws-osaka"):
+            path = owner / f"environments/{region}/apps/{name}-values.yaml"
+            values = parse_single(path)
+            image = values.get("image")
+            assert isinstance(image, dict), f"{region}/{name}: image missing"
+            assert image.get("repository") == expected_repo, (
+                f"{region}/{name}: unexpected image repository"
+            )
+            tag = image.get("tag")
+            assert isinstance(tag, str) and re.fullmatch(r"sha-[0-9a-f]{7,40}", tag), (
+                f"{region}/{name}: tag must be a pinned SHA-like revision"
+            )
+            image_refs[(region, name)] = f"{expected_repo}:{tag}"
+        assert image_refs[("aws-seoul", name)] == image_refs[("aws-osaka", name)], (
+            f"{name}: Seoul/Osaka Product image revision drift"
+        )
+
+    migration = parse_single(
+        owner / "environments/aws-seoul/apps/migration-job.yaml"
+    )
+    assert migration.get("apiVersion") == "batch/v1"
+    assert migration.get("kind") == "Job"
+    assert migration.get("metadata", {}).get("name") == "labbit-db-migration"
+    assert migration.get("metadata", {}).get("namespace") == "labbit"
+    pod = migration.get("spec", {}).get("template", {}).get("spec", {})
+    assert pod.get("serviceAccountName") == "backend", (
+        "Migration Job service account drift"
+    )
+    containers = pod.get("containers")
+    assert isinstance(containers, list) and len(containers) == 1, (
+        "Migration Job containers changed"
+    )
+    assert containers[0].get("name") == "migrate"
+    assert containers[0].get("image") == image_refs[("aws-seoul", "backend")], (
+        "Migration Job must use the selected Seoul Backend image"
+    )
 
 def verify_official_networking(owner: Path) -> None:
     """Check the actual #96 networking child Application, Gateway and VS.
@@ -232,6 +281,7 @@ def verify_official_inputs(owner: Path) -> None:
     assert not spc.exists() and not spc.is_symlink(), (
         "duplicate GitOps SecretProviderClass is forbidden: Infra owns SPC"
     )
+    verify_official_product_images(owner)
     verify_official_networking(owner)
 
 

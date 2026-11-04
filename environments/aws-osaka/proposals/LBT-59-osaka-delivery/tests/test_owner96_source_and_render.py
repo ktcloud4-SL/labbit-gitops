@@ -82,7 +82,20 @@ def fixture(tmp_path):
                  "value": "/var/secrets/labbit/db-dsn"},
                 {"name": "OTEL_TRACES_EXPORTER", "value": "none"},
             ]
+        values["image"] = {"repository": f"ghcr.io/ktcloud4-sl/{name}",
+                           "tag": "sha-1234567"}
         write_yaml(root / f"environments/aws-osaka/apps/{name}-values.yaml", values)
+        write_yaml(root / f"environments/aws-seoul/apps/{name}-values.yaml", values)
+    write_yaml(root / "environments/aws-seoul/apps/migration-job.yaml", {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "metadata": {"name": "labbit-db-migration", "namespace": "labbit"},
+        "spec": {"template": {"spec": {
+            "serviceAccountName": "backend",
+            "containers": [{"name": "migrate",
+                            "image": "ghcr.io/ktcloud4-sl/backend:sha-1234567"}],
+        }}},
+    })
     # Latest official #96 has no GitOps SecretProviderClass; Infra owns it.
     write_yaml(root / "apps/aws-osaka/networking.yaml", {
         "apiVersion": "argoproj.io/v1alpha1",
@@ -444,3 +457,36 @@ def test_official_render_drift_rejected(tmp_path, drift):
     write_render(w, web)
     with pytest.raises(AssertionError):
         verify_official_render(root, b, w)
+
+
+
+@pytest.mark.parametrize("case", [
+    "osaka_backend_stale", "seoul_backend_stale",
+    "osaka_web_stale", "seoul_web_stale",
+    "migration_stale", "osaka_backend_repo_drift",
+    "seoul_web_tag_unpinned", "migration_sa_drift",
+])
+def test_product_image_or_migration_revision_drift_is_rejected(tmp_path, case):
+    """Synthetic mutations must fail before anyone treats G5 product as frozen."""
+    root = fixture(tmp_path)
+    if case == "migration_stale" or case == "migration_sa_drift":
+        path = root / "environments/aws-seoul/apps/migration-job.yaml"
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        pod = doc["spec"]["template"]["spec"]
+        if case == "migration_stale":
+            pod["containers"][0]["image"] = "ghcr.io/ktcloud4-sl/backend:sha-7654321"
+        else:
+            pod["serviceAccountName"] = "osaka-backend"
+    else:
+        region, component = case.split("_", 2)[:2]
+        path = root / f"environments/aws-{region}/apps/{component}-values.yaml"
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if case == "osaka_backend_repo_drift":
+            doc["image"]["repository"] = "ghcr.io/unreviewed/backend"
+        elif case == "seoul_web_tag_unpinned":
+            doc["image"]["tag"] = "latest"
+        else:
+            doc["image"]["tag"] = "sha-7654321"
+    write_yaml(path, doc)
+    with pytest.raises(AssertionError):
+        verify_official_inputs(root)
