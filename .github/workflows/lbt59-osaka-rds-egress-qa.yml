@@ -1,0 +1,37 @@
+name: LBT-59 Osaka RDS egress offline contract QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lbt59-osaka-rds-egress-qa.yml'
+      - 'environments/aws-osaka/proposals/LBT-59-osaka-delivery/handoff-candidates/owner-aligned/networkpolicy-owner-aligned.yaml'
+      - 'environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/verify_owner_aligned_render.py'
+      - 'environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/test_owner_aligned_render.py'
+      - 'environments/aws-osaka/proposals/LBT-59-osaka-delivery/handoff/20261105-juhee-osaka-rds5432-security-approval.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lbt59-rds-offline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-rds-policy:
+    name: Static owner-aligned Osaka Backend Egress contract (NO CLUSTER)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install static test libraries (no AWS or Kubernetes credentials)
+        run: python -m pip install --disable-pip-version-check pytest PyYAML
+      - name: Verify exact security owner RDS/DNS/Istiod policy, Helm labels and negative mutations
+        run: |
+          python -m pytest -q \
+            environments/aws-osaka/proposals/LBT-59-osaka-delivery/tests/test_owner_aligned_render.py
+      - name: Report evidence boundary
+        run: |
+          echo 'OFFLINE_CONTRACT_ONLY: no kubectl apply, AWS API, Argo Sync, CNI enforcement, DB access, or G5 approval'
