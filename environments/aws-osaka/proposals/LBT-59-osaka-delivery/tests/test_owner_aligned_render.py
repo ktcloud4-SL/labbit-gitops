@@ -45,13 +45,21 @@ def inputs():
     ]
 
 
-def test_aligned_candidate_matches_baseline_except_release_names():
+def test_aligned_candidate_matches_legacy_plus_exact_owner_approved_rds_egress():
     verify_handoff(*inputs())
 
 
 @pytest.mark.parametrize("mutation", [
     "policy_unmatched",
     "policy_world_egress",
+    "rds_missing",
+    "rds_wrong_cidr",
+    "rds_world",
+    "rds_wrong_port",
+    "rds_udp",
+    "rds_rule_to_web",
+    "dns_any_namespace",
+    "istiod_missing",
     "api_to_web",
     "catchall_first",
     "control_post",
@@ -66,6 +74,22 @@ def test_owner_aligned_candidate_rejects_drift(mutation):
         args[0][0]["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/instance"] = "osaka-backend"
     elif mutation == "policy_world_egress":
         args[0][2]["spec"]["egress"] = [{"to": [{"ipBlock": {"cidr": "0.0.0.0/0"}}]}]
+    elif mutation == "rds_missing":
+        args[0][2]["spec"]["egress"].pop()
+    elif mutation == "rds_wrong_cidr":
+        args[0][2]["spec"]["egress"][2]["to"][1]["ipBlock"]["cidr"] = "10.20.202.0/24"
+    elif mutation == "rds_world":
+        args[0][2]["spec"]["egress"][2]["to"][0]["ipBlock"]["cidr"] = "0.0.0.0/0"
+    elif mutation == "rds_wrong_port":
+        args[0][2]["spec"]["egress"][2]["ports"][0]["port"] = 5433
+    elif mutation == "rds_udp":
+        args[0][2]["spec"]["egress"][2]["ports"][0]["protocol"] = "UDP"
+    elif mutation == "rds_rule_to_web":
+        args[0][3]["spec"]["egress"].append(args[0][2]["spec"]["egress"].pop())
+    elif mutation == "dns_any_namespace":
+        args[0][2]["spec"]["egress"][0]["to"][0]["namespaceSelector"] = {}
+    elif mutation == "istiod_missing":
+        args[0][2]["spec"]["egress"].pop(1)
     elif mutation == "api_to_web":
         args[1]["spec"]["http"][0]["route"][0]["destination"]["host"] = (
             "web.labbit.svc.cluster.local")
