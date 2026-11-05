@@ -48,6 +48,19 @@ def normalize_old_policy(old: list[dict]) -> list[dict]:
         assert old_instance in ("osaka-backend", "osaka-web")
         assert labels["app.kubernetes.io/name"] == "common-app"
         labels["app.kubernetes.io/instance"] = old_instance.removeprefix("osaka-")
+    # Security owner approved only these two Osaka RDS subnet destinations on
+    # 2026-11-05. Preserve every pre-existing DNS/Istiod/Ingress/Web rule and
+    # reject all other changes to this owner-aligned offline snapshot.
+    backend_egress = [p for p in expected
+                      if p["metadata"]["name"] == "osaka-backend-egress"]
+    assert len(backend_egress) == 1
+    backend_egress[0]["spec"]["egress"].append({
+        "to": [
+            {"ipBlock": {"cidr": "10.20.200.0/24"}},
+            {"ipBlock": {"cidr": "10.20.201.0/24"}},
+        ],
+        "ports": [{"protocol": "TCP", "port": 5432}],
+    })
     return expected
 
 
@@ -66,7 +79,7 @@ def verify_handoff(policy: list[dict], business: dict, control: dict,
                    rendered_backend: list[dict], rendered_web: list[dict]) -> None:
     assert len(policy) == len(old_policy) == 4
     assert policy == normalize_old_policy(old_policy), (
-        "owner-aligned policy differs from reviewed old baseline outside Pod Release.Name"
+        "owner-aligned policy differs from approved labels + two Osaka RDS /24 subnets"
     )
     assert business == normalize_old_route(old_business), (
         "owner-aligned business route changes behavior beyond destination Service names"
