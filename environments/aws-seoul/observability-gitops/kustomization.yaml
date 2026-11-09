@@ -1,0 +1,121 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - ../observability-prerequisites
+  - grafana-secret-provider.yaml
+  - ../observability-applications
+patches:
+  - target:
+      kind: StorageClass
+      name: gp3
+    patch: |-
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-wave
+        value: "-20"
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: Prune=false,Delete=false
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-.*
+    patch: |-
+      - op: replace
+        path: /spec/sources/1/repoURL
+        value: git@github.com:ktcloud4-SL/labbit-gitops.git
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/compare-options: ServerSideDiff=true
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+      - op: add
+        path: /spec/syncPolicy/automated
+        value:
+          selfHeal: true
+          prune: false
+      - op: add
+        path: /spec/syncPolicy/retry
+        value:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  - target:
+      group: argoproj.io
+      version: v1alpha1
+      kind: Application
+      name: platform-seoul-kube-prometheus-stack
+    patch: |-
+      - op: replace
+        path: /spec/sources/2/repoURL
+        value: git@github.com:ktcloud4-SL/labbit-gitops.git
+      - op: replace
+        path: /spec/sources/2/path
+        value: environments/aws-seoul/observability-dashboards
+      - op: add
+        path: /spec/sources/0/helm/valuesObject
+        value:
+          grafana:
+            admin:
+              existingSecret: ""
+            env:
+              AWS_EC2_METADATA_DISABLED: "true"
+              GF_SECURITY_ADMIN_USER: admin
+              GF_SECURITY_ADMIN_PASSWORD: $__file{/etc/grafana/admin/admin-password}
+            extraVolumes:
+              - name: grafana-admin
+                csi:
+                  driver: secrets-store.csi.k8s.io
+                  readOnly: true
+                  volumeAttributes:
+                    secretProviderClass: grafana-admin
+            extraVolumeMounts:
+              - name: grafana-admin
+                mountPath: /etc/grafana/admin
+                readOnly: true
+            sidecar:
+              dashboards:
+                skipReload: true
+                initDashboards: true
+              datasources:
+                skipReload: true
+                initDatasources: true
+            grafana.ini:
+              server:
+                domain: grafana.jinnythecloud.cloud
+                root_url: https://grafana.jinnythecloud.cloud/
+              security:
+                cookie_secure: true
+              users:
+                allow_sign_up: false
+              auth.anonymous:
+                enabled: false
+          kube-state-metrics:
+            nodeSelector:
+              labbit.io/node-role: service
+            affinity:
+              podAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: prometheus-node-exporter
+                    topologyKey: kubernetes.io/hostname
+          prometheusOperator:
+            nodeSelector:
+              labbit.io/node-role: platform
+            strategy:
+              type: Recreate
+            affinity:
+              podAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: prometheus-node-exporter
+                    topologyKey: kubernetes.io/hostname
+            admissionWebhooks:
+              patch:
+                nodeSelector:
+                  labbit.io/node-role: service

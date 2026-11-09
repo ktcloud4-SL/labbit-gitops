@@ -1,0 +1,46 @@
+# Seoul 관측 스택 자동 등록·복구
+
+LBT-51. 서울 Root의 두 번째 source에서 이 Kustomization을 읽는다.
+기존 `observability-bootstrap`/`observability-grafana`/`observability-restore`는 당시 수동 복구 이력으로 보존하며 자동 경로에서 사용하지 않는다.
+
+## 자동 적용 범위
+
+- `observability` Namespace와 표준 EBS CSI `gp3` StorageClass(Delete/WFFC/암호화).
+- Grafana SecretProviderClass: Secrets Manager `labbit/seoul/grafana-admin`의 JSON `admin-password`를 CSI 파일로만 마운트. Kubernetes Secret 동기화 없음.
+- 기존 이름의 관측 Application 4개를 SSH repo/main으로 등록, 자동 Sync·selfHeal·실패 재시도 활성화. 차트 버전은 기존 고정값 유지.
+- Grafana/Prometheus·Alertmanager·Loki·Tempo·Alloy 및 기존 공통 Application/RDS 대시보드. Grafana 익명/자율가입 차단, HTTPS root URL 유지.
+- Prometheus Operator는 Platform, kube-state-metrics와 admission hook은 Service 노드로 분산. Prometheus/Alertmanager/Grafana/Loki/Tempo/Alloy와 node-exporter 수집 범위는 유지.
+- 관측 child Application은 자동 prune을 끄고 cascade finalizer를 추가하지 않는다. Namespace/StorageClass/child에는 Prune=false·Delete=false. Root에서 경로를 제거해도 데이터성 리소스가 자동 정리되지 않으므로 의도적 종료는 별도 exact 대상 점검 필요.
+- Backend ServiceMonitor는 Prometheus CRD가 늦게 생기는 초기 환경을 위해 SkipDryRunOnMissingResource와 sync 재시도를 사용한다. Backend 이미지/replica/env는 변경하지 않는다.
+
+## 최초 연결 — 순서 중요
+
+1. Infra의 **보존용** `seoul/00-observability-secrets` root를 검토·apply하고 최초 1회 승인된 Grafana 비밀번호를 숨김 입력한다. 해당 Secret/state는 EKS teardown과 분리 보존한다.
+2. Infra `03-data`의 Grafana 전용 secret-read IAM attachment를 적용한다. 기존 SA `observability/kube-prometheus-stack-grafana`·Pod Identity association을 사용한다.
+3. EBS CSI/Pod Identity agent/Secrets Store CSI/ASCP가 설치됐는지 확인한다. 기존 gp3가 있으면 관리 주체를 확인한 뒤 단일 Owner로 인수하고 덮어쓰지 않는다.
+4. 신규 배치의 노드 슬롯·CPU/메모리를 확인한다. 11/09 점검 당시 관측노드9/17·Platform10/11 및9/11로, 관측 9개를 그대로 추가하면 한 슬롯 부족. node-exporter DaemonSet이 각 노드에 1개씩 추가되는 것도 반영한다. Operator 1개는 Platform, ksm 1개와 admission hook은 Service에 배치한다. Operator/ksm은 node-exporter와 같은 노드의 필수 Pod affinity로 DaemonSet 슬롯을 선점하지 않으며, Operator는 Recreate로 업데이트한다. 예상 상시 관측노드16/17, Platform 합계22/22, Service 합계20/22이며 초기 hook 1개는 Service에 추가 가능하다. 실제 스케줄링·surge 여유는 배포 때 재검증한다.
+5. 두 PR을 병합한 후 **기존 live Root도 한 번 갱신**한다: 승인된 Seoul kubeconfig로 `kubectl apply -f bootstrap/root-app-aws-seoul.yaml`. Root YAML은 자기 자신을 감시하지 않으므로 bootstrap 파일 merge만으로 기존 Root spec이 바뀌지는 않는다. 새 클러스터도 같은 bootstrap 파일을 등록해야 한다.
+6. Root가 child 등록 → child 자동 Sync → Ready/PVC Bound/Target UP/실제 로그·Trace·S3 쓰기/Grafana 로그인까지 확인한다. 본 PR의 오프라인 PASS를 실배포 PASS로 표시하지 않는다.
+
+Root sync-wave는 Namespace/SC/SPC의 제출 순서다. Application health 전파 사용자 정의가 없으므로 child 전체 Ready를 보장하는 cross-Application health gate로 설명하지 않는다. CRD 준비나 AWS IAM 전파가 재시도 한도를 넘으면 원인 해소 후 해당 Application을 재동기화한다.
+
+## Grafana 인증과 변경
+
+- 공용 사용자명 `admin`은 비밀값이 아니다. 비밀번호는 CSI `/etc/grafana/admin/admin-password`만 읽는다.
+- 현재 고정 차트의 Grafana distroless 이미지에는 `GF_SECURITY_ADMIN_PASSWORD__FILE`을 사용할 수 없어, Grafana 기본 file provider 표현식 `GF_SECURITY_ADMIN_PASSWORD=$__file{...}`를 사용한다. env에는 파일 참조만 들어가며 실제 비밀번호는 들어가지 않는다.
+- 관리자 자격증명을 sidecar의 reload API에 전달하지 않는다. dashboard/datasource는 initContainer로 최초 파일을 준비하고 인증 reload를 끈다. 대시보드는 Grafana 파일 provider가 감시하며 datasource 구성 변경 시 Grafana rollout/재시작 후 검증한다.
+- 새 PVC/DB에서는 같은 보존 Secret으로 초기화된다. 기존 PVC/DB의 관리자 비밀번호 변경은 Secret 수정만으로 자동 반영되지 않으므로 별도 rotation/reset 절차가 필요하다.
+- Secret/버전·IAM이 준비되지 않으면 마운트가 실패하며 임시 비밀번호나 Node IAM으로 우회하지 않는다.
+
+## 포함하지 않는 것
+
+기존 공유 ALB의 Grafana source-IP allowlist, Route53·VirtualService, Discord webhook, DR 측정/Autoscaling은 이 PR에서 자동 변경하지 않는다. 외부 접근 경계는 `../observability-grafana/README.md`를 따른다. Loki/Tempo 보존 기간과 비용 정책도 그대로다.
+
+## 검증 / 복구
+
+- `kubectl kustomize environments/aws-seoul/observability-gitops`
+- `LABBIT_KPS_CHART=<91.8.0 chart directory> python -m unittest discover -s platform/02-observability/tests -p test_aws_gitops_bootstrap.py -v`
+- 기존 수동 overlay 회귀 2개와 실제 pinned Helm 렌더를 검사. AWS 호출·Secret 조회·배포는 하지 않는다.
+- 중지할 때 child들의 automated 정책부터 해제하고 Root를 되돌린다. Root만 되돌려도 보존 child가 계속 main을 self-heal할 수 있다. PVC/Secret/StorageClass/CRD를 롤백 명목으로 삭제하지 않는다.
+
+공식 참고: [Argo 자동 동기화](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/), [Sync waves](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/), [AWS ASCP](https://docs.aws.amazon.com/secretsmanager/latest/userguide/ascp-examples.html), [Grafana file provider](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#file-provider).

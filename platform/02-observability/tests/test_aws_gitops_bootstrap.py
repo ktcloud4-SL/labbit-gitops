@@ -1,0 +1,130 @@
+"""Render the actual root/overlay and chart; no cloud or credential access."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+AWS = ROOT / "environments/aws-seoul"
+REPOSITORY = "git@github.com:ktcloud4-SL/labbit-gitops.git"
+
+
+class KubernetesLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    """Kubernetes YAML treats the CRD enum value = as a scalar string."""
+
+
+KubernetesLoader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: loader.construct_scalar(node))
+
+
+def render():
+    return list(yaml.safe_load_all(subprocess.check_output(
+        ["kubectl", "kustomize", str(AWS / "observability-gitops")], text=True)))
+
+
+class GitOpsBootstrap(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.resources = render()
+        cls.apps = [x for x in cls.resources if x["kind"] == "Application"]
+        cls.kps = next(x for x in cls.apps if x["metadata"]["name"].endswith("kube-prometheus-stack"))
+
+    def test_seoul_root_registers_the_new_overlay_without_changing_product_source(self):
+        root = yaml.safe_load((ROOT / "bootstrap/root-app-aws-seoul.yaml").read_text())
+        self.assertEqual([s["path"] for s in root["spec"]["sources"]],
+                         ["apps/aws-seoul", "environments/aws-seoul/observability-gitops"])
+        self.assertTrue(root["spec"]["syncPolicy"]["automated"]["selfHeal"])
+
+    def test_all_four_children_reconcile_main_using_registered_ssh_credentials(self):
+        self.assertEqual(len(self.apps), 4)
+        for app in self.apps:
+            for source in app["spec"]["sources"][1:]:
+                self.assertEqual(source["repoURL"], REPOSITORY)
+                self.assertEqual(source["targetRevision"], "main")
+            self.assertEqual(app["spec"]["syncPolicy"]["automated"], {"selfHeal": True, "prune": False})
+            self.assertEqual(app["spec"]["syncPolicy"]["retry"]["limit"], 5)
+            self.assertNotIn("finalizers", app["metadata"])
+            self.assertIn("ServerSideDiff=true", app["metadata"]["annotations"]["argocd.argoproj.io/compare-options"])
+
+    def test_namespace_and_storage_exist_before_children_and_are_not_auto_deleted(self):
+        for kind in ["Namespace", "StorageClass"]:
+            resource = next(x for x in self.resources if x["kind"] == kind)
+            annotations = resource["metadata"]["annotations"]
+            self.assertLess(int(annotations["argocd.argoproj.io/sync-wave"]), -10)
+            self.assertIn("Delete=false", annotations["argocd.argoproj.io/sync-options"])
+            self.assertIn("Prune=false", annotations["argocd.argoproj.io/sync-options"])
+        sc = next(x for x in self.resources if x["kind"] == "StorageClass")
+        self.assertEqual((sc["provisioner"], sc["reclaimPolicy"], sc["volumeBindingMode"]),
+                         ("ebs.csi.aws.com", "Delete", "WaitForFirstConsumer"))
+
+    def test_secret_is_pod_identity_file_only_without_kubernetes_secret_replication(self):
+        self.assertNotIn("Secret", [x["kind"] for x in self.resources])
+        spc = next(x for x in self.resources if x["kind"] == "SecretProviderClass")
+        self.assertNotIn("secretObjects", spc["spec"])
+        self.assertEqual(spc["spec"]["parameters"]["usePodIdentity"], "true")
+        objects = yaml.safe_load(spc["spec"]["parameters"]["objects"])
+        self.assertEqual(objects[0]["objectName"], "labbit/seoul/grafana-admin")
+        self.assertEqual(objects[0]["jmesPath"][0]["path"], '\"admin-password\"')
+        grafana = self.kps["spec"]["sources"][0]["helm"]["valuesObject"]["grafana"]
+        self.assertEqual(grafana["admin"]["existingSecret"], "")
+        self.assertEqual(grafana["env"]["GF_SECURITY_ADMIN_PASSWORD"], "$__file{/etc/grafana/admin/admin-password}")
+        self.assertNotIn("GF_SECURITY_ADMIN_PASSWORD__FILE", grafana["env"])
+        self.assertTrue(grafana["extraVolumeMounts"][0]["readOnly"])
+
+    def test_control_pods_free_observability_slots_and_do_not_disable_collectors(self):
+        values = self.kps["spec"]["sources"][0]["helm"]["valuesObject"]
+        self.assertEqual(values["kube-state-metrics"]["nodeSelector"], {"labbit.io/node-role": "service"})
+        self.assertEqual(values["prometheusOperator"]["nodeSelector"], {"labbit.io/node-role": "platform"})
+        self.assertEqual(values["prometheusOperator"]["strategy"], {"type": "Recreate"})
+        self.assertEqual(values["prometheusOperator"]["admissionWebhooks"]["patch"]["nodeSelector"], {"labbit.io/node-role": "service"})
+        self.assertNotIn("prometheus-node-exporter", values)
+        self.assertNotIn("prometheus", values)
+
+    def test_no_ingress_or_wide_external_access_is_implicitly_added(self):
+        self.assertFalse({"Ingress", "Gateway", "VirtualService", "NetworkPolicy"} & {x["kind"] for x in self.resources})
+
+    def test_backend_can_retry_until_monitoring_crds_exist(self):
+        backend = yaml.safe_load((ROOT / "apps/aws-seoul/backend.yaml").read_text())
+        self.assertIn("SkipDryRunOnMissingResource=true", backend["spec"]["syncPolicy"]["syncOptions"])
+        self.assertEqual(backend["spec"]["syncPolicy"]["retry"]["limit"], 5)
+
+    def test_real_helm_grafana_has_no_dangling_bootstrap_secret_reference(self):
+        chart = os.environ.get("LABBIT_KPS_CHART")
+        if not chart:
+            self.fail("LABBIT_KPS_CHART must point to the pinned kube-prometheus-stack 91.8.0 chart")
+        with tempfile.TemporaryDirectory() as directory:
+            overrides = Path(directory) / "override.yaml"
+            overrides.write_text(yaml.safe_dump(self.kps["spec"]["sources"][0]["helm"]["valuesObject"]))
+            output = subprocess.check_output([
+                "helm", "template", "kube-prometheus-stack", chart, "--namespace", "observability",
+                "--kube-version", "1.36.0", "--include-crds", "-f",
+                str(AWS / "platform/kube-prometheus-stack-values.yaml"), "-f", str(overrides),
+            ], text=True, timeout=60)
+            docs = list(yaml.load_all(output, Loader=KubernetesLoader))
+        deployment = next(x for x in docs if x and x.get("kind") == "Deployment" and
+                          x["metadata"]["name"] == "kube-prometheus-stack-grafana")
+        pod = deployment["spec"]["template"]["spec"]
+        self.assertEqual(pod["serviceAccountName"], "kube-prometheus-stack-grafana")
+        self.assertEqual(next(v for v in pod["volumes"] if v["name"] == "grafana-admin")["csi"]["volumeAttributes"]["secretProviderClass"], "grafana-admin")
+        for container in pod["containers"] + pod.get("initContainers", []):
+            for env in container.get("env", []):
+                self.assertNotIn("secretKeyRef", env.get("valueFrom", {}), container["name"])
+        self.assertFalse(any(x and x.get("kind") == "Secret" and
+                            x["metadata"]["name"] == "kube-prometheus-stack-grafana" for x in docs))
+        self.assertGreater(len([x for x in docs if x and x.get("kind") == "CustomResourceDefinition"]), 0)
+        for suffix in ["operator", "kube-state-metrics"]:
+            workload = next(x for x in docs if x and x.get("kind") == "Deployment" and x["metadata"]["name"].endswith(suffix))
+            role = "platform" if suffix == "operator" else "service"
+            pod_spec = workload["spec"]["template"]["spec"]
+            self.assertEqual(pod_spec["nodeSelector"], {"labbit.io/node-role": role})
+            affinity = pod_spec["affinity"]["podAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"][0]
+            exporter = next(x for x in docs if x and x.get("kind") == "DaemonSet" and x["metadata"]["name"].endswith("prometheus-node-exporter"))
+            labels = exporter["spec"]["template"]["metadata"]["labels"]
+            self.assertTrue(all(labels.get(k) == v for k, v in affinity["labelSelector"]["matchLabels"].items()))
+            self.assertEqual(affinity["topologyKey"], "kubernetes.io/hostname")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,4 +1,4 @@
-# Review candidate only: not registered by any root/Application.
+# Managed by the Seoul observability-gitops root source after one-time bootstrap.
 # Confirm a single StorageClass owner before applying this cluster-scoped object.
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
