@@ -1,0 +1,18 @@
+# Public ALB source-IP policy is owned by Infra 02-cluster; internal Istio route is GitOps-owned.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: grafana-observability
+  namespace: istio-system
+spec:
+  gateways:
+    - labbit-gateway
+  hosts:
+    - grafana.jinnythecloud.cloud
+  http:
+    - name: grafana
+      route:
+        - destination:
+            host: kube-prometheus-stack-grafana.observability.svc.cluster.local
+            port:
+              number: 80

@@ -34,7 +34,7 @@ Root sync-wave는 Namespace/SC/SPC의 제출 순서다. Application health 전�
 
 ## 포함하지 않는 것
 
-기존 공유 ALB의 Grafana source-IP allowlist, Route53·VirtualService, Discord webhook, DR 측정/Autoscaling은 이 PR에서 자동 변경하지 않는다. 외부 접근 경계는 `../observability-grafana/README.md`를 따른다. Loki/Tempo 보존 기간과 비용 정책도 그대로다.
+Grafana VirtualService는 이 자동 경로가 관리한다. 공유 ALB의 Grafana source-IP allowlist는 Infra02-cluster 단일 Owner가 보존 SSM을 읽어 관리하며 먼저 적용한다. Route53 레코드는 기존 ALB를 가리키는지 확인한다. Discord webhook, DR 측정/Autoscaling은 이 경로에서 변경하지 않는다. 외부 접근 경계는 `../observability-grafana/README.md`를 따른다. Loki/Tempo 보존 기간과 비용 정책도 그대로다.
 
 ## 검증 / 복구
 
