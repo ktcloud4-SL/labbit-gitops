@@ -31,7 +31,7 @@ class RestoreOverlay(unittest.TestCase):
                 source["targetRevision"] = REVISION
             self.assertEqual(old, new)
 
-    def test_manual_secure_and_no_new_secret_or_root_registration(self):
+    def test_manual_history_remains_secure_without_auto_sync(self):
         apps = render("observability-restore")
         for app in apps:
             self.assertEqual(app["kind"], "Application")
@@ -50,7 +50,10 @@ class RestoreOverlay(unittest.TestCase):
         self.assertIs(ini["auth.anonymous"]["enabled"], False)
         self.assertIs(ini["users"]["allow_sign_up"], False)
         root = yaml.safe_load((ROOT / "bootstrap/root-app-aws-seoul.yaml").read_text())
-        self.assertEqual([s["path"] for s in root["spec"]["sources"]], ["apps/aws-seoul"])
+        self.assertEqual(
+            [s["path"] for s in root["spec"]["sources"]],
+            ["apps/aws-seoul", "environments/aws-seoul/observability-gitops"],
+        )
 
 
 if __name__ == "__main__":

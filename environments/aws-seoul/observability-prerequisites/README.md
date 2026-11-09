@@ -1,7 +1,6 @@
 # AWS 관측 스택 선행 조건 — 수동 관리 경로
 
-이 디렉터리는 현재 root Application 및 관측 후보 Application에서 참조하지 않는다.
-파일 추가/merge만으로 클러스터에 적용되지 않는다.
+2026-11-09 자동 경로 `../observability-gitops`가 이 디렉터리의 gp3 Kustomization을 읽는다. Namespace는 자동 경로가 관리하며, 아래 Kubernetes Secret 수동 절차는 과거 수동 overlay용 이력이다. 새 자동 경로는 AWS Secrets Manager + CSI 파일을 사용한다. 기존 live Root도 최초 1회 새 source로 갱신해야 한다.
 2026-10-23 승인된 실행에서는 gp3/Namespace와 Grafana 관리자 Secret을 별도로 생성했다.
 아래 절차는 최초 준비용이므로 현재 클러스터에 중복 실행하지 않는다.
 [최신 배포 및 한계](../../../platform/02-observability/evidence/2026-10-23-AWS-grafana-rollout.md)를 먼저 확인한다.

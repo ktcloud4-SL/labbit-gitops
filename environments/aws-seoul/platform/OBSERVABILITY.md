@@ -1,5 +1,9 @@
 # AWS Seoul Observability — 설정 및 배포 인계
 
+## 2026-11-09 자동 복구 연결
+
+새 재구축 경로는 [observability-gitops](../observability-gitops/README.md)다. 서울 Root에 등록되고 child 자동 Sync를 사용한다. 기존 아래 수동 배포 설명은 당시 이력이다. 최초 Secret/IAM 준비와 기존 live Root 1회 갱신이 필요하며 코드 병합을 실배포 완료로 간주하지 않는다.
+
 관련 작업: LBT-146 (Loki/Alloy), LBT-106 (Tempo), LBT-172 (IaC 인계), LBT-51 (Seoul 배포).
 
 **현재 단계: 2026-10-23 사용자 승인 수동 배포 및 기본 수집 검증 완료.**
