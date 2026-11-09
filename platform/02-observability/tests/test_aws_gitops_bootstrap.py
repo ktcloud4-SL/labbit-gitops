@@ -108,6 +108,12 @@ class GitOpsBootstrap(unittest.TestCase):
         pod = deployment["spec"]["template"]["spec"]
         self.assertEqual(pod["serviceAccountName"], "kube-prometheus-stack-grafana")
         self.assertEqual(next(v for v in pod["volumes"] if v["name"] == "grafana-admin")["csi"]["volumeAttributes"]["secretProviderClass"], "grafana-admin")
+        for container in pod.get("initContainers", []):
+            env = {v["name"]: v.get("value") for v in container.get("env", [])}
+            if env.get("METHOD") == "WATCH":
+                self.assertEqual(container.get("restartPolicy"), "Always", "A WATCH process must not block main-container startup")
+                self.assertEqual(container["startupProbe"]["httpGet"]["path"], "/healthz")
+                self.assertEqual(str(container["startupProbe"]["httpGet"]["port"]), env["HEALTH_PORT"])
         for container in pod["containers"] + pod.get("initContainers", []):
             for env in container.get("env", []):
                 self.assertNotIn("secretKeyRef", env.get("valueFrom", {}), container["name"])

@@ -80,9 +80,23 @@ patches:
               dashboards:
                 skipReload: true
                 initDashboards: true
+                restartPolicy: Always
+                startupProbe:
+                  httpGet:
+                    path: /healthz
+                    port: 8084
+                  periodSeconds: 2
+                  failureThreshold: 60
               datasources:
                 skipReload: true
                 initDatasources: true
+                restartPolicy: Always
+                startupProbe:
+                  httpGet:
+                    path: /healthz
+                    port: 8082
+                  periodSeconds: 2
+                  failureThreshold: 60
             grafana.ini:
               server:
                 domain: grafana.jinnythecloud.cloud
