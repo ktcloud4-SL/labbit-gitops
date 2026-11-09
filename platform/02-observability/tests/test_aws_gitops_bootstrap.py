@@ -73,10 +73,12 @@ class GitOpsBootstrap(unittest.TestCase):
         self.assertNotIn("GF_SECURITY_ADMIN_PASSWORD__FILE", grafana["env"])
         self.assertTrue(grafana["extraVolumeMounts"][0]["readOnly"])
 
-    def test_platform_control_pods_free_observability_slots_and_do_not_disable_collectors(self):
+    def test_control_pods_free_observability_slots_and_do_not_disable_collectors(self):
         values = self.kps["spec"]["sources"][0]["helm"]["valuesObject"]
-        for name in ["kube-state-metrics", "prometheusOperator"]:
-            self.assertEqual(values[name]["nodeSelector"], {"labbit.io/node-role": "platform"})
+        self.assertEqual(values["kube-state-metrics"]["nodeSelector"], {"labbit.io/node-role": "service"})
+        self.assertEqual(values["prometheusOperator"]["nodeSelector"], {"labbit.io/node-role": "platform"})
+        self.assertEqual(values["prometheusOperator"]["strategy"], {"type": "Recreate"})
+        self.assertEqual(values["prometheusOperator"]["admissionWebhooks"]["patch"]["nodeSelector"], {"labbit.io/node-role": "service"})
         self.assertNotIn("prometheus-node-exporter", values)
         self.assertNotIn("prometheus", values)
 
@@ -114,7 +116,14 @@ class GitOpsBootstrap(unittest.TestCase):
         self.assertGreater(len([x for x in docs if x and x.get("kind") == "CustomResourceDefinition"]), 0)
         for suffix in ["operator", "kube-state-metrics"]:
             workload = next(x for x in docs if x and x.get("kind") == "Deployment" and x["metadata"]["name"].endswith(suffix))
-            self.assertEqual(workload["spec"]["template"]["spec"]["nodeSelector"], {"labbit.io/node-role": "platform"})
+            role = "platform" if suffix == "operator" else "service"
+            pod_spec = workload["spec"]["template"]["spec"]
+            self.assertEqual(pod_spec["nodeSelector"], {"labbit.io/node-role": role})
+            affinity = pod_spec["affinity"]["podAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"][0]
+            exporter = next(x for x in docs if x and x.get("kind") == "DaemonSet" and x["metadata"]["name"].endswith("prometheus-node-exporter"))
+            labels = exporter["spec"]["template"]["metadata"]["labels"]
+            self.assertTrue(all(labels.get(k) == v for k, v in affinity["labelSelector"]["matchLabels"].items()))
+            self.assertEqual(affinity["topologyKey"], "kubernetes.io/hostname")
 
 
 if __name__ == "__main__":

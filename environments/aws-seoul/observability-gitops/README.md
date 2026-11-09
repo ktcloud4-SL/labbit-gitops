@@ -9,7 +9,7 @@ LBT-51. 서울 Root의 두 번째 source에서 이 Kustomization을 읽는다.
 - Grafana SecretProviderClass: Secrets Manager `labbit/seoul/grafana-admin`의 JSON `admin-password`를 CSI 파일로만 마운트. Kubernetes Secret 동기화 없음.
 - 기존 이름의 관측 Application 4개를 SSH repo/main으로 등록, 자동 Sync·selfHeal·실패 재시도 활성화. 차트 버전은 기존 고정값 유지.
 - Grafana/Prometheus·Alertmanager·Loki·Tempo·Alloy 및 기존 공통 Application/RDS 대시보드. Grafana 익명/자율가입 차단, HTTPS root URL 유지.
-- Prometheus Operator와 kube-state-metrics(제어/클러스터 상태 수집)는 Platform 노드에 분산. Prometheus/Alertmanager/Grafana/Loki/Tempo/Alloy와 node-exporter 수집 범위는 유지.
+- Prometheus Operator는 Platform, kube-state-metrics와 admission hook은 Service 노드로 분산. Prometheus/Alertmanager/Grafana/Loki/Tempo/Alloy와 node-exporter 수집 범위는 유지.
 - 관측 child Application은 자동 prune을 끄고 cascade finalizer를 추가하지 않는다. Namespace/StorageClass/child에는 Prune=false·Delete=false. Root에서 경로를 제거해도 데이터성 리소스가 자동 정리되지 않으므로 의도적 종료는 별도 exact 대상 점검 필요.
 - Backend ServiceMonitor는 Prometheus CRD가 늦게 생기는 초기 환경을 위해 SkipDryRunOnMissingResource와 sync 재시도를 사용한다. Backend 이미지/replica/env는 변경하지 않는다.
 
@@ -18,7 +18,7 @@ LBT-51. 서울 Root의 두 번째 source에서 이 Kustomization을 읽는다.
 1. Infra의 **보존용** `seoul/00-observability-secrets` root를 검토·apply하고 최초 1회 승인된 Grafana 비밀번호를 숨김 입력한다. 해당 Secret/state는 EKS teardown과 분리 보존한다.
 2. Infra `03-data`의 Grafana 전용 secret-read IAM attachment를 적용한다. 기존 SA `observability/kube-prometheus-stack-grafana`·Pod Identity association을 사용한다.
 3. EBS CSI/Pod Identity agent/Secrets Store CSI/ASCP가 설치됐는지 확인한다. 기존 gp3가 있으면 관리 주체를 확인한 뒤 단일 Owner로 인수하고 덮어쓰지 않는다.
-4. 신규 배치의 노드 슬롯·CPU/메모리를 확인한다. 11/09 점검 당시 관측노드9/17·Platform10/11 및9/11로, 관측 9개를 그대로 추가하면 한 슬롯 부족. Operator/ksm 두 개와 초기 admission hook을 Platform에 배치하는 안이며 실제 스케줄링·surge 여유는 배포 때 재검증한다.
+4. 신규 배치의 노드 슬롯·CPU/메모리를 확인한다. 11/09 점검 당시 관측노드9/17·Platform10/11 및9/11로, 관측 9개를 그대로 추가하면 한 슬롯 부족. node-exporter DaemonSet이 각 노드에 1개씩 추가되는 것도 반영한다. Operator 1개는 Platform, ksm 1개와 admission hook은 Service에 배치한다. Operator/ksm은 node-exporter와 같은 노드의 필수 Pod affinity로 DaemonSet 슬롯을 선점하지 않으며, Operator는 Recreate로 업데이트한다. 예상 상시 관측노드16/17, Platform 합계22/22, Service 합계20/22이며 초기 hook 1개는 Service에 추가 가능하다. 실제 스케줄링·surge 여유는 배포 때 재검증한다.
 5. 두 PR을 병합한 후 **기존 live Root도 한 번 갱신**한다: 승인된 Seoul kubeconfig로 `kubectl apply -f bootstrap/root-app-aws-seoul.yaml`. Root YAML은 자기 자신을 감시하지 않으므로 bootstrap 파일 merge만으로 기존 Root spec이 바뀌지는 않는다. 새 클러스터도 같은 bootstrap 파일을 등록해야 한다.
 6. Root가 child 등록 → child 자동 Sync → Ready/PVC Bound/Target UP/실제 로그·Trace·S3 쓰기/Grafana 로그인까지 확인한다. 본 PR의 오프라인 PASS를 실배포 PASS로 표시하지 않는다.
 

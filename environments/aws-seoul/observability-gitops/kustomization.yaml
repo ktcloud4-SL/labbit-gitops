@@ -95,11 +95,27 @@ patches:
                 enabled: false
           kube-state-metrics:
             nodeSelector:
-              labbit.io/node-role: platform
+              labbit.io/node-role: service
+            affinity:
+              podAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: prometheus-node-exporter
+                    topologyKey: kubernetes.io/hostname
           prometheusOperator:
             nodeSelector:
               labbit.io/node-role: platform
+            strategy:
+              type: Recreate
+            affinity:
+              podAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: prometheus-node-exporter
+                    topologyKey: kubernetes.io/hostname
             admissionWebhooks:
               patch:
                 nodeSelector:
-                  labbit.io/node-role: platform
+                  labbit.io/node-role: service

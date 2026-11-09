@@ -29,5 +29,7 @@ jobs:
         run: |
           helm pull kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 91.8.0 --untar --untardir "$RUNNER_TEMP"
           export LABBIT_KPS_CHART="$RUNNER_TEMP/kube-prometheus-stack"
+          export LABBIT_CHART_DIR="$RUNNER_TEMP"
           python -m unittest discover -s platform/02-observability/tests -p test_aws_gitops_bootstrap.py -v
           python -m unittest discover -s platform/02-observability/tests -p test_aws_restore_overlay.py -v
+          python -m unittest discover -s platform/02-observability/tests -p test_rds_dashboard.py -v
