@@ -28,7 +28,7 @@ Root sync-wave는 Namespace/SC/SPC의 제출 순서다. Application health 전�
 
 - 공용 사용자명 `admin`은 비밀값이 아니다. 비밀번호는 CSI `/etc/grafana/admin/admin-password`만 읽는다.
 - 현재 고정 차트의 Grafana distroless 이미지에는 `GF_SECURITY_ADMIN_PASSWORD__FILE`을 사용할 수 없어, Grafana 기본 file provider 표현식 `GF_SECURITY_ADMIN_PASSWORD=$__file{...}`를 사용한다. env에는 파일 참조만 들어가며 실제 비밀번호는 들어가지 않는다.
-- 관리자 자격증명을 sidecar의 reload API에 전달하지 않는다. dashboard/datasource는 initContainer로 최초 파일을 준비하고 인증 reload를 끈다. 대시보드는 Grafana 파일 provider가 감시하며 datasource 구성 변경 시 Grafana rollout/재시작 후 검증한다.
+- 관리자 자격증명을 sidecar의 reload API에 전달하지 않는다. dashboard/datasource는 native sidecar(initContainer의 restartPolicy: Always)로 최초 파일을 준비하고, /healthz startup probe로 초기 LIST 완료 후 Grafana를 시작한다. WATCH를 일반 initContainer에 넣으면 본체가 영구 대기하므로 금지한다. 인증 reload는 끈다. 대시보드는 Grafana 파일 provider가 감시하며 datasource 구성 변경 시 Grafana rollout/재시작 후 검증한다.
 - 새 PVC/DB에서는 같은 보존 Secret으로 초기화된다. 기존 PVC/DB의 관리자 비밀번호 변경은 Secret 수정만으로 자동 반영되지 않으므로 별도 rotation/reset 절차가 필요하다.
 - Secret/버전·IAM이 준비되지 않으면 마운트가 실패하며 임시 비밀번호나 Node IAM으로 우회하지 않는다.
 
