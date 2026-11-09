@@ -82,8 +82,13 @@ class GitOpsBootstrap(unittest.TestCase):
         self.assertNotIn("prometheus-node-exporter", values)
         self.assertNotIn("prometheus", values)
 
-    def test_no_ingress_or_wide_external_access_is_implicitly_added(self):
-        self.assertFalse({"Ingress", "Gateway", "VirtualService", "NetworkPolicy"} & {x["kind"] for x in self.resources})
+    def test_only_grafana_internal_route_is_managed_without_shared_ingress_changes(self):
+        self.assertFalse({"Ingress", "Gateway", "NetworkPolicy"} & {x["kind"] for x in self.resources})
+        routes = [x for x in self.resources if x["kind"] == "VirtualService"]
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0]["spec"]["hosts"], ["grafana.jinnythecloud.cloud"])
+        destination = routes[0]["spec"]["http"][0]["route"][0]["destination"]
+        self.assertEqual(destination, {"host": "kube-prometheus-stack-grafana.observability.svc.cluster.local", "port": {"number": 80}})
 
     def test_backend_can_retry_until_monitoring_crds_exist(self):
         backend = yaml.safe_load((ROOT / "apps/aws-seoul/backend.yaml").read_text())

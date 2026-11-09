@@ -4,6 +4,7 @@ resources:
   - namespace.yaml
   - ../observability-prerequisites
   - grafana-secret-provider.yaml
+  - grafana-virtualservice.yaml
   - ../observability-applications
 patches:
   - target:

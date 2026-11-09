@@ -1,5 +1,7 @@
 # AWS Grafana 후속 배포
 
+> 기존 수동 배포 단계의 기록이다. 현재 자동 복구 경로는 `../observability-gitops/README.md`를 따른다. 현재 인증은 AWS Secrets Manager + CSI 파일 주입, VirtualService는 observability-gitops, 공유 ALB 제한은 Infra `02-cluster`와 보존 SSM이 관리한다. 아래 수동 Secret/VirtualService 절차를 현재 자동 경로 위에 재적용하지 않는다.
+
 초기 Grafana 제외 bootstrap 이후 사용자가 Grafana 배포를 승인한 단계다.
 `kubectl kustomize environments/aws-seoul/observability-grafana`는 기존 pinned 후보 source를 유지하고
 오직 kube-prometheus-stack의 Grafana 활성화 및 HTTPS URL/secure cookie/익명·자율가입 비활성 설정을 바꾼다.
