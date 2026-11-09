@@ -14,7 +14,7 @@ affinity:
 image:
   repository: ghcr.io/ktcloud4-sl/backend
   pullPolicy: IfNotPresent
-  tag: "sha-ce61997"
+  tag: "sha-5e4147a"
 serviceAccount:
   create: true
   name: "backend"
