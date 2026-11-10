@@ -14,6 +14,8 @@ spec:
       helm:
         releaseName: kube-prometheus-stack
         valueFiles:
+          - $values/platform/02-observability/alerting/alertmanager-values.yaml
+          - $values/platform/02-observability/alerting/labbit-alerts-values.yaml
           - $values/environments/aws-seoul/platform/kube-prometheus-stack-values.yaml
     - repoURL: https://github.com/ktcloud4-SL/labbit-gitops.git
       targetRevision: main

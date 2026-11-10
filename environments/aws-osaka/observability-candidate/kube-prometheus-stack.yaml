@@ -1,0 +1,29 @@
+# LBT-200 CANDIDATE ONLY: not under apps/aws-osaka, so root-app-osaka never registers it.
+# Manual registration/sync only after Infra approves the Osaka observability footprint.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-osaka-kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 91.8.0
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles:
+          - $values/platform/02-observability/alerting/alertmanager-values.yaml
+          - $values/platform/02-observability/alerting/labbit-alerts-values.yaml
+          - $values/environments/aws-osaka/platform/kube-prometheus-stack-values.yaml
+    - repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

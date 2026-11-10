@@ -1,0 +1,41 @@
+# promtool unit tests for the rendered `kube-prometheus-stack-labbit-alerts` (Osaka Warm Standby view).
+rule_files:
+  - labbit-alerts.rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: BackendNotReady stays silent in Osaka Warm Standby (replicaCount 0)
+    interval: 1m
+    external_labels:
+      region: osaka
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '0x30'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackendNotReady
+        exp_alerts: []
+  - name: BackendNotReady fires in Osaka once scaled up (failover) but not ready; no Seoul Grafana link
+    interval: 1m
+    external_labels:
+      region: osaka
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '1x15'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: BackendNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: kube-state-metrics
+              namespace: labbit
+              deployment: backend
+            exp_annotations:
+              summary: 'Backend available replicas below desired (osaka)'
+              description: 'labbit/backend has 0 available replica(s), fewer than desired, for more than 5 minutes in region osaka.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#backendnotready'
+              grafana_url: ''
