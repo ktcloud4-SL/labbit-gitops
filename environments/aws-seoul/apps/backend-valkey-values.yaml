@@ -7,11 +7,29 @@
 # Placeholders are NOT real AWS resource names; none exist yet.
 #
 # Layering: base backend-values.yaml stays unchanged (replicaCount 1, image tag as is).
-# Only additive chart hooks are used (extraEnv/extraVolumes/extraVolumeMounts/extraObjects),
-# so the chart needs no change and the existing DB secretFileMounts/SPC are untouched.
+# Only additive chart hooks (extraEnv/extraVolumes/extraVolumeMounts/extraObjects) and test
+# canary scheduling overrides are used here, so the chart needs no change and the existing
+# DB secretFileMounts/SPC are untouched.
 #
 # App contract source: labbit-app PR #185 head 37b2afd (internal/server/app/app.go,
 # valkeyowner/locator.go, valkeyowner/proxy.go). Re-verify if that head changes.
+#
+# Canary N=2 scheduling: strictly enforces N=2 across distinct Availability Zones
+# (topology.kubernetes.io/zone: 2a vs 2c) and distinct nodes (kubernetes.io/hostname)
+# using required podAntiAffinity to satisfy Jira LBT-198 multi-node/AZ canary acceptance.
+replicaCount: 2
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution: []
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: backend
+        topologyKey: "topology.kubernetes.io/zone"
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: backend
+        topologyKey: "kubernetes.io/hostname"
 extraEnv:
   # Empty LABBIT_VALKEY_ADDR == Valkey disabled in the app (falls back to current behaviour).
   # Live stage: set host:port WITHOUT committing it, e.g.
