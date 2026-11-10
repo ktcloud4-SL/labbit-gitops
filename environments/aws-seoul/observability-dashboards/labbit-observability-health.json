@@ -575,11 +575,151 @@
     },
     {
       "id": 13,
+      "type": "nodeGraph",
+      "title": "배치 그림 · AZ → 노드 → Pod",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(label_replace(label_replace(count by (label_topology_kubernetes_io_zone) (max by (node, label_labbit_io_node_role, label_topology_kubernetes_io_zone, label_topology_kubernetes_io_region, label_node_kubernetes_io_instance_type, label_eks_amazonaws_com_capacity_type) (kube_node_labels or on(node) kube_node_info)), \"id\", \"zone:$1\", \"label_topology_kubernetes_io_zone\", \"(.*)\"), \"title\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"title\", \"zone 미확인\", \"label_topology_kubernetes_io_zone\", \"^$\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "expr": "label_replace(label_replace(label_replace(label_replace((100 * count by(node) (kube_pod_info{node!=\"\"} and on(namespace,pod) (kube_pod_status_phase{phase=~\"Running|Pending\"} == 1)) / on(node) kube_node_status_allocatable{resource=\"pods\"}) * on(node) group_left(label_labbit_io_node_role) max by (node, label_labbit_io_node_role, label_topology_kubernetes_io_zone, label_topology_kubernetes_io_region, label_node_kubernetes_io_instance_type, label_eks_amazonaws_com_capacity_type) (kube_node_labels or on(node) kube_node_info), \"id\", \"$1\", \"node\", \"(.+)\"), \"title\", \"$1\", \"node\", \"(.+)\"), \"title\", \"$1.$2.$3.$4\", \"node\", \"ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*\"), \"subtitle\", \"$1\", \"label_labbit_io_node_role\", \"(.+)\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "expr": "label_replace(label_replace(label_join((kube_pod_info{namespace=~\"$namespace\",node!=\"\"} and on(namespace,pod) (kube_pod_status_phase{phase=~\"Running|Pending\"} == 1)), \"id\", \"/\", \"namespace\", \"pod\"), \"title\", \"$1\", \"pod\", \"(.+)\"), \"subtitle\", \"$1\", \"namespace\", \"(.+)\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "expr": "label_join(label_replace(label_replace(max by (node, label_labbit_io_node_role, label_topology_kubernetes_io_zone, label_topology_kubernetes_io_region, label_node_kubernetes_io_instance_type, label_eks_amazonaws_com_capacity_type) (kube_node_labels or on(node) kube_node_info), \"source\", \"zone:$1\", \"label_topology_kubernetes_io_zone\", \"(.*)\"), \"target\", \"$1\", \"node\", \"(.+)\"), \"id\", \"->\", \"source\", \"target\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "expr": "label_join(label_replace(label_join((kube_pod_info{namespace=~\"$namespace\",node!=\"\"} and on(namespace,pod) (kube_pod_status_phase{phase=~\"Running|Pending\"} == 1)), \"target\", \"/\", \"namespace\", \"pod\"), \"source\", \"$1\", \"node\", \"(.+)\"), \"id\", \"->\", \"source\", \"target\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "description": "원: AZ(노드 수) / 노드(Pod 슬롯 사용률 %, 역할) / Pod(namespace). 위 'Pod 배치 namespace'로 Pod를 걸러 보세요. 정확한 값은 아래 표를 봅니다.",
+      "transformations": [
+        {
+          "id": "calculateField",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "mode": "reduceRow",
+            "reduce": {
+              "include": [
+                "Value #A"
+              ],
+              "reducer": "lastNotNull"
+            },
+            "alias": "secondarystat",
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "calculateField",
+          "filter": {
+            "id": "byRefId",
+            "options": "B"
+          },
+          "options": {
+            "mode": "reduceRow",
+            "reduce": {
+              "include": [
+                "Value #B"
+              ],
+              "reducer": "lastNotNull"
+            },
+            "alias": "mainstat",
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "merge",
+          "options": {},
+          "filter": {
+            "id": "byRefId",
+            "options": "/^(A|B|C)$/"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {},
+          "filter": {
+            "id": "byRefId",
+            "options": "/^(D|E)$/"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "includeByName": {
+              "id": true,
+              "title": true,
+              "subtitle": true,
+              "mainstat": true,
+              "secondarystat": true,
+              "source": true,
+              "target": true
+            }
+          }
+        }
+      ],
+      "options": {
+        "nodes": {
+          "mainStatUnit": "%",
+          "secondaryStatUnit": "노드"
+        },
+        "edges": {},
+        "layoutAlgorithm": "force",
+        "zoomMode": "cooperative"
+      }
+    },
+    {
+      "id": 14,
       "type": "table",
       "title": "Pod → Node 배치 (실시간)",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 28,
         "w": 14,
         "h": 11
       },
@@ -655,12 +795,12 @@
       }
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "table",
       "title": "노드 목록 (Ready = 1)",
       "gridPos": {
         "x": 14,
-        "y": 14,
+        "y": 28,
         "w": 10,
         "h": 11
       },
@@ -741,12 +881,12 @@
       }
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "bargauge",
       "title": "노드별 Pod 슬롯 사용률",
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 39,
         "w": 6,
         "h": 7
       },
@@ -808,12 +948,12 @@
       }
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "bargauge",
       "title": "node-role별 Pod 수",
       "gridPos": {
         "x": 6,
-        "y": 25,
+        "y": 39,
         "w": 6,
         "h": 7
       },
@@ -874,12 +1014,12 @@
       }
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "bargauge",
       "title": "노드별 CPU",
       "gridPos": {
         "x": 12,
-        "y": 25,
+        "y": 39,
         "w": 6,
         "h": 7
       },
@@ -941,12 +1081,12 @@
       }
     },
     {
-      "id": 18,
+      "id": 19,
       "type": "bargauge",
       "title": "노드별 메모리",
       "gridPos": {
         "x": 18,
-        "y": 25,
+        "y": 39,
         "w": 6,
         "h": 7
       },
@@ -1008,12 +1148,12 @@
       }
     },
     {
-      "id": 19,
+      "id": 20,
       "type": "state-timeline",
       "title": "Backend·Web Ready replicas",
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 46,
         "w": 16,
         "h": 6
       },
@@ -1065,12 +1205,12 @@
       }
     },
     {
-      "id": 20,
+      "id": 21,
       "type": "text",
       "title": "Osaka / 수집 상태",
       "gridPos": {
         "x": 16,
-        "y": 32,
+        "y": 46,
         "w": 8,
         "h": 6
       },
@@ -1080,12 +1220,12 @@
       }
     },
     {
-      "id": 21,
+      "id": 22,
       "type": "row",
       "title": "관측 스택 · Prometheus / Loki / Tempo / Alloy",
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 52,
         "w": 24,
         "h": 1
       },
@@ -1093,12 +1233,12 @@
       "panels": []
     },
     {
-      "id": 22,
+      "id": 23,
       "type": "bargauge",
       "title": "job별 수집 대상 UP 비율",
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -1160,12 +1300,12 @@
       }
     },
     {
-      "id": 23,
+      "id": 24,
       "type": "timeseries",
       "title": "Prometheus 수집·Rule 평가",
       "gridPos": {
         "x": 8,
-        "y": 39,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -1214,12 +1354,12 @@
       }
     },
     {
-      "id": 24,
+      "id": 25,
       "type": "bargauge",
       "title": "PVC 사용률 (observability)",
       "gridPos": {
         "x": 16,
-        "y": 39,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -1281,12 +1421,12 @@
       }
     },
     {
-      "id": 25,
+      "id": 26,
       "type": "timeseries",
       "title": "Loki 수신·저장",
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 61,
         "w": 8,
         "h": 7
       },
@@ -1335,12 +1475,12 @@
       }
     },
     {
-      "id": 26,
+      "id": 27,
       "type": "timeseries",
       "title": "Alloy → Loki 로그 전송",
       "gridPos": {
         "x": 8,
-        "y": 47,
+        "y": 61,
         "w": 8,
         "h": 7
       },
@@ -1397,12 +1537,12 @@
       }
     },
     {
-      "id": 27,
+      "id": 28,
       "type": "timeseries",
       "title": "Alloy → Tempo Trace 전송",
       "gridPos": {
         "x": 16,
-        "y": 47,
+        "y": 61,
         "w": 8,
         "h": 7
       },
@@ -1467,12 +1607,12 @@
       }
     },
     {
-      "id": 28,
+      "id": 29,
       "type": "bargauge",
       "title": "Alloy component 상태",
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 68,
         "w": 8,
         "h": 5
       },
@@ -1533,12 +1673,12 @@
       }
     },
     {
-      "id": 29,
+      "id": 30,
       "type": "text",
       "title": "이 대시보드로 볼 수 없는 것",
       "gridPos": {
         "x": 8,
-        "y": 54,
+        "y": 68,
         "w": 16,
         "h": 5
       },

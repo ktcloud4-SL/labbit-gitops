@@ -89,6 +89,26 @@ class ObservabilityHealthDashboard(unittest.TestCase):
             if allow:
                 self.assertIn(key, allow[0])
 
+    def test_placement_node_graph_contract(self):
+        graph = next(p for p in self.panels if p["type"] == "nodeGraph")
+        self.assertEqual([t["refId"] for t in graph["targets"]], ["A", "B", "C", "D", "E"])
+        for t in graph["targets"]:
+            self.assertEqual((t["format"], t["instant"]), ("table", True))
+        exprs = {t["refId"]: t["expr"] for t in graph["targets"]}
+        self.assertIn('"id", "$1", "node"', exprs["B"])
+        self.assertIn('label_join', exprs["E"])
+        self.assertIn('$namespace', exprs["C"])
+        self.assertIn('kube_node_labels or on(node) kube_node_info', exprs["A"])
+        steps = [(t["id"], (t.get("filter") or {}).get("options"), (t.get("options") or {}).get("alias"))
+                 for t in graph["transformations"]]
+        # Node Graph reads real field names: stats are created per query BEFORE merging
+        # (organize rename only sets a display name; a merged frame has no refId to filter on).
+        self.assertEqual(steps[:4], [("calculateField", "A", "secondarystat"), ("calculateField", "B", "mainstat"),
+                                     ("merge", "/^(A|B|C)$/", None), ("merge", "/^(D|E)$/", None)])
+        self.assertNotIn("renameByName", graph["transformations"][-1]["options"])
+        self.assertNotIn("convertFieldType", [t["id"] for t in graph["transformations"]])
+        self.assertEqual(graph["options"]["layoutAlgorithm"], "force")
+
     def test_kustomize_ships_it_as_a_grafana_sidecar_configmap(self):
         docs = list(yaml.safe_load_all(subprocess.check_output(["kubectl", "kustomize", str(BOARDS)], text=True)))
         cm = next(d for d in docs if d["metadata"]["name"] == "labbit-observability-health-dashboard")
