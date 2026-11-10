@@ -1,0 +1,32 @@
+// Offline metric-name probe: exporters point to an unreachable local port.
+otelcol.receiver.otlp "saas" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.exporter.otlphttp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = "http://127.0.0.1:9"
+    tls {
+      insecure = true
+    }
+  }
+}
+
+loki.source.api "probe" {
+  http {
+    listen_address = "0.0.0.0"
+    listen_port    = 3500
+  }
+  forward_to = [loki.write.seoul.receiver]
+}
+
+loki.write "seoul" {
+  endpoint {
+    url = "http://127.0.0.1:9/loki/api/v1/push"
+  }
+}

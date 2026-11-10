@@ -49,3 +49,69 @@ additionalPrometheusRulesMap:
               description: '{{ $labels.pod }} reports {{ $value }} active worker operation(s) continuously for more than 20 minutes in region {{ $externalLabels.region }}. TEMPORARY threshold until the LBT-188/LBT-190 worker baseline is measured; sustained load can also trigger it.'
               runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationstuck'
               grafana_url: '{{ if eq $externalLabels.region "seoul" }}https://grafana.jinnythecloud.cloud/d/labbit-application{{ end }}'
+      # LBT-202: the observability stack itself. Pod down / CrashLoop (incl. Tempo exiting when S3 is
+      # unreachable at start) is already covered by the chart's kubernetes-apps rules. These catch
+      # "Pod is up but data is not being stored/delivered". Metric names were confirmed against the
+      # pinned images (Loki 3.7.8 / Tempo 3.1.0 / Alloy v1.20.0) in an offline failure probe.
+      - name: labbit-observability
+        rules:
+          - alert: LokiChunkFlushFailing
+            expr: increase(loki_ingester_chunks_flush_failures_total{namespace="observability"}[10m]) > 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Loki cannot flush chunks to object storage ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} failed {{ $value | humanize }} chunk flush(es) in the last 10m. Logs stay in memory/WAL until S3 writes recover and can be lost on restart.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#lokichunkflushfailing'
+          - alert: AlloyLogDeliveryFailing
+            # Retries keep growing while nothing is sent: Loki is unreachable or rejecting writes.
+            expr: |
+              increase(loki_write_batch_retries_total{namespace="observability"}[10m]) > 0
+              and
+              increase(loki_write_sent_entries_total{namespace="observability"}[10m]) == 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Alloy cannot deliver logs to Loki ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} ({{ $labels.component_id }}) keeps retrying log batches to {{ $labels.host }} and sent no entries for 10m.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloylogdeliveryfailing'
+          - alert: AlloyLogEntriesDropped
+            expr: sum by (namespace, pod, component_id, reason) (increase(loki_write_dropped_entries_total{namespace="observability"}[10m])) > 0
+            for: 0m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Alloy dropped log entries ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} dropped {{ $value | humanize }} log entries in 10m (reason={{ $labels.reason }}). These logs are lost.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloylogentriesdropped'
+          - alert: AlloyTraceExportFailing
+            # otelcol send_failed counters only appear after retries are exhausted; the HTTP client
+            # error_type label is set on every failed export attempt.
+            expr: sum by (namespace, pod, component_id) (rate(http_client_request_duration_seconds_count{namespace="observability", component_id=~"otelcol\\.exporter\\..+", error_type!=""}[10m])) > 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Alloy cannot export traces ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} ({{ $labels.component_id }}) has failing trace export requests for 10m. Traces are queued and then dropped.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloytraceexportfailing'
+          - alert: AlloyComponentUnhealthy
+            expr: alloy_component_controller_running_components{namespace="observability", health_type!="healthy"} > 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Alloy has unhealthy components ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} reports {{ $value }} component(s) with health {{ $labels.health_type }} for 10m.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloycomponentunhealthy'
+          - alert: TempoRefusingSpans
+            expr: sum by (namespace, pod) (increase(tempo_receiver_refused_spans{namespace="observability"}[10m])) > 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Tempo is refusing spans ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} refused {{ $value | humanize }} span(s) in 10m (limits or backpressure).'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#temporefusingspans'

@@ -30,6 +30,7 @@ lab = next(d for d in rules if d["metadata"]["name"] == "kube-prometheus-stack-l
 (out / "all.rules.yaml").write_text(yaml.safe_dump({"groups": [g for r in rules for g in r["spec"]["groups"]]}, sort_keys=False))
 PYEOF
   cp "$ROOT"/platform/02-observability/tests/alerting/labbit-alerts-$env.promtest.yaml "$out/"
+  cp "$ROOT"/platform/02-observability/tests/alerting/labbit-observability.promtest.yaml "$out/"
   am() { docker run --rm --network none -v "$out:/etc/alertmanager/config:ro" --entrypoint amtool "$AM_IMAGE" "$@"; }
   prom() { docker run --rm --network none -v "$out:/w:ro" -w /w --entrypoint promtool "$PROM_IMAGE" "$@"; }
 
@@ -44,6 +45,7 @@ slack-warning alertname=BackendMetricsTargetDown severity=warning namespace=labb
 slack-warning alertname=WorkerOperationStuck severity=warning namespace=labbit region=$env
 null alertname=Watchdog severity=none
 null alertname=InfoInhibitor severity=none
+slack-warning alertname=LokiChunkFlushFailing severity=warning namespace=observability region=$env
 null alertname=CPUThrottlingHigh severity=info namespace=labbit
 slack-warning alertname=UnlabelledAlert
 ROUTES
@@ -53,7 +55,7 @@ ROUTES
   # syntax/PromQL check only for the whole rendered bundle.
   prom check rules --lint=none all.rules.yaml || fail=1
   echo "== [$env] promtool test rules"
-  prom test rules "labbit-alerts-$env.promtest.yaml" || fail=1
+  prom test rules "labbit-alerts-$env.promtest.yaml" labbit-observability.promtest.yaml || fail=1
 done
 
 echo "== secret pattern scan (diff vs origin/main incl. untracked files + rendered output)"
