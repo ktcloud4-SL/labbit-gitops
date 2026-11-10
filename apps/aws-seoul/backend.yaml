@@ -17,6 +17,7 @@ spec:
     helm:
       valueFiles:
         - ../../environments/aws-seoul/apps/backend-values.yaml
+        - ../../environments/aws-seoul/apps/backend-valkey-values.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: labbit
