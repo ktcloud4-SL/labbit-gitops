@@ -29,6 +29,11 @@ ZONE = "label_topology_kubernetes_io_zone"
 REGION = "label_topology_kubernetes_io_region"
 ITYPE = "label_node_kubernetes_io_instance_type"
 CAPACITY = "label_eks_amazonaws_com_capacity_type"
+# kube-state-metrics 2.x only exposes kube_node_labels when a label allowlist covers nodes.
+# Fall back to kube_node_info (always present) so placement rows never vanish; the
+# role/zone columns are simply empty without the allowlist.
+NODE_META = (f"max by (node, {ROLE}, {ZONE}, {REGION}, {ITYPE}, {CAPACITY}) "
+             f"(kube_node_labels or on(node) kube_node_info)")
 
 
 def target(expr, ref="A", legend="", instant=False, fmt=None):
@@ -154,13 +159,13 @@ def build():
     # --- 3. Pod 배치 --------------------------------------------------------------------
     b.row("Pod 배치 · 노드")
     pod_table = (f'label_replace(kube_pod_info{{namespace=~"$namespace",node!=""}} '
-                 f'* on(node) group_left({ROLE}, {ZONE}) kube_node_labels, '
+                 f'* on(node) group_left({ROLE}, {ZONE}) {NODE_META}, '
                  f'"node", {NODE_IP.format(label="node")})')
     table(b, "Pod → Node 배치 (실시간)", pod_table,
           ["namespace", "pod", "node", ROLE, ZONE, "created_by_kind"],
           {ROLE: "node-role", ZONE: "zone", "created_by_kind": "owner"}, 0, 14, 11,
-          description="kube-state-metrics kube_pod_info + kube_node_labels. node-role/zone 열은 LBT-202의 metricLabelsAllowlist가 배포된 뒤에 채워집니다.")
-    node_table = (f'kube_node_labels * on(node) group_left() '
+          description="kube_pod_info + 노드 라벨. node-role/zone은 kube-state-metrics metricLabelsAllowlist(nodes)가 있어야 채워지고, 없으면 빈 칸으로 표시됩니다.")
+    node_table = (f'{NODE_META} * on(node) group_left() '
                   f'(kube_node_status_condition{{condition="Ready",status="true"}})')
     table(b, "노드 목록 (Ready = 1)", node_table,
           ["node", ROLE, ZONE, REGION, ITYPE, CAPACITY, "Value"],
@@ -173,9 +178,9 @@ def build():
              "{{node}}", 0, 6, node_label="node",
              description="Running/Pending Pod 수 / 노드 allocatable pods. 종료된 Job은 제외합니다.")
     bargauge(b, "node-role별 Pod 수",
-             f'count by({ROLE}) ((kube_pod_info{{node!=""}} {running}) * on(node) group_left({ROLE}) kube_node_labels)',
+             f'count by({ROLE}) ((kube_pod_info{{node!=""}} {running}) * on(node) group_left({ROLE}) {NODE_META})',
              "{{" + ROLE + "}}", 6, 6, unit="short", maximum=None,
-             description="노드 라벨 labbit.io/node-role 기준. 라벨 allowlist 배포 전에는 빈 이름 하나로 묶입니다.")
+             description="노드 라벨 labbit.io/node-role 기준. allowlist가 없으면 이름 없는 막대 하나로 묶입니다.")
     bargauge(b, "노드별 CPU",
              '(100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))) * on(instance) group_left(nodename) node_uname_info',
              "{{nodename}}", 12, 6, node_label="nodename")

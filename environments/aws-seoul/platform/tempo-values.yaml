@@ -33,3 +33,8 @@ persistence:
   enabled: true
   storageClassName: gp3
   size: 5Gi
+# LBT-202: let the shared Prometheus scrape Tempo's own metrics (port tempo-prom-metrics).
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    monitoring.labbit.io/enabled: "true"

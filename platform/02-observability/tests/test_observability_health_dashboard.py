@@ -74,6 +74,11 @@ class ObservabilityHealthDashboard(unittest.TestCase):
         table = next(p for p in self.panels if p["title"] == "Pod → Node 배치 (실시간)")
         expr = table["targets"][0]["expr"]
         self.assertIn("kube_node_labels", expr)
+        # kube-state-metrics 2.x drops kube_node_labels without a nodes allowlist; rows must not vanish.
+        self.assertIn("kube_node_labels or on(node) kube_node_info", expr)
+        for title in ["노드 목록 (Ready = 1)", "node-role별 Pod 수"]:
+            panel = next(p for p in self.panels if p["title"] == title)
+            self.assertIn("or on(node) kube_node_info", panel["targets"][0]["expr"], title)
         # The allowlist ships separately (LBT-202). Before it is merged the role/zone columns are empty,
         # not wrong; once present it must expose exactly the labels this table reads.
         values = yaml.safe_load((ROOT / "environments/aws-seoul/platform/kube-prometheus-stack-values.yaml").read_text())

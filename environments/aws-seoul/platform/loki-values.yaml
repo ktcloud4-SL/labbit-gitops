@@ -73,3 +73,9 @@ test:
   enabled: false
 ruler:
   enabled: false
+# LBT-202: let the shared Prometheus scrape Loki's own metrics (single non-headless Service target).
+monitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      monitoring.labbit.io/enabled: "true"
