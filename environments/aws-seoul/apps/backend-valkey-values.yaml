@@ -35,6 +35,10 @@ affinity:
 # (Changing to tcp-backend would break Ingress Gateway HTTP routing with 503 UC/NR).
 service:
   portName: http
+extraPorts:
+  - name: tcp-peer
+    containerPort: 8081
+    protocol: TCP
 extraEnv:
   # Empty LABBIT_VALKEY_ADDR == Valkey disabled in the app (falls back to current behaviour).
   # Live stage: set host:port WITHOUT committing it, e.g.
@@ -64,7 +68,7 @@ extraEnv:
   # Must come after POD_IP: Kubernetes expands $(POD_IP) only from earlier entries.
   # Port 8080 is the main listener; the app rejects 9090 (admin) as a peer target.
   - name: LABBIT_POD_ADDR
-    value: "$(POD_IP):8080"
+    value: "$(POD_IP):8081"
 extraVolumes:
   - name: valkey-secret-volume
     csi:
@@ -119,10 +123,10 @@ extraObjects:
         app.kubernetes.io/name: common-app
         app.kubernetes.io/instance: backend
       ports:
-        - name: http
+        - name: tcp-peer
           protocol: TCP
-          port: 8080
-          targetPort: 8080
+          port: 8081
+          targetPort: 8081
   # Peer traffic (pod:8080 -> pod:8080) is plain HTTP inside the Istio mesh; STRICT mTLS
   # makes the sidecars encrypt/authenticate it. 9090 stays PERMISSIVE because Prometheus
   # (observability namespace) scrapes metrics directly. GATE: confirm backend pod has the
@@ -177,6 +181,14 @@ extraObjects:
           ports:
             - protocol: TCP
               port: 8080
+        - from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: common-app
+                  app.kubernetes.io/instance: backend
+          ports:
+            - protocol: TCP
+              port: 8081
         - from:
             - namespaceSelector:
                 matchLabels:
