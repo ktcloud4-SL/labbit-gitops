@@ -17,6 +17,9 @@
 # Canary N=2 scheduling: strictly enforces N=2 across distinct Availability Zones
 # (topology.kubernetes.io/zone: 2a vs 2c) and distinct nodes (kubernetes.io/hostname)
 # using required podAntiAffinity to satisfy Jira LBT-198 multi-node/AZ canary acceptance.
+image:
+  repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend
+  tag: lbt198-test-b2dc128
 replicaCount: 2
 affinity:
   podAntiAffinity:
@@ -51,7 +54,7 @@ extraEnv:
   # Not secret. Read ONLY from env by the app (no *_FILE variant). Empty = default user.
   # Decide with the ElastiCache owner; a secret username would need an app change.
   - name: LABBIT_VALKEY_USERNAME
-    value: ""
+    value: "lbt198-app"
   - name: LABBIT_VALKEY_PASSWORD_FILE
     value: /var/secrets/labbit-valkey/valkey-password
   - name: LABBIT_PEER_SECRET_FILE
@@ -96,10 +99,10 @@ extraObjects:
       parameters:
         usePodIdentity: "true"
         objects: |
-          - objectName: "REPLACE_AT_LIVE_STAGE_valkey_auth_secret_name"
+          - objectName: "labbit/seoul/lbt198-test/valkey-password"
             objectType: "secretsmanager"
             objectAlias: "valkey-password"
-          - objectName: "REPLACE_AT_LIVE_STAGE_peer_shared_secret_name"
+          - objectName: "labbit/seoul/lbt198-test/peer-secret"
             objectType: "secretsmanager"
             objectAlias: "peer-secret"
   # Headless Service for Istio direct Pod IP peer-to-peer routing (LBT-198 candidate).
