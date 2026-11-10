@@ -93,6 +93,31 @@ extraObjects:
           - objectName: "REPLACE_AT_LIVE_STAGE_peer_shared_secret_name"
             objectType: "secretsmanager"
             objectAlias: "peer-secret"
+  # Headless Service for Istio direct Pod IP peer-to-peer routing (LBT-198 candidate).
+  # Registers the owner's direct Pod IP 8080 with Istio as an endpoint-specific TCP proxy.
+  # Naming port 'tcp-peer' selects TCP proxying instead of HTTP Host-based routing,
+  # allowing direct $(POD_IP):8080 traffic under PeerAuthentication STRICT mTLS
+  # while preserving the client HTTP Host header (avoiding StatefulSet/wildcard ServiceEntry).
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: backend-peer
+      namespace: labbit
+      labels:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      clusterIP: None
+      selector:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+      ports:
+        - name: tcp-peer
+          protocol: TCP
+          port: 8080
+          targetPort: 8080
   # Peer traffic (pod:8080 -> pod:8080) is plain HTTP inside the Istio mesh; STRICT mTLS
   # makes the sidecars encrypt/authenticate it. 9090 stays PERMISSIVE because Prometheus
   # (observability namespace) scrapes metrics directly. GATE: confirm backend pod has the
