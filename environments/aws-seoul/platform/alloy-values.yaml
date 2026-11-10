@@ -121,3 +121,8 @@ extraObjects:
       - kind: ServiceAccount
         name: alloy
         namespace: observability
+# LBT-202: let the shared Prometheus scrape Alloy's own metrics (port http-metrics).
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    monitoring.labbit.io/enabled: "true"

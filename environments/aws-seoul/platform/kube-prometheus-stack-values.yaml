@@ -101,6 +101,10 @@ grafana:
     size: 2Gi
 kube-state-metrics:
   replicas: 1
+  # LBT-202: expose node role / AZ / region on kube_node_labels for placement views.
+  # Explicit keys only (no '*'), so label cardinality stays bounded by the node count.
+  metricLabelsAllowlist:
+    - nodes=[labbit.io/node-role,topology.kubernetes.io/zone,topology.kubernetes.io/region,node.kubernetes.io/instance-type,eks.amazonaws.com/capacityType]
   prometheus:
     monitor:
       additionalLabels:
@@ -143,6 +147,7 @@ prometheus:
     externalLabels:
       cluster: aws-seoul
       environment: production
+      region: seoul
     nodeSelector:
       labbit.io/node-role: observability
     resources:

@@ -587,11 +587,11 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "kube-state-metrics kube_pod_info + kube_node_labels. node-role/zone 열은 LBT-202의 metricLabelsAllowlist가 배포된 뒤에 채워집니다.",
+      "description": "kube_pod_info + 노드 라벨. node-role/zone은 kube-state-metrics metricLabelsAllowlist(nodes)가 있어야 채워지고, 없으면 빈 칸으로 표시됩니다.",
       "targets": [
         {
           "refId": "A",
-          "expr": "label_replace(kube_pod_info{namespace=~\"$namespace\",node!=\"\"} * on(node) group_left(label_labbit_io_node_role, label_topology_kubernetes_io_zone) kube_node_labels, \"node\", \"$1.$2.$3.$4\", \"node\", \"ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*\")",
+          "expr": "label_replace(kube_pod_info{namespace=~\"$namespace\",node!=\"\"} * on(node) group_left(label_labbit_io_node_role, label_topology_kubernetes_io_zone) max by (node, label_labbit_io_node_role, label_topology_kubernetes_io_zone, label_topology_kubernetes_io_region, label_node_kubernetes_io_instance_type, label_eks_amazonaws_com_capacity_type) (kube_node_labels or on(node) kube_node_info), \"node\", \"$1.$2.$3.$4\", \"node\", \"ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*\")",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -672,7 +672,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "kube_node_labels * on(node) group_left() (kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
+          "expr": "max by (node, label_labbit_io_node_role, label_topology_kubernetes_io_zone, label_topology_kubernetes_io_region, label_node_kubernetes_io_instance_type, label_eks_amazonaws_com_capacity_type) (kube_node_labels or on(node) kube_node_info) * on(node) group_left() (kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -821,11 +821,11 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "노드 라벨 labbit.io/node-role 기준. 라벨 allowlist 배포 전에는 빈 이름 하나로 묶입니다.",
+      "description": "노드 라벨 labbit.io/node-role 기준. allowlist가 없으면 이름 없는 막대 하나로 묶입니다.",
       "targets": [
         {
           "refId": "A",
-          "expr": "count by(label_labbit_io_node_role) ((kube_pod_info{node!=\"\"} and on(namespace,pod) (kube_pod_status_phase{phase=~\"Running|Pending\"} == 1)) * on(node) group_left(label_labbit_io_node_role) kube_node_labels)",
+          "expr": "count by(label_labbit_io_node_role) ((kube_pod_info{node!=\"\"} and on(namespace,pod) (kube_pod_status_phase{phase=~\"Running|Pending\"} == 1)) * on(node) group_left(label_labbit_io_node_role) max by (node, label_labbit_io_node_role, label_topology_kubernetes_io_zone, label_topology_kubernetes_io_region, label_node_kubernetes_io_instance_type, label_eks_amazonaws_com_capacity_type) (kube_node_labels or on(node) kube_node_info))",
           "legendFormat": "{{label_labbit_io_node_role}}",
           "instant": true,
           "range": false,
