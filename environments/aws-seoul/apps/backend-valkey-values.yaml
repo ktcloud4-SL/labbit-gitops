@@ -1,37 +1,30 @@
-# LBT-198 Backend N>=2 Valkey overlay (AWS Seoul) - TEMPORARY TEST BRANCH ONLY, DO NOT MERGE TO main.
+# LBT-198 Backend N>=2 Valkey overlay (AWS Seoul) - NON-DEPLOYABLE DRAFT.
 #
-# Listed in apps/aws-seoul/backend.yaml valueFiles on this test branch only. It is rendered
-# ONLY while root-app-seoul source[0] is manually pointed at this branch (Phase B).
-# Operational root stays on main, where neither this file nor the Application change exists.
+# This file is intentionally NOT listed in apps/aws-seoul/backend.yaml valueFiles,
+# so nothing here is rendered by Argo until a gated live-stage commit adds
+#   - ../../environments/aws-seoul/apps/backend-valkey-values.yaml
+# AFTER every REPLACE_AT_LIVE_STAGE placeholder below has an owner-approved value.
+# Placeholders are NOT real AWS resource names; none exist yet.
 #
-# Layering: base backend-values.yaml stays unchanged (replicaCount 1). This overlay overrides
-# only image.tag (repository/pullPolicy inherited from base) and adds the chart hooks
-# extraEnv/extraVolumes/extraVolumeMounts/extraObjects, so the chart needs no change and the
-# existing DB secretFileMounts/SPC are untouched.
-#
-# Test image: ghcr.io/ktcloud4-sl/backend:lbt198-test-37b2afd, built from labbit-app PR #185
-# exact head 37b2afd. OCI index sha256:47c733bf3a62b7cfe48928fc58c8d51e1ae5231ac6dcc152639cc15740e52a67
-# (linux/amd64 manifest sha256:12abd8929524b921809595a90b346a6e8bab4ac4379f76d5b0e936afeb0b4f33).
-# Deployment strategy is left at the chart default (RollingUpdate; with replicas=1 this
-# resolves to maxSurge 1 / maxUnavailable 0, so the old pod keeps serving until the new one is Ready).
+# Layering: base backend-values.yaml stays unchanged (replicaCount 1, image tag as is).
+# Only additive chart hooks are used (extraEnv/extraVolumes/extraVolumeMounts/extraObjects),
+# so the chart needs no change and the existing DB secretFileMounts/SPC are untouched.
 #
 # App contract source: labbit-app PR #185 head 37b2afd (internal/server/app/app.go,
 # valkeyowner/locator.go, valkeyowner/proxy.go). Re-verify if that head changes.
-image:
-  tag: "lbt198-test-37b2afd"
 extraEnv:
   # Empty LABBIT_VALKEY_ADDR == Valkey disabled in the app (falls back to current behaviour).
-  # Live stage: the endpoint is injected as an Argo CD helm parameter and NEVER committed:
+  # Live stage: set host:port WITHOUT committing it, e.g.
   #   argocd app set backend --helm-set-string 'extraEnv[0].value=<endpoint>:<port>'
   # Keep this entry at index 0.
   - name: LABBIT_VALKEY_ADDR
     value: ""
   - name: LABBIT_VALKEY_TLS
     value: "true"
-  # Not secret. Read ONLY from env by the app (no *_FILE variant).
-  # ElastiCache RBAC user NAME (user id lbt198-app-20261110, group lbt198-group-20261110).
+  # Not secret. Read ONLY from env by the app (no *_FILE variant). Empty = default user.
+  # Decide with the ElastiCache owner; a secret username would need an app change.
   - name: LABBIT_VALKEY_USERNAME
-    value: "lbt198-app"
+    value: ""
   - name: LABBIT_VALKEY_PASSWORD_FILE
     value: /var/secrets/labbit-valkey/valkey-password
   - name: LABBIT_PEER_SECRET_FILE
@@ -63,8 +56,7 @@ extraVolumeMounts:
 extraObjects:
   # Separate SPC from labbit-db-secret-provider so the DB secret is never co-mounted
   # here and DB permissions are not widened. The backend Pod Identity role needs
-  # secretsmanager:GetSecretValue on EXACTLY these two secrets (inline policy
-  # LBT198TemporarySecretsRead on labbit-secret-reader-role). Names only; no values/ARNs here.
+  # secretsmanager:GetSecretValue on EXACTLY these two secrets (live-stage IAM owner step).
   - apiVersion: secrets-store.csi.x-k8s.io/v1
     kind: SecretProviderClass
     metadata:
@@ -77,17 +69,16 @@ extraObjects:
       parameters:
         usePodIdentity: "true"
         objects: |
-          - objectName: "labbit/seoul/lbt198-test/valkey-password"
+          - objectName: "REPLACE_AT_LIVE_STAGE_valkey_auth_secret_name"
             objectType: "secretsmanager"
             objectAlias: "valkey-password"
-          - objectName: "labbit/seoul/lbt198-test/peer-secret"
+          - objectName: "REPLACE_AT_LIVE_STAGE_peer_shared_secret_name"
             objectType: "secretsmanager"
             objectAlias: "peer-secret"
   # Peer traffic (pod:8080 -> pod:8080) is plain HTTP inside the Istio mesh; STRICT mTLS
   # makes the sidecars encrypt/authenticate it. 9090 stays PERMISSIVE because Prometheus
   # (observability namespace) scrapes metrics directly. GATE: confirm backend pod has the
-  # istio-proxy native sidecar (verified) and the ingress gateway path keeps working BEFORE syncing this.
-  # Strict mTLS peer config in the live mesh is still UNVERIFIED: check before Phase B sync.
+  # istio-proxy sidecar and the ingress gateway path keeps working BEFORE syncing this.
   - apiVersion: security.istio.io/v1beta1
     kind: PeerAuthentication
     metadata:
@@ -107,9 +98,9 @@ extraObjects:
           mode: PERMISSIVE
   # Ingress-only restriction for backend pods (Seoul has no NetworkPolicy today).
   # Egress is deliberately NOT restricted here: ElastiCache is reached via security-group
-  # rules, whose real IDs/CIDRs are live inputs. VPC CNI NetworkPolicy enforcement is
-  # enabled (standard mode); selectors below match live labels (istio=ingressgateway in
-  # istio-system, app.kubernetes.io/name=prometheus in observability).
+  # rules, whose real IDs/CIDRs are live inputs. GATE: apply only if VPC CNI NetworkPolicy
+  # enforcement is confirmed enabled and the label selectors below are verified live;
+  # otherwise drop this object from the overlay (PeerAuthentication still applies).
   - apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:
