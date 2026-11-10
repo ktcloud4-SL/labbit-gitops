@@ -89,25 +89,24 @@ class ObservabilityHealthDashboard(unittest.TestCase):
             if allow:
                 self.assertIn(key, allow[0])
 
-    def test_placement_node_graph_contract(self):
-        graph = next(p for p in self.panels if p["type"] == "nodeGraph")
-        self.assertEqual([t["refId"] for t in graph["targets"]], ["A", "B", "C", "D", "E"])
-        for t in graph["targets"]:
-            self.assertEqual((t["format"], t["instant"]), ("table", True))
-        exprs = {t["refId"]: t["expr"] for t in graph["targets"]}
-        self.assertIn('"id", "$1", "node"', exprs["B"])
-        self.assertIn('label_join', exprs["E"])
-        self.assertIn('$namespace', exprs["C"])
-        self.assertIn('kube_node_labels or on(node) kube_node_info', exprs["A"])
-        steps = [(t["id"], (t.get("filter") or {}).get("options"), (t.get("options") or {}).get("alias"))
-                 for t in graph["transformations"]]
-        # Node Graph reads real field names: stats are created per query BEFORE merging
-        # (organize rename only sets a display name; a merged frame has no refId to filter on).
-        self.assertEqual(steps[:4], [("calculateField", "A", "secondarystat"), ("calculateField", "B", "mainstat"),
-                                     ("merge", "/^(A|B|C)$/", None), ("merge", "/^(D|E)$/", None)])
-        self.assertNotIn("renameByName", graph["transformations"][-1]["options"])
-        self.assertNotIn("convertFieldType", [t["id"] for t in graph["transformations"]])
-        self.assertEqual(graph["options"]["layoutAlgorithm"], "force")
+    def test_placement_tree_is_a_nested_table_per_node(self):
+        self.assertNotIn("nodeGraph", {p["type"] for p in self.panels})
+        tree = next(p for p in self.panels if p["title"].startswith("노드별 Pod 배치"))
+        self.assertEqual(tree["type"], "table")
+        (t,) = tree["targets"]
+        self.assertEqual((t["format"], t["instant"]), ("table", True))
+        self.assertIn("$namespace", t["expr"])
+        self.assertIn("kube_node_labels or on(node) kube_node_info", t["expr"])
+        self.assertIn('phase=~"Running|Pending"', t["expr"])
+        steps = {s["id"]: s["options"] for s in tree["transformations"]}
+        self.assertEqual(list(steps), ["sortBy", "organize", "groupToNestedTable"])
+        fields = steps["groupToNestedTable"]["fields"]
+        self.assertEqual([k for k, v in fields.items() if v["operation"] == "groupby"], ["zone", "node", "node-role"])
+        # The count aggregates the always-1 sample value so pod/namespace/owner remain in the nested rows.
+        self.assertEqual(fields["Pod 수"], {"operation": "aggregate", "aggregations": ["sum"]})
+        for kept in ["pod", "namespace", "created_by_kind"]:
+            self.assertIn(kept, steps["organize"]["includeByName"])
+            self.assertNotIn(steps["organize"]["renameByName"].get(kept, kept), fields)
 
     def test_kustomize_ships_it_as_a_grafana_sidecar_configmap(self):
         docs = list(yaml.safe_load_all(subprocess.check_output(["kubectl", "kustomize", str(BOARDS)], text=True)))
