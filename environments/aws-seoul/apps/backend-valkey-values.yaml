@@ -83,11 +83,9 @@ extraObjects:
           - objectName: "labbit/seoul/lbt198-test/peer-secret"
             objectType: "secretsmanager"
             objectAlias: "peer-secret"
-  # Peer traffic (pod:8080 -> pod:8080) is plain HTTP inside the Istio mesh; STRICT mTLS
-  # makes the sidecars encrypt/authenticate it. 9090 stays PERMISSIVE because Prometheus
-  # (observability namespace) scrapes metrics directly. GATE: confirm backend pod has the
-  # istio-proxy native sidecar (verified) and the ingress gateway path keeps working BEFORE syncing this.
-  # Strict mTLS peer config in the live mesh is still UNVERIFIED: check before Phase B sync.
+  # Peer traffic (pod:8080 -> pod:8080) uses direct pod IP ($(POD_IP):8080) in the app.
+  # PERMISSIVE mode allows peer-to-peer forwarding within the mesh while still accepting mTLS.
+  # 9090 stays PERMISSIVE because Prometheus (observability namespace) scrapes metrics directly.
   - apiVersion: security.istio.io/v1beta1
     kind: PeerAuthentication
     metadata:
@@ -101,7 +99,7 @@ extraObjects:
           app.kubernetes.io/name: common-app
           app.kubernetes.io/instance: backend
       mtls:
-        mode: STRICT
+        mode: PERMISSIVE
       portLevelMtls:
         "9090":
           mode: PERMISSIVE
