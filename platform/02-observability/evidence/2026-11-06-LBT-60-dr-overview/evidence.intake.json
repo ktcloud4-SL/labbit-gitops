@@ -1,0 +1,32 @@
+{
+  "run_id": "d3d10dbe-8c9b-4691-9f2d-0a782f389f95",
+  "source": "https://samsunglions.atlassian.net/wiki/spaces/SL/pages/57311259",
+  "source_version": "v10",
+  "scope": "MANUAL_DR_PROCEDURE_VALIDATION",
+  "measurements": {
+    "rto": {
+      "status": "NOT IN SCOPE / 미측정",
+      "note": "현재 회차는 장애 주입·자동 감지 시험 제외. T_detect 없이 Fencing 시작을 대입하지 않음."
+    },
+    "fault_duration": {
+      "status": "NOT MEASURED",
+      "note": "검증된 T_fault와 T_recovered 원본이 아직 입력되지 않음."
+    },
+    "rpo": {
+      "status": "NOT VERIFIED",
+      "note": "장애 전 Client ACK·시계 오차·복구 DB 대조 원본 인수 전."
+    }
+  },
+  "events": [
+    {
+      "time_kst": "14:02:23",
+      "event": "서울 Backend Pod 0개 확인 보고",
+      "provenance": "서빈 Owner 보고 · 원본 runtime 미인수"
+    },
+    {
+      "time_kst": "14:05 (보고 14:08)",
+      "event": "Backend 0/0 및 Auto-Sync/HPA/CronJob 재기동 방지 확인",
+      "provenance": "진욱 Owner 보고 · 원본 runtime 미인수"
+    }
+  ]
+}

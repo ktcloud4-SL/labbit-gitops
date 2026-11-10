@@ -10,11 +10,11 @@
   ],
   "timezone": "Asia/Seoul",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "30s",
   "time": {
-    "from": "now-30m",
+    "from": "now-6h",
     "to": "now"
   },
   "timepicker": {},
@@ -32,9 +32,9 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(up{service=\"backend-metrics\"}, namespace)",
+        "definition": "label_values(kube_deployment_spec_replicas{deployment=\"backend\"}, namespace)",
         "query": {
-          "query": "label_values(up{service=\"backend-metrics\"}, namespace)",
+          "query": "label_values(kube_deployment_spec_replicas{deployment=\"backend\"}, namespace)",
           "refId": "namespace"
         },
         "refresh": 1,
@@ -73,12 +73,191 @@
   },
   "panels": [
     {
-      "id": 1,
-      "title": "Scrape Target UP",
+      "id": 22,
       "type": "stat",
+      "title": "Backend desired",
       "gridPos": {
         "x": 0,
         "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_spec_replicas{namespace=~\"$namespace\",deployment=\"backend\"}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Backend Ready",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\",deployment=\"backend\"}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Web Ready",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\",deployment=\"web\"}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "마지막 Backend 수집 (KST)",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * max(max_over_time(timestamp(up{namespace=~\"$namespace\",service=\"backend-metrics\"})[24h:1m]))",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsLocal",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 26,
+      "type": "text",
+      "title": "현재 상태와 이력",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**desired=0이면 Backend 중지 상태**이며 현재 앱 지표는 나오지 않습니다. 아래 그래프는 선택 구간의 이력이고, 현재값 통계는 과거 값으로 채우지 않습니다. 기본 범위는 최근 6시간."
+      }
+    },
+    {
+      "id": 1,
+      "title": "현재 / Scrape Target UP",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
         "w": 4,
         "h": 4
       },
@@ -86,7 +265,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "선택한 Backend Target 중 최솟값. 1=전체 UP, 0=하나 이상 DOWN. Target이 없으면 No data.",
+      "description": "현재 표본 기준. Backend 중지 시 0이나 과거 값으로 채우지 않음. 상단 desired·Ready 및 마지막 수집 시각을 확인.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -94,7 +273,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {},
+          "noValue": "현재 표본 없음"
         },
         "overrides": []
       },
@@ -121,18 +301,18 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto"
       }
     },
     {
       "id": 2,
-      "title": "HTTP 요청 / 초",
+      "title": "현재 / HTTP 요청 / 초",
       "type": "stat",
       "gridPos": {
         "x": 4,
-        "y": 0,
+        "y": 6,
         "w": 4,
         "h": 4
       },
@@ -140,7 +320,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "완료된 HTTP API 요청의 초당 발생량.",
+      "description": "현재 표본 기준. Backend 중지 시 0이나 과거 값으로 채우지 않음. 상단 desired·Ready 및 마지막 수집 시각을 확인.",
       "fieldConfig": {
         "defaults": {
           "unit": "reqps",
@@ -148,7 +328,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {},
+          "noValue": "현재 표본 없음"
         },
         "overrides": []
       },
@@ -175,18 +356,18 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto"
       }
     },
     {
       "id": 3,
-      "title": "HTTP 5xx 비율",
+      "title": "현재 / HTTP 5xx 비율",
       "type": "stat",
       "gridPos": {
         "x": 8,
-        "y": 0,
+        "y": 6,
         "w": 4,
         "h": 4
       },
@@ -194,7 +375,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "트래픽이 없으면 비율은 정의되지 않음. No data를 정상 0%로 해석하지 않음.",
+      "description": "현재 표본 기준. Backend 중지 시 0이나 과거 값으로 채우지 않음. 상단 desired·Ready 및 마지막 수집 시각을 확인.",
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
@@ -202,7 +383,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {},
+          "noValue": "현재 표본 없음"
         },
         "overrides": []
       },
@@ -229,18 +411,18 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto"
       }
     },
     {
       "id": 4,
-      "title": "HTTP p95",
+      "title": "현재 / HTTP p95",
       "type": "stat",
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 6,
         "w": 4,
         "h": 4
       },
@@ -248,7 +430,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "완료된 API 요청의 95백분위 응답 시간. 요청 표본이 없으면 No data.",
+      "description": "현재 표본 기준. Backend 중지 시 0이나 과거 값으로 채우지 않음. 상단 desired·Ready 및 마지막 수집 시각을 확인.",
       "fieldConfig": {
         "defaults": {
           "unit": "s",
@@ -256,7 +438,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {},
+          "noValue": "현재 표본 없음"
         },
         "overrides": []
       },
@@ -283,18 +466,18 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto"
       }
     },
     {
       "id": 5,
-      "title": "활성 WS 연결",
+      "title": "현재 / 활성 WS 연결",
       "type": "stat",
       "gridPos": {
         "x": 16,
-        "y": 0,
+        "y": 6,
         "w": 4,
         "h": 4
       },
@@ -302,7 +485,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Browser Terminal·Connector Terminal·Live 연결 합계. 고유 학생/PTY/터미널 세션 수와 다름.",
+      "description": "현재 표본 기준. Backend 중지 시 0이나 과거 값으로 채우지 않음. 상단 desired·Ready 및 마지막 수집 시각을 확인.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -310,7 +493,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {},
+          "noValue": "현재 표본 없음"
         },
         "overrides": []
       },
@@ -337,18 +521,18 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto"
       }
     },
     {
       "id": 6,
-      "title": "처리 중 HTTP",
+      "title": "현재 / 처리 중 HTTP",
       "type": "stat",
       "gridPos": {
         "x": 20,
-        "y": 0,
+        "y": 6,
         "w": 4,
         "h": 4
       },
@@ -356,7 +540,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "현재 처리 중인 HTTP API 요청 수.",
+      "description": "현재 표본 기준. Backend 중지 시 0이나 과거 값으로 채우지 않음. 상단 desired·Ready 및 마지막 수집 시각을 확인.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -364,7 +548,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {},
+          "noValue": "현재 표본 없음"
         },
         "overrides": []
       },
@@ -391,7 +576,7 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto"
       }
@@ -403,7 +588,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 10,
         "w": 24,
         "h": 1
       },
@@ -415,7 +600,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 11,
         "w": 8,
         "h": 8
       },
@@ -438,7 +623,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -474,7 +660,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 8,
-        "y": 5,
+        "y": 11,
         "w": 8,
         "h": 8
       },
@@ -497,7 +683,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -533,7 +720,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 16,
-        "y": 5,
+        "y": 11,
         "w": 8,
         "h": 8
       },
@@ -556,7 +743,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -615,7 +803,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 19,
         "w": 24,
         "h": 1
       },
@@ -627,7 +815,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 20,
         "w": 12,
         "h": 8
       },
@@ -650,7 +838,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -686,7 +875,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 20,
         "w": 12,
         "h": 8
       },
@@ -709,7 +898,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -745,7 +935,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 28,
         "w": 8,
         "h": 8
       },
@@ -768,7 +958,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -804,7 +995,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 8,
-        "y": 22,
+        "y": 28,
         "w": 8,
         "h": 8
       },
@@ -827,7 +1018,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -863,7 +1055,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 16,
-        "y": 22,
+        "y": 28,
         "w": 8,
         "h": 8
       },
@@ -886,7 +1078,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           },
           "min": 0,
           "max": 1
@@ -925,7 +1118,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 36,
         "w": 24,
         "h": 1
       },
@@ -937,7 +1130,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -960,7 +1153,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -996,7 +1190,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 12,
-        "y": 31,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -1019,7 +1213,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -1055,7 +1250,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -1078,7 +1273,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []
@@ -1114,7 +1310,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 12,
-        "y": 39,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -1137,7 +1333,8 @@
             "fillOpacity": 8,
             "showPoints": "never",
             "spanNulls": false,
-            "axisCenteredZero": false
+            "axisCenteredZero": false,
+            "insertNulls": 90000
           }
         },
         "overrides": []

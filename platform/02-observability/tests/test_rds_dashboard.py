@@ -60,12 +60,14 @@ class RDSDashboard(unittest.TestCase):
     def test_aws_render_has_both_boards_but_common_and_local_do_not(self):
         rendered = subprocess.check_output(["kubectl", "kustomize", str(AWS / "observability-dashboards")], text=True, timeout=30)
         docs = list(yaml.safe_load_all(rendered))
-        self.assertEqual({d["metadata"]["name"] for d in docs}, {"labbit-application-dashboard", "labbit-rds-dashboard"})
+        self.assertEqual({d["metadata"]["name"] for d in docs},
+                         {"labbit-application-dashboard", "labbit-rds-dashboard", "labbit-observability-health-dashboard"})
         for doc in docs:
             self.assertEqual(doc["metadata"]["namespace"], "observability")
             self.assertEqual(doc["metadata"]["labels"]["grafana_dashboard"], "1")
         common = subprocess.check_output(["kubectl", "kustomize", str(ROOT / "platform/02-observability/dashboards")], text=True, timeout=30)
         self.assertNotIn("labbit-rds", common)
+        self.assertNotIn("labbit-observability-health", common)  # Seoul-only (LBT-203)
         local = yaml.safe_load((ROOT / "environments/local/platform/kube-prometheus-stack-values.yaml").read_text())
         self.assertNotIn("cloudwatch-seoul", json.dumps(local))
 
