@@ -61,9 +61,12 @@ class GitOpsBootstrap(unittest.TestCase):
 
     def test_secret_is_pod_identity_file_only_without_kubernetes_secret_replication(self):
         self.assertNotIn("Secret", [x["kind"] for x in self.resources])
-        spc = next(x for x in self.resources if x["kind"] == "SecretProviderClass")
-        self.assertNotIn("secretObjects", spc["spec"])
-        self.assertEqual(spc["spec"]["parameters"]["usePodIdentity"], "true")
+        spcs = [x for x in self.resources if x["kind"] == "SecretProviderClass"]
+        self.assertEqual(sorted(x["metadata"]["name"] for x in spcs), ["alertmanager-slack", "grafana-admin"])
+        for each in spcs:
+            self.assertNotIn("secretObjects", each["spec"])
+            self.assertEqual(each["spec"]["parameters"]["usePodIdentity"], "true")
+        spc = next(x for x in spcs if x["metadata"]["name"] == "grafana-admin")
         objects = yaml.safe_load(spc["spec"]["parameters"]["objects"])
         self.assertEqual(objects[0]["objectName"], "labbit/seoul/grafana-admin")
         self.assertEqual(objects[0]["jmesPath"][0]["path"], '\"admin-password\"')
@@ -94,6 +97,20 @@ class GitOpsBootstrap(unittest.TestCase):
         backend = yaml.safe_load((ROOT / "apps/aws-seoul/backend.yaml").read_text())
         self.assertIn("SkipDryRunOnMissingResource=true", backend["spec"]["syncPolicy"]["syncOptions"])
         self.assertEqual(backend["spec"]["syncPolicy"]["retry"]["limit"], 5)
+
+    def test_alertmanager_slack_webhooks_are_csi_files_from_one_seoul_secret(self):
+        spc = next(x for x in self.resources if x["kind"] == "SecretProviderClass" and
+                   x["metadata"]["name"] == "alertmanager-slack")
+        self.assertEqual(spc["metadata"]["namespace"], "observability")
+        self.assertEqual(spc["spec"]["parameters"]["region"], "ap-northeast-2")
+        objects = yaml.safe_load(spc["spec"]["parameters"]["objects"])
+        self.assertEqual([o["objectName"] for o in objects], ["labbit/seoul/alertmanager-slack"])
+        self.assertEqual(sorted(j["objectAlias"] for j in objects[0]["jmesPath"]), ["critical-url", "warning-url"])
+        self.assertEqual(self.kps["spec"]["sources"][0]["helm"]["valueFiles"], [
+            "$values/platform/02-observability/alerting/alertmanager-values.yaml",
+            "$values/platform/02-observability/alerting/labbit-alerts-values.yaml",
+            "$values/environments/aws-seoul/platform/kube-prometheus-stack-values.yaml",
+        ])
 
     def test_real_helm_grafana_has_no_dangling_bootstrap_secret_reference(self):
         chart = os.environ.get("LABBIT_KPS_CHART")

@@ -24,6 +24,13 @@ LBT-51. 서울 Root의 두 번째 source에서 이 Kustomization을 읽는다.
 
 Root sync-wave는 Namespace/SC/SPC의 제출 순서다. Application health 전파 사용자 정의가 없으므로 child 전체 Ready를 보장하는 cross-Application health gate로 설명하지 않는다. CRD 준비나 AWS IAM 전파가 재시도 한도를 넘으면 원인 해소 후 해당 Application을 재동기화한다.
 
+## Alertmanager → Slack (LBT-200)
+
+- SecretProviderClass `alertmanager-slack`은 Secrets Manager `labbit/seoul/alertmanager-slack`의 JSON 키 `critical-url`, `warning-url`을 `/etc/alertmanager/slack/`에 CSI 파일로만 마운트한다. Kubernetes Secret 동기화는 하지 않는다.
+- 읽는 주체는 SA `observability/kube-prometheus-stack-alertmanager` 하나다. 전용 Pod Identity role(labbit-infra `03-data/alertmanager-slack-secret.tf`)을 쓰고, Grafana/Backend/Node role은 쓰지 않는다.
+- 공통 route, receiver, template, Rule은 `platform/02-observability/alerting/`에 있다. Seoul values는 `externalLabels.region: seoul`만 추가한다.
+- **순서:** infra `00-observability-secrets`(Secret 메타데이터) apply → URL 2개 직접 입력 → `03-data` IAM/association apply → 이 PR merge. 이 경로는 main을 자동 Sync하므로, 순서가 어긋나면 Alertmanager Pod의 CSI 마운트가 실패해 Pod가 뜨지 않는다.
+
 ## Grafana 인증과 변경
 
 - 공용 사용자명 `admin`은 비밀값이 아니다. 비밀번호는 CSI `/etc/grafana/admin/admin-password`만 읽는다.

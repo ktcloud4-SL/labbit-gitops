@@ -1,0 +1,7 @@
+# LBT-200 CANDIDATE ONLY. Not referenced by any root. Build: kubectl kustomize <this dir>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - alertmanager-slack-secret-provider.yaml
+  - kube-prometheus-stack.yaml

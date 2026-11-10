@@ -1,0 +1,106 @@
+# promtool unit tests for the rendered `kube-prometheus-stack-labbit-alerts` (Seoul view).
+# rule_files is the file extracted by run_offline_checks.sh from the helm render.
+rule_files:
+  - labbit-alerts.rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: BackendNotReady fires in Seoul when available < desired for 5m
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '1x15'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BackendNotReady
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: BackendNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: kube-state-metrics
+              namespace: labbit
+              deployment: backend
+            exp_annotations:
+              summary: 'Backend available replicas below desired (seoul)'
+              description: 'labbit/backend has 0 available replica(s), fewer than desired, for more than 5 minutes in region seoul.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#backendnotready'
+              grafana_url: 'https://grafana.jinnythecloud.cloud/d/labbit-application'
+  - name: BackendNotReady stays silent when replicas are healthy
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '1x15'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="labbit",deployment="backend"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: BackendNotReady
+        exp_alerts: []
+  - name: BackendMetricsTargetDown fires after 5m of up == 0
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'up{job="backend-metrics",namespace="labbit",service="backend-metrics",instance="10.0.0.1:9090",pod="backend-abc"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BackendMetricsTargetDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: BackendMetricsTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: backend-metrics
+              namespace: labbit
+              service: backend-metrics
+              instance: 10.0.0.1:9090
+              pod: backend-abc
+            exp_annotations:
+              summary: 'Backend metrics target down (seoul)'
+              description: 'Prometheus could not scrape 10.0.0.1:9090 (labbit/backend-metrics) for more than 5 minutes in region seoul.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#backendmetricstargetdown'
+              grafana_url: 'https://grafana.jinnythecloud.cloud/d/labbit-application'
+  - name: WorkerOperationStuck fires only after 20m of continuous active operations
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'labbit_worker_active_operations{job="backend-metrics",namespace="labbit",pod="backend-abc"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: WorkerOperationStuck
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: WorkerOperationStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: backend-metrics
+              namespace: labbit
+              pod: backend-abc
+            exp_annotations:
+              summary: 'Worker has had in-progress operations for 20m (seoul)'
+              description: 'backend-abc reports 1 active worker operation(s) continuously for more than 20 minutes in region seoul. TEMPORARY threshold until the LBT-188/LBT-190 worker baseline is measured; sustained load can also trigger it.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationstuck'
+              grafana_url: 'https://grafana.jinnythecloud.cloud/d/labbit-application'
+  - name: WorkerOperationStuck resets when active operations drop to 0
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'labbit_worker_active_operations{job="backend-metrics",namespace="labbit",pod="backend-abc"}'
+        values: '1x14 0 1x14'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: WorkerOperationStuck
+        exp_alerts: []
