@@ -126,50 +126,34 @@ def lr(expr, dst, src, regex="(.+)", replacement="$1"):
     return f'label_replace({expr}, "{dst}", "{replacement}", "{src}", "{regex}")'
 
 
-def placement_graph(board, x, w, h):
-    """Node Graph: AZ -> node -> Pod, built from kube-state-metrics in Prometheus.
+def placement_tree(board, x, w, h):
+    """Expandable table: one row per node (zone, IP, node-role, Pod count); expand to see its Pods.
 
-    Five instant table queries become two frames: nodes (A|B|C merged) and edges (D|E merged).
-    Node ids: "zone:<zone>", "<node name>", "<namespace>/<pod>". Edge id: "<source>-><target>".
+    Uses Grafana's built-in "Group to nested tables" transformation. Grouped columns form the
+    parent row; the Pod count is the sum of kube_pod_info (always 1), so pod/namespace/owner stay
+    visible in the nested rows.
     """
-    pods = f'(kube_pod_info{{namespace=~"$namespace",node!=""}} {RUNNING})'
-    az_nodes = lr(lr(lr(f"count by ({ZONE}) ({NODE_META})", "id", ZONE, "(.*)", "zone:$1"),
-                     "title", ZONE), "title", ZONE, "^$", "zone 미확인")
-    slots = (f'(100 * count by(node) (kube_pod_info{{node!=""}} {RUNNING}) '
-             f'/ on(node) kube_node_status_allocatable{{resource="pods"}}) '
-             f'* on(node) group_left({ROLE}) {NODE_META}')
-    titled = lr(lr(lr(slots, "id", "node"), "title", "node"), "title", "node",
-                "ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*", "$1.$2.$3.$4")  # full name if not ip-*
-    k8s_nodes = lr(titled, "subtitle", ROLE)
-    pod_nodes = lr(lr(f'label_join({pods}, "id", "/", "namespace", "pod")', "title", "pod"), "subtitle", "namespace")
-    az_edges = (f'label_join({lr(lr(NODE_META, "source", ZONE, "(.*)", "zone:$1"), "target", "node")}, '
-                f'"id", "->", "source", "target")')
-    pod_edges = (f'label_join({lr(f"label_join({pods}, \"target\", \"/\", \"namespace\", \"pod\")", "source", "node")}, '
-                 f'"id", "->", "source", "target")')
-    targets = [target(e, ref, instant=True, fmt="table") for ref, e in
-               [("A", az_nodes), ("B", k8s_nodes), ("C", pod_nodes), ("D", az_edges), ("E", pod_edges)]]
-    # Node Graph matches stat fields by their real name. Organize "rename" only sets a display
-    # name, so the fields are created with calculateField per query, before the frames are merged
-    # (a merged frame no longer carries a refId to filter on).
-    def stat_field(source, alias, ref):
-        return {"id": "calculateField", "filter": {"id": "byRefId", "options": ref},
-                "options": {"mode": "reduceRow", "reduce": {"include": [source], "reducer": "lastNotNull"},
-                            "alias": alias, "replaceFields": False}}
-
-    keep = ["id", "title", "subtitle", "mainstat", "secondarystat", "source", "target"]
-    return board.add("nodeGraph", "배치 그림 · AZ → 노드 → Pod", x, w, h, targets=targets,
-                     description="원: AZ(노드 수) / 노드(Pod 슬롯 사용률 %, 역할) / Pod(namespace). "
-                                 "위 'Pod 배치 namespace'로 Pod를 걸러 보세요. 정확한 값은 아래 표를 봅니다.",
+    pods = (f'label_replace((kube_pod_info{{namespace=~"$namespace",node!=""}} {RUNNING}) '
+            f'* on(node) group_left({ROLE}, {ZONE}) {NODE_META}, "node", {NODE_IP.format(label="node")})')
+    order = [ZONE, "node", ROLE, "namespace", "pod", "created_by_kind", "Value"]
+    names = {ZONE: "zone", ROLE: "node-role", "created_by_kind": "owner", "Value": "Pod 수"}
+    group = {names.get(k, k): {"operation": "groupby", "aggregations": []} for k in (ZONE, "node", ROLE)}
+    group["Pod 수"] = {"operation": "aggregate", "aggregations": ["sum"]}
+    return board.add("table", "노드별 Pod 배치 (행을 펼치면 Pod 목록)", x, w, h,
+                     description="노드마다 한 행입니다. 행 앞의 >를 누르면 그 노드의 Pod가 펼쳐집니다. "
+                                 "Running/Pending Pod만 셉니다. 위 'Pod 배치 namespace'로 걸러 볼 수 있습니다.",
+                     targets=[target(pods, instant=True, fmt="table")],
+                     fieldConfig={"defaults": {"noValue": "미수집"}, "overrides": [
+                         {"matcher": {"id": "byName", "options": "Pod 수 (sum)"},
+                          "properties": [{"id": "displayName", "value": "Pod 수"}]}]},
                      transformations=[
-                         stat_field("Value #A", "secondarystat", "A"),
-                         stat_field("Value #B", "mainstat", "B"),
-                         {"id": "merge", "options": {}, "filter": {"id": "byRefId", "options": "/^(A|B|C)$/"}},
-                         {"id": "merge", "options": {}, "filter": {"id": "byRefId", "options": "/^(D|E)$/"}},
-                         {"id": "organize", "options": {"includeByName": {k: True for k in keep}}}],
-                     # Node Graph ignores field units/decimals and prints "<value, 2 decimals> <unit text>".
-                     # Values stay numeric so empty stats (Pods) print nothing instead of "undefined".
-                     options={"nodes": {"mainStatUnit": "%", "secondaryStatUnit": "노드"}, "edges": {},
-                              "layoutAlgorithm": "force", "zoomMode": "cooperative"})
+                         {"id": "sortBy", "options": {"sort": [{"field": "node"}]}},
+                         {"id": "organize", "options": {
+                             "includeByName": {k: True for k in order},
+                             "indexByName": {k: i for i, k in enumerate(order)},
+                             "renameByName": names}},
+                         {"id": "groupToNestedTable", "options": {"showSubframeHeaders": True, "fields": group}}],
+                     options={"showHeader": True, "cellHeight": "sm"})
 
 
 def build():
@@ -211,8 +195,8 @@ def build():
 
     # --- 3. Pod 배치 --------------------------------------------------------------------
     b.row("Pod 배치 · 노드")
-    placement_graph(b, 0, 24, 14)
-    b.advance(14)
+    placement_tree(b, 0, 24, 10)
+    b.advance(10)
     pod_table = (f'label_replace(kube_pod_info{{namespace=~"$namespace",node!=""}} '
                  f'* on(node) group_left({ROLE}, {ZONE}) {NODE_META}, '
                  f'"node", {NODE_IP.format(label="node")})')
