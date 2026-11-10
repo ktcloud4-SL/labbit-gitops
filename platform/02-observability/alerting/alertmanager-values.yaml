@@ -1,0 +1,102 @@
+# LBT-200: shared Alertmanager -> Slack routing for AWS Seoul / Osaka kube-prometheus-stack.
+# Layered between the chart defaults and each environment's values file.
+# Webhook URLs are never in Git: each environment mounts its Secrets Manager entry
+# (JSON keys critical-url, warning-url) through the SecretProviderClass `alertmanager-slack`
+# and Alertmanager reads them with api_url_file.
+alertmanager:
+  serviceAccount:
+    create: true
+    # Pinned: the Pod Identity association in labbit-infra targets this exact name.
+    name: kube-prometheus-stack-alertmanager
+  alertmanagerSpec:
+    volumes:
+      - name: alertmanager-slack
+        csi:
+          driver: secrets-store.csi.k8s.io
+          readOnly: true
+          volumeAttributes:
+            secretProviderClass: alertmanager-slack
+    volumeMounts:
+      - name: alertmanager-slack
+        mountPath: /etc/alertmanager/slack
+        readOnly: true
+  config:
+    global:
+      resolve_timeout: 5m
+    # Lists replace the chart defaults, so the default inhibit rules are restated here.
+    inhibit_rules:
+      - source_matchers:
+          - 'severity = critical'
+        target_matchers:
+          - 'severity =~ warning|info'
+        equal:
+          - 'alertname'
+          - 'namespace'
+      - source_matchers:
+          - 'severity = warning'
+        target_matchers:
+          - 'severity = info'
+        equal:
+          - 'alertname'
+          - 'namespace'
+      - source_matchers:
+          - 'alertname = InfoInhibitor'
+        target_matchers:
+          - 'severity = info'
+        equal:
+          - 'namespace'
+      - target_matchers:
+          - 'alertname = InfoInhibitor'
+    route:
+      receiver: slack-warning
+      group_by: ['alertname', 'namespace', 'region']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - receiver: 'null'
+          matchers:
+            - 'alertname = "Watchdog"'
+        - receiver: 'null'
+          matchers:
+            - 'alertname = "InfoInhibitor"'
+        # Chart default rules emit severity=info hints; keep them out of Slack.
+        - receiver: 'null'
+          matchers:
+            - 'severity = "info"'
+        - receiver: slack-critical
+          matchers:
+            - 'severity = "critical"'
+    receivers:
+      - name: 'null'
+      - name: slack-critical
+        slack_configs:
+          - api_url_file: /etc/alertmanager/slack/critical-url
+            channel: '#labbit-alerts-critical'
+            send_resolved: true
+            title: '{{ template "labbit.slack.title" . }}'
+            text: '{{ template "labbit.slack.text" . }}'
+      - name: slack-warning
+        slack_configs:
+          - api_url_file: /etc/alertmanager/slack/warning-url
+            send_resolved: true
+            title: '{{ template "labbit.slack.title" . }}'
+            text: '{{ template "labbit.slack.text" . }}'
+    templates:
+      - '/etc/alertmanager/config/*.tmpl'
+  templateFiles:
+    labbit-slack.tmpl: |-
+      {{ define "labbit.slack.title" -}}
+      [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ with .CommonLabels.region }}{{ . }}{{ else }}region-unknown{{ end }})
+      {{- end }}
+
+      {{ define "labbit.slack.text" -}}
+      {{ range .Alerts -}}
+      *{{ .Status | toUpper }}* `{{ with .Labels.severity }}{{ . }}{{ else }}none{{ end }}`{{ with .Labels.namespace }} namespace=`{{ . }}`{{ end }}
+      *Summary:* {{ with .Annotations.summary }}{{ . }}{{ else }}(no summary){{ end }}
+      {{ with .Annotations.description }}*Description:* {{ . }}
+      {{ end }}{{ with .Annotations.runbook_url }}*Runbook:* <{{ . }}|runbook>
+      {{ end }}{{ with .Annotations.grafana_url }}*Grafana:* <{{ . }}|dashboard>
+      {{ end }}
+      {{ end }}
+      {{- end }}

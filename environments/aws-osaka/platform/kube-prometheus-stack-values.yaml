@@ -1,0 +1,99 @@
+# LBT-200 CANDIDATE ONLY. Osaka currently has "observability_stack: not deployed in Osaka"
+# (labbit-infra osaka/preflight), observability node group desired=0 and no EBS CSI.
+# Nothing registers this file until Infra approves an Osaka observability footprint.
+commonLabels:
+  monitoring.labbit.io/enabled: "true"
+# Managed EKS does not expose these control-plane endpoints to node scraping.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+# No Osaka Grafana; dashboards stay in Seoul.
+grafana:
+  enabled: false
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    replicas: 1
+    # Existing node-role label; the Osaka observability group is desired=0 today, so these
+    # Pods stay Pending until Infra scales it. No PVC: EBS CSI is disabled in Osaka.
+    nodeSelector:
+      labbit.io/node-role: observability
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 256Mi
+kube-state-metrics:
+  replicas: 1
+  prometheus:
+    monitor:
+      additionalLabels:
+        monitoring.labbit.io/enabled: "true"
+  nodeSelector:
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+prometheus-node-exporter:
+  prometheus:
+    monitor:
+      additionalLabels:
+        monitoring.labbit.io/enabled: "true"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+prometheusOperator:
+  enabled: true
+  nodeSelector:
+    labbit.io/node-role: observability
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+prometheus:
+  enabled: true
+  prometheusSpec:
+    replicas: 1
+    # emptyDir (no storageSpec): data is lost on Pod restart. Retention is a candidate value.
+    retention: 2d
+    externalLabels:
+      cluster: aws-osaka
+      environment: production
+      region: osaka
+    nodeSelector:
+      labbit.io/node-role: observability
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    ruleSelectorNilUsesHelmValues: false
+    ruleSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    podMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelector:
+      matchLabels:
+        monitoring.labbit.io/enabled: "true"
+    ruleNamespaceSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    podMonitorNamespaceSelector: {}

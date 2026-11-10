@@ -1,0 +1,51 @@
+# LBT-200: first Labbit application alerts, shared by AWS Seoul / Osaka.
+# Rendered by the chart as PrometheusRule `kube-prometheus-stack-labbit-alerts`.
+# The ruleSelector (monitoring.labbit.io/enabled=true) matches through `commonLabels`.
+# Prometheus external labels (region) are NOT visible to PromQL, so region-specific
+# behaviour is expressed with metric conditions (Osaka Warm Standby has 0 desired replicas).
+# IDs such as operation_id are never added as labels; context lives in annotations only.
+additionalPrometheusRulesMap:
+  labbit-alerts:
+    groups:
+      - name: labbit-backend
+        rules:
+          - alert: BackendNotReady
+            # spec_replicas > 0 keeps the Osaka Warm Standby (replicaCount: 0) silent.
+            expr: |
+              (
+                kube_deployment_status_replicas_available{namespace="labbit", deployment="backend"}
+                  < kube_deployment_spec_replicas{namespace="labbit", deployment="backend"}
+              )
+              and
+              kube_deployment_spec_replicas{namespace="labbit", deployment="backend"} > 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: 'Backend available replicas below desired ({{ $externalLabels.region }})'
+              description: 'labbit/backend has {{ $value }} available replica(s), fewer than desired, for more than 5 minutes in region {{ $externalLabels.region }}.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#backendnotready'
+              grafana_url: '{{ if eq $externalLabels.region "seoul" }}https://grafana.jinnythecloud.cloud/d/labbit-application{{ end }}'
+          - alert: BackendMetricsTargetDown
+            # job = Service name (Prometheus Operator default for a ServiceMonitor without jobLabel).
+            expr: up{namespace="labbit", job="backend-metrics"} == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Backend metrics target down ({{ $externalLabels.region }})'
+              description: 'Prometheus could not scrape {{ $labels.instance }} (labbit/backend-metrics) for more than 5 minutes in region {{ $externalLabels.region }}.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#backendmetricstargetdown'
+              grafana_url: '{{ if eq $externalLabels.region "seoul" }}https://grafana.jinnythecloud.cloud/d/labbit-application{{ end }}'
+      - name: labbit-worker
+        rules:
+          - alert: WorkerOperationStuck
+            expr: labbit_worker_active_operations{namespace="labbit"} > 0
+            for: 20m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Worker has had in-progress operations for 20m ({{ $externalLabels.region }})'
+              description: '{{ $labels.pod }} reports {{ $value }} active worker operation(s) continuously for more than 20 minutes in region {{ $externalLabels.region }}. TEMPORARY threshold until the LBT-188/LBT-190 worker baseline is measured; sustained load can also trigger it.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationstuck'
+              grafana_url: '{{ if eq $externalLabels.region "seoul" }}https://grafana.jinnythecloud.cloud/d/labbit-application{{ end }}'

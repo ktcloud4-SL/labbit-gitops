@@ -101,7 +101,11 @@ class AWSObservability(unittest.TestCase):
             source = app["spec"]["sources"][0]
             self.assertEqual(source["targetRevision"], version)
             self.assertEqual(source["helm"]["releaseName"], chart)
-            self.assertEqual(source["helm"]["valueFiles"], [
+            shared = [
+                "$values/platform/02-observability/alerting/alertmanager-values.yaml",
+                "$values/platform/02-observability/alerting/labbit-alerts-values.yaml",
+            ] if chart == "kube-prometheus-stack" else []
+            self.assertEqual(source["helm"]["valueFiles"], shared + [
                 f"$values/environments/aws-seoul/platform/{chart}-values.yaml"
             ])
         root = load(ROOT / "bootstrap/root-app-aws-seoul.yaml")
