@@ -1,0 +1,48 @@
+{
+  "observed_at_utc": "2026-11-06T05:29:56.686505+00:00",
+  "source": "authenticated AWS EKS/RDS describe and Seoul Kubernetes GETs",
+  "regions": {
+    "ap-northeast-2": {
+      "cluster": "labbit-seoul-cluster",
+      "eks_status": "ACTIVE",
+      "db": [
+        {
+          "name": "labbit-seoul-rds",
+          "status": "available",
+          "replica_source_configured": false,
+          "replica_source_name": null,
+          "multi_az": true
+        }
+      ],
+      "runtime": {
+        "observed_at_utc": "2026-11-06T05:29:56.686505+00:00",
+        "nodes_ready": 6,
+        "nodes_total": 6,
+        "workloads": {
+          "backend": {
+            "desired": 0,
+            "ready": 0
+          },
+          "web": {
+            "desired": 2,
+            "ready": 2
+          }
+        }
+      }
+    },
+    "ap-northeast-3": {
+      "cluster": "labbit-osaka-cluster",
+      "eks_status": "ACTIVE",
+      "db": [
+        {
+          "name": "labbit-osaka-replica",
+          "status": "available",
+          "replica_source_configured": true,
+          "replica_source_name": "labbit-seoul-rds",
+          "multi_az": false
+        }
+      ],
+      "runtime": null
+    }
+  }
+}

@@ -1,0 +1,1540 @@
+{
+  "id": null,
+  "uid": "labbit-dr-overview",
+  "title": "Labbit / DR Overview",
+  "description": "Regional deployment, source-aware DR evidence and live Seoul telemetry. Missing data is unknown, not zero.",
+  "tags": [
+    "labbit",
+    "dr",
+    "LBT-60"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "Asia/Seoul",
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Seoul nodes",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Backend 설정",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_spec_replicas{namespace=\"labbit\",deployment=\"backend\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "DR 실행 중 0으로 유지한 설정값. 서비스 복구 성공 판정과 구분.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Backend Ready",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_available{namespace=\"labbit\",deployment=\"backend\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Web Ready",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_available{namespace=\"labbit\",deployment=\"web\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "수집 대상 UP",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "발생 중 경보",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{alertstate=\"firing\",alertname!~\"Watchdog|InfoInhibitor\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "시리즈 없음",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "description": "인프라 경보 수. 자동 DR 장애 감지 성공을 뜻하지 않음."
+    },
+    {
+      "id": 10,
+      "type": "state-timeline",
+      "title": "Seoul / Backend·Web Ready replicas",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_available{namespace=\"labbit\",deployment=~\"backend|web\"}",
+          "legendFormat": "{{deployment}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "미수집",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#57686F",
+                "value": null
+              },
+              {
+                "color": "#0080BC",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "0",
+                  "color": "#57686F"
+                },
+                "1": {
+                  "text": "1",
+                  "color": "#0080BC"
+                },
+                "2": {
+                  "text": "2",
+                  "color": "#0080BC"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "always",
+        "rowHeight": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Ready 개수의 관측 이력. Backend 0은 현재 DR 중단 설정이며 자동 장애 판정이 아님."
+    },
+    {
+      "id": 11,
+      "type": "state-timeline",
+      "title": "Seoul / 경보 발생 구간",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS{alertstate=\"firing\",alertname!~\"Watchdog|InfoInhibitor\"}",
+          "legendFormat": "{{alertname}} / {{severity}} / {{node}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "경보 시리즈 없음 / 수집 상태 확인",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "rowHeight": 0.8
+      }
+    },
+    {
+      "id": 25,
+      "type": "bargauge",
+      "title": "Seoul / 노드별 Pod 슬롯 사용률",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(100 * count by(node) (kube_pod_info{node!=\"\"} and on(namespace,pod) (kube_pod_status_phase{phase=~\"Running|Pending\"} == 1)) / on(node) kube_node_status_allocatable{resource=\"pods\"}, \"node\", \"$1.$2.$3.$4\", \"node\", \"ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*\")",
+          "legendFormat": "{{node}}",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "Running/Pending Pod만 계산; 종료된 Job은 슬롯 사용량에서 제외.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "noValue": "미수집",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0080BC",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "bargauge",
+      "title": "Seoul / 노드별 CPU",
+      "gridPos": {
+        "x": 8,
+        "y": 11,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))) * on(instance) group_left(nodename) node_uname_info, \"nodename\", \"$1.$2.$3.$4\", \"nodename\", \"ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*\")",
+          "legendFormat": "{{nodename}}",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "node-exporter 현재 수집값",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "noValue": "미수집",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0080BC",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "bargauge",
+      "title": "Seoul / 노드별 메모리",
+      "gridPos": {
+        "x": 16,
+        "y": 11,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * on(instance) group_left(nodename) node_uname_info, \"nodename\", \"$1.$2.$3.$4\", \"nodename\", \"ip-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+).*\")",
+          "legendFormat": "{{nodename}}",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "node-exporter 현재 수집값",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "noValue": "미수집",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0080BC",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Seoul / Pod → Node 배치 (실시간)",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 16,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_pod_info{namespace=~\"labbit|observability|argocd|istio-system\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "namespace",
+                "pod",
+                "node",
+                "created_by_kind"
+              ]
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Backend / 마지막 수집 시각 (KST)",
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * max(max_over_time(timestamp(up{namespace=\"labbit\",service=\"backend-metrics\"})[24h:1m]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "현재 실행값이 아닌 마지막 수집 표본 시각. 조회 가능한 최근 24시간 안에서 계산.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsLocal",
+          "decimals": 0,
+          "noValue": "미수집"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Backend / 현재 metrics target",
+      "gridPos": {
+        "x": 16,
+        "y": 22,
+        "w": 8,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{namespace=\"labbit\",job=\"backend-metrics\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "description": "빈 결과는 0이 아님. 정상 scale-to-zero와 수집 실패는 배포 상태와 대조.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "대상 없음 · desired/Ready 확인",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 24,
+      "type": "text",
+      "title": "Osaka / 수집 연결 상태",
+      "gridPos": {
+        "x": 16,
+        "y": 25,
+        "w": 8,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Kubernetes 미연결 · RDS 조회 권한 부족**\n\n오사카가 비정상이라는 뜻은 아님. 현재 화면의 실시간 수치는 서울 전용."
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Seoul / API 응답 추이",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status_class) (rate(labbit_http_requests_total{namespace=\"labbit\"}[$__rate_interval]))",
+          "legendFormat": "{{status_class}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "미수집",
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": 90000
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "선택 구간 이력. Backend가 중지되면 표본이 끊기며 0으로 채우지 않음."
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Seoul / Terminal·Live 연결",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (channel) (labbit_realtime_connections{namespace=\"labbit\"})",
+          "legendFormat": "{{channel}}",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "미수집",
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": 90000
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "선택 구간 이력. Backend가 중지되면 표본이 끊기며 0으로 채우지 않음."
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Seoul / RDS Connections",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch-seoul"
+      },
+      "description": "2026-11-06 서울 CloudWatch 조회 성공. SQL Writer 판정 아님.",
+      "targets": [
+        {
+          "refId": "A",
+          "id": "connections",
+          "queryMode": "Metrics",
+          "metricEditorMode": 0,
+          "metricQueryType": 0,
+          "region": "ap-northeast-2",
+          "namespace": "AWS/RDS",
+          "metricName": "DatabaseConnections",
+          "statistic": "Maximum",
+          "period": "60",
+          "matchExact": true,
+          "dimensions": {
+            "DBInstanceIdentifier": [
+              "labbit-seoul-rds"
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "미수집 / 권한·DB 확인",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 50,
+      "type": "row",
+      "title": "설계 스냅샷 · RTO/RPO 미입력 · 원본 기록 (펼치기)",
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 1,
+          "type": "canvas",
+          "title": "리전별 배치 / AWS 스냅샷과 실시간 지표를 구분",
+          "gridPos": {
+            "x": 0,
+            "y": 43,
+            "w": 24,
+            "h": 11
+          },
+          "options": {
+            "inlineEditing": false,
+            "panZoom": true,
+            "zoomToContent": true,
+            "root": {
+              "name": "Regions",
+              "type": "frame",
+              "elements": [
+                {
+                  "name": "SEOUL frame",
+                  "type": "rectangle",
+                  "placement": {
+                    "left": 20,
+                    "top": 10,
+                    "width": 500,
+                    "height": 280
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#57686F"
+                    },
+                    "width": 1
+                  }
+                },
+                {
+                  "name": "SEOUL",
+                  "type": "text",
+                  "placement": {
+                    "left": 40,
+                    "top": 24,
+                    "width": 460,
+                    "height": 32
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "SEOUL / ap-northeast-2",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 20,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "SEOUL eks",
+                  "type": "text",
+                  "placement": {
+                    "left": 40,
+                    "top": 78,
+                    "width": 450,
+                    "height": 30
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "EKS  ACTIVE",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "SEOUL pods",
+                  "type": "text",
+                  "placement": {
+                    "left": 40,
+                    "top": 118,
+                    "width": 460,
+                    "height": 28
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "backend 0/0 (중지) · web 2/2",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "SEOUL db",
+                  "type": "text",
+                  "placement": {
+                    "left": 40,
+                    "top": 164,
+                    "width": 460,
+                    "height": 30
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "RDS  labbit-seoul-rds",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "SEOUL sql",
+                  "type": "text",
+                  "placement": {
+                    "left": 40,
+                    "top": 204,
+                    "width": 460,
+                    "height": 28
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "Writer·WAL·복구 완료: 별도 증거 필요",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "SEOUL source",
+                  "type": "text",
+                  "placement": {
+                    "left": 40,
+                    "top": 252,
+                    "width": 465,
+                    "height": 24
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "AWS describe snapshot · 2026-11-06T05:29:56.686505+00:00",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 11,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "OSAKA frame",
+                  "type": "rectangle",
+                  "placement": {
+                    "left": 590,
+                    "top": 10,
+                    "width": 500,
+                    "height": 280
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "transparent"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#57686F"
+                    },
+                    "width": 1
+                  }
+                },
+                {
+                  "name": "OSAKA",
+                  "type": "text",
+                  "placement": {
+                    "left": 610,
+                    "top": 24,
+                    "width": 460,
+                    "height": 32
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "OSAKA / ap-northeast-3",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 20,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "OSAKA eks",
+                  "type": "text",
+                  "placement": {
+                    "left": 610,
+                    "top": 78,
+                    "width": 450,
+                    "height": 30
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "EKS  ACTIVE",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "OSAKA pods",
+                  "type": "text",
+                  "placement": {
+                    "left": 610,
+                    "top": 118,
+                    "width": 460,
+                    "height": 28
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "Pod 배치·Ready: 현재 조회 미확인",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "OSAKA db",
+                  "type": "text",
+                  "placement": {
+                    "left": 610,
+                    "top": 164,
+                    "width": 460,
+                    "height": 30
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "RDS  labbit-osaka-replica",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "OSAKA sql",
+                  "type": "text",
+                  "placement": {
+                    "left": 610,
+                    "top": 204,
+                    "width": 460,
+                    "height": 28
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "Writer·WAL·복구 완료: 별도 증거 필요",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 15,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "OSAKA source",
+                  "type": "text",
+                  "placement": {
+                    "left": 610,
+                    "top": 252,
+                    "width": 465,
+                    "height": 24
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "AWS describe snapshot · 2026-11-06T05:29:56.686505+00:00",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 11,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "replication direction",
+                  "type": "text",
+                  "placement": {
+                    "left": 532,
+                    "top": 165,
+                    "width": 45,
+                    "height": 34
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "→",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 28,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                },
+                {
+                  "name": "replication limitation",
+                  "type": "text",
+                  "placement": {
+                    "left": 22,
+                    "top": 308,
+                    "width": 1050,
+                    "height": 25
+                  },
+                  "constraint": {
+                    "horizontal": "left",
+                    "vertical": "top"
+                  },
+                  "config": {
+                    "text": {
+                      "fixed": "복제 설정 참조 / replay·Single Writer 증명 아님",
+                      "mode": "fixed"
+                    },
+                    "align": "left",
+                    "valign": "middle",
+                    "size": 12,
+                    "color": {
+                      "fixed": "text"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "UNKNOWN"
+            },
+            "overrides": []
+          },
+          "targets": []
+        },
+        {
+          "id": 2,
+          "type": "text",
+          "title": "공식 RTO",
+          "gridPos": {
+            "x": 0,
+            "y": 54,
+            "w": 8,
+            "h": 5
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "### NOT IN SCOPE / 미측정\n\nT_recovered − T_detect\n\n현재 회차는 장애 주입·자동 감지 시험 제외. T_detect 없이 Fencing 시작을 대입하지 않음."
+          }
+        },
+        {
+          "id": 3,
+          "type": "text",
+          "title": "전체 장애 소요",
+          "gridPos": {
+            "x": 8,
+            "y": 54,
+            "w": 8,
+            "h": 5
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "### NOT MEASURED\n\nT_recovered − T_fault\n\n검증된 T_fault와 T_recovered 원본이 아직 입력되지 않음."
+          }
+        },
+        {
+          "id": 4,
+          "type": "text",
+          "title": "RPO",
+          "gridPos": {
+            "x": 16,
+            "y": 54,
+            "w": 8,
+            "h": 5
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "### NOT VERIFIED\n\nClient COMMIT ACK ↔ 복구 DB 대조\n\n장애 전 Client ACK·시계 오차·복구 DB 대조 원본 인수 전."
+          }
+        },
+        {
+          "id": 5,
+          "type": "text",
+          "title": "이번 회차의 기록 범위",
+          "gridPos": {
+            "x": 0,
+            "y": 59,
+            "w": 24,
+            "h": 4
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "**RUN_ID** `d3d10dbe-8c9b-4691-9f2d-0a782f389f95` · **Discord 연동 보류**\n\n이번 회차는 수동 전환 절차 검증. 장애 주입·자동 감지/Alert 시험은 현재 팀 기록상 범위 밖. Fencing 시작을 T_detect로 대입하지 않음. 아래 Prometheus 경보는 인프라 경보이며 사용자 서비스의 복구 판정과 구분. [팀 Timeline·판정 원본](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/57311259)"
+          }
+        },
+        {
+          "id": 13,
+          "type": "text",
+          "title": "Osaka / Kubernetes 수집 경로",
+          "gridPos": {
+            "x": 0,
+            "y": 63,
+            "w": 24,
+            "h": 4
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "### 미연결 / UNKNOWN\n\n서울 Prometheus의 값을 오사카 상태로 표시하지 않습니다.\n\n오사카 kube-state-metrics와 수집·조회 경로가 확인되면 별도 datasource를 연결합니다. EKS API ACTIVE나 RDS available은 Pod Ready·업무 복구 증거가 아닙니다."
+          }
+        },
+        {
+          "id": 17,
+          "type": "timeseries",
+          "title": "Osaka / RDS Connections",
+          "gridPos": {
+            "x": 0,
+            "y": 67,
+            "w": 24,
+            "h": 7
+          },
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch-seoul"
+          },
+          "description": "2026-11-06 오사카 CloudWatch GetMetricData 권한 거부. 권한 확인 전 미수집. SQL Writer 판정 아님.",
+          "targets": [
+            {
+              "refId": "A",
+              "id": "connections",
+              "queryMode": "Metrics",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "region": "ap-northeast-3",
+              "namespace": "AWS/RDS",
+              "metricName": "DatabaseConnections",
+              "statistic": "Maximum",
+              "period": "60",
+              "matchExact": true,
+              "dimensions": {
+                "DBInstanceIdentifier": [
+                  "labbit-osaka-replica"
+                ]
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "미수집 / 권한·DB 확인",
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          }
+        },
+        {
+          "id": 18,
+          "type": "text",
+          "title": "DR 사건 기록 / Owner 보고 · 원본 UTC 별도",
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 24,
+            "h": 8
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "| 시각 (KST) | 사건 | 근거 수준 |\n|---|---|---|\n| 14:02:23 | 서울 Backend Pod 0개 확인 보고 | 서빈 Owner 보고 · 원본 runtime 미인수 |\n| 14:05 (보고 14:08) | Backend 0/0 및 Auto-Sync/HPA/CronJob 재기동 방지 확인 | 진욱 Owner 보고 · 원본 runtime 미인수 |\n\n[원본 Timeline](https://samsunglions.atlassian.net/wiki/spaces/SL/pages/57311259) · 보고 시각과 실제 사건 시각을 구분합니다."
+          }
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "DR operator events",
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#0080BC",
+        "type": "tags",
+        "tags": [
+          "labbit-dr",
+          "run:d3d10dbe-8c9b-4691-9f2d-0a782f389f95"
+        ],
+        "matchAny": false
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "LBT-60",
+      "type": "link",
+      "url": "https://samsunglions.atlassian.net/browse/LBT-60",
+      "targetBlank": true
+    },
+    {
+      "title": "Timeline / 원본 기준",
+      "type": "link",
+      "url": "https://samsunglions.atlassian.net/wiki/spaces/SL/pages/57311259",
+      "targetBlank": true
+    },
+    {
+      "title": "Application Metrics",
+      "type": "link",
+      "url": "/d/labbit-application",
+      "targetBlank": true
+    }
+  ]
+}
