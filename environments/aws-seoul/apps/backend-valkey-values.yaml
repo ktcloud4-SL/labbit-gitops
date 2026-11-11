@@ -53,7 +53,7 @@ extraEnv:
   # Empty LABBIT_VALKEY_ADDR == Valkey disabled in the app (fallback behavior).
   # Populated with actual endpoint:6379 at live activation.
   - name: LABBIT_VALKEY_ADDR
-    value: ""
+    value: "labbit-seoul-valkey-lmjkha.serverless.apn2.cache.amazonaws.com:6379"
   - name: LABBIT_VALKEY_TLS
     value: "true"
   # Production Valkey RBAC user created in 03-data
