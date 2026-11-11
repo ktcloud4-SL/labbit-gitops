@@ -1,0 +1,200 @@
+# LBT-198 Backend N=2 Valkey overlay (AWS Seoul) - DORMANT PRODUCTION OVERLAY.
+#
+# This overlay is staged DORMANT: it is intentionally unreferenced in
+# apps/aws-seoul/backend.yaml valueFiles until ElastiCache Valkey infrastructure
+# is provisioned and reviewed by the activation gate.
+#
+# Activation procedure (after Terraform 03-data apply):
+# 1. Update LABBIT_VALKEY_ADDR below with the actual Valkey primary endpoint:port
+# 2. Add this file to apps/aws-seoul/backend.yaml valueFiles:
+#      valueFiles:
+#        - ../../environments/aws-seoul/apps/backend-values.yaml
+#        - ../../environments/aws-seoul/apps/backend-valkey-values.yaml
+# 3. Commit and let Argo CD autoSync apply N=2 deployment.
+
+replicaCount: 2
+
+# RollingUpdate deadlock prevention:
+# With N=2 across 2 AZs (2a and 2c) and strict zone anti-affinity,
+# default maxSurge=1/maxUnavailable=0 deadlocks because a 3rd surge Pod cannot
+# be scheduled into either zone. Setting maxSurge=0 and maxUnavailable=1 ensures
+# one Pod is terminated first, allowing replacement scheduling without deadlock.
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 1
+
+# Multi-AZ (2a vs 2c) and multi-node hard anti-affinity
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution: []
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: backend
+        topologyKey: "topology.kubernetes.io/zone"
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: backend
+        topologyKey: "kubernetes.io/hostname"
+
+# Service port protocol: explicitly set to http to match backend-peer and preserve
+# Ingress Gateway / VirtualService L7 HTTP and WSS routes.
+service:
+  portName: http
+
+extraPorts:
+  - name: tcp-peer
+    containerPort: 8081
+    protocol: TCP
+
+extraEnv:
+  # Empty LABBIT_VALKEY_ADDR == Valkey disabled in the app (fallback behavior).
+  # Populated with actual endpoint:6379 at live activation.
+  - name: LABBIT_VALKEY_ADDR
+    value: ""
+  - name: LABBIT_VALKEY_TLS
+    value: "true"
+  # Production Valkey RBAC user created in 03-data
+  - name: LABBIT_VALKEY_USERNAME
+    value: "labbit-valkey-user"
+  - name: LABBIT_VALKEY_PASSWORD_FILE
+    value: /var/secrets/labbit-valkey/valkey-password
+  - name: LABBIT_PEER_SECRET_FILE
+    value: /var/secrets/labbit-valkey/peer-secret
+  # Per-pod identity and peer address via downward API
+  - name: LABBIT_POD_ID
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: POD_IP
+    valueFrom:
+      fieldRef:
+        fieldPath: status.podIP
+  # Must come after POD_IP: Kubernetes expands $(POD_IP) only from earlier entries.
+  - name: LABBIT_POD_ADDR
+    value: "$(POD_IP):8081"
+
+extraVolumes:
+  - name: valkey-secret-volume
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: labbit-valkey-secret-provider
+
+extraVolumeMounts:
+  - name: valkey-secret-volume
+    mountPath: /var/secrets/labbit-valkey
+    readOnly: true
+
+extraObjects:
+  # SecretProviderClass for production Valkey password and peer shared secret
+  - apiVersion: secrets-store.csi.x-k8s.io/v1
+    kind: SecretProviderClass
+    metadata:
+      name: labbit-valkey-secret-provider
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      provider: aws
+      parameters:
+        usePodIdentity: "true"
+        objects: |
+          - objectName: "labbit/seoul/valkey-password"
+            objectType: "secretsmanager"
+            objectAlias: "valkey-password"
+          - objectName: "labbit/seoul/valkey-peer-secret"
+            objectType: "secretsmanager"
+            objectAlias: "peer-secret"
+
+  # Headless Service for direct Pod IP peer-to-peer TCP 8081 routing inside mesh
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: backend-peer
+      namespace: labbit
+      labels:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      clusterIP: None
+      selector:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+      ports:
+        - name: tcp-peer
+          protocol: TCP
+          port: 8081
+          targetPort: 8081
+
+  # Istio STRICT mTLS peer authentication; port 9090 PERMISSIVE for Prometheus metrics
+  - apiVersion: security.istio.io/v1beta1
+    kind: PeerAuthentication
+    metadata:
+      name: backend-peer-mtls
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: common-app
+          app.kubernetes.io/instance: backend
+      mtls:
+        mode: STRICT
+      portLevelMtls:
+        "9090":
+          mode: PERMISSIVE
+
+  # Ingress NetworkPolicy restricting inbound traffic to Istio Ingress Gateway, peer Backend, and Prometheus
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: backend-peer-ingress
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: common-app
+          app.kubernetes.io/instance: backend
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: istio-system
+              podSelector:
+                matchLabels:
+                  istio: ingressgateway
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: common-app
+                  app.kubernetes.io/instance: backend
+          ports:
+            - protocol: TCP
+              port: 8080
+        - from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: common-app
+                  app.kubernetes.io/instance: backend
+          ports:
+            - protocol: TCP
+              port: 8081
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observability
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: prometheus
+          ports:
+            - protocol: TCP
+              port: 9090

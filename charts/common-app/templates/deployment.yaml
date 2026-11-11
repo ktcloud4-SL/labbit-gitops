@@ -53,13 +53,16 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           ports:
-            - name: http
+            - name: {{ .Values.service.portName | default "http" }}
               containerPort: {{ .Values.service.targetPort | default .Values.service.port }}
               protocol: TCP
             {{- if .Values.metrics.enabled }}
             - name: metrics
               containerPort: {{ .Values.metrics.port }}
               protocol: TCP
+            {{- end }}
+            {{- with .Values.extraPorts }}
+            {{- toYaml . | nindent 12 }}
             {{- end }}
 
           # 1. 기본 환경변수와 선택적 추가 환경변수
