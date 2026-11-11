@@ -61,7 +61,8 @@ class RDSDashboard(unittest.TestCase):
         rendered = subprocess.check_output(["kubectl", "kustomize", str(AWS / "observability-dashboards")], text=True, timeout=30)
         docs = list(yaml.safe_load_all(rendered))
         self.assertEqual({d["metadata"]["name"] for d in docs},
-                         {"labbit-application-dashboard", "labbit-rds-dashboard", "labbit-observability-health-dashboard"})
+                         {"labbit-application-dashboard", "labbit-rds-dashboard", "labbit-observability-health-dashboard",
+                          "labbit-logs-traces-dashboard"})
         for doc in docs:
             self.assertEqual(doc["metadata"]["namespace"], "observability")
             self.assertEqual(doc["metadata"]["labels"]["grafana_dashboard"], "1")
