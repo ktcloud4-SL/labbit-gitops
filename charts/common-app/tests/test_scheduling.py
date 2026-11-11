@@ -97,5 +97,43 @@ class Scheduling(unittest.TestCase):
                                check=True, timeout=30)
 
 
+
+    def test_seoul_valkey_production_overlay(self):
+        backend_values = ROOT / "environments/aws-seoul/apps/backend-values.yaml"
+        valkey_values = ROOT / "environments/aws-seoul/apps/backend-valkey-values.yaml"
+        command = ["helm", "template", "backend", str(CHART),
+                   "-f", str(backend_values), "-f", str(valkey_values),
+                   "--kube-version", "1.36.0"]
+        result = subprocess.run(command, text=True, capture_output=True, check=True, timeout=30)
+        docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+        
+        deployment = next(d for d in docs if d["kind"] == "Deployment")
+        self.assertEqual(deployment["spec"]["replicas"], 2)
+        self.assertEqual(deployment["spec"]["strategy"], {
+            "type": "RollingUpdate",
+            "rollingUpdate": {"maxSurge": 0, "maxUnavailable": 1}
+        })
+        
+        pod = deployment["spec"]["template"]["spec"]
+        anti_affinity = pod["affinity"]["podAntiAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+        topology_keys = {rule["topologyKey"] for rule in anti_affinity}
+        self.assertEqual(topology_keys, {"topology.kubernetes.io/zone", "kubernetes.io/hostname"})
+        
+        container = pod["containers"][0]
+        port_names = {p["name"]: p["containerPort"] for p in container["ports"]}
+        self.assertEqual(port_names.get("http"), 8080)
+        self.assertEqual(port_names.get("tcp-peer"), 8081)
+        self.assertEqual(port_names.get("metrics"), 9090)
+        
+        extra_kinds = {d["kind"]: d["metadata"]["name"] for d in docs}
+        self.assertEqual(extra_kinds.get("SecretProviderClass"), "labbit-valkey-secret-provider")
+        self.assertEqual(extra_kinds.get("PeerAuthentication"), "backend-peer-mtls")
+        self.assertEqual(extra_kinds.get("NetworkPolicy"), "backend-peer-ingress")
+        
+        # Strict lint test with both base and valkey overlay
+        lint_cmd = ["helm", "lint", str(CHART), "--strict", "--kube-version", "1.36.0",
+                    "-f", str(backend_values), "-f", str(valkey_values)]
+        subprocess.run(lint_cmd, text=True, capture_output=True, check=True, timeout=30)
+
 if __name__ == "__main__":
     unittest.main()
