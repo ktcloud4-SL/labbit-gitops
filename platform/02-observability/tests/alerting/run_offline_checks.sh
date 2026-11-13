@@ -42,6 +42,7 @@ PYEOF
 slack-critical alertname=BackendNotReady severity=critical namespace=labbit region=$env
 slack-warning alertname=BackendMetricsTargetDown severity=warning namespace=labbit region=$env
 slack-warning alertname=WorkerOperationStuck severity=warning namespace=labbit region=$env
+slack-warning alertname=WorkerOperationFailed severity=warning namespace=labbit region=$env
 null alertname=Watchdog severity=none
 null alertname=InfoInhibitor severity=none
 null alertname=CPUThrottlingHigh severity=info namespace=labbit

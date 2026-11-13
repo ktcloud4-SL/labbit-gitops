@@ -29,3 +29,16 @@ Prometheus가 `labbit/backend-metrics`(`:9090/metrics`)를 5분 이상 scrape하
 1. Grafana `Labbit / Application Metrics`에서 active operations와 `labbit_worker_operations_processed_total` 증가 여부를 함께 본다. 처리 수가 늘고 있으면 부하이고, 정체돼 있으면 stuck이다.
 2. Backend 로그(Loki `{namespace="labbit",service="backend"}`)에서 worker 오류를 확인한다. operation ID는 metric label에 없으므로 로그와 DB에서 찾는다.
 3. 기준값 조정은 LBT-188/LBT-190에서 측정한 결과를 근거로 한다.
+
+## WorkerOperationFailed
+
+최근 15분 안에 Worker 작업(Provision, Reset, Cleanup 등)이 `failed`, `error`, `unknown` 중 하나로 끝났다. severity는 warning이다. 다른 pod로 넘기는 `deferred`와 사용자가 취소한 `cancel`은 세지 않는다.
+
+metric에는 실패 사유가 없다. 알림의 `operation_type`, `result`와 발생 시각으로 아래 순서로 찾는다.
+
+1. Labbit 화면에서 해당 수업의 실습 운영 상태를 열어 어느 환경이 ERROR인지와 Operation ID를 확인한다.
+2. Grafana `Labbit / Logs & Traces`의 "느린 요청"에서 같은 시각의 Trace를 연다. `OperationItem execute` span으로 Item별 시작 시점과 실행 시간을 볼 수 있다. span에 실패 표시와 단계는 아직 없다.
+3. 실패 단계와 오류 코드는 Connector 로그(`failure_stage`)와 DB의 OperationItem에 있다. Backend·Connector 담당자에게 Operation ID와 시각을 전달한다.
+4. `result="unknown"`은 Item이 RECONCILING 상태라는 뜻이다. 자원이 남아 있을 수 있으므로 같은 요청을 반복하지 말고 담당자 확인을 먼저 받는다.
+5. 실패한 환경은 원인 확인 뒤 공식 Cleanup으로 정리한다. 원인을 모르는 상태에서 Provision을 반복하지 않는다.
+

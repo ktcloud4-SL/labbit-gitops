@@ -49,3 +49,27 @@ additionalPrometheusRulesMap:
               description: '{{ $labels.pod }} reports {{ $value }} active worker operation(s) continuously for more than 20 minutes in region {{ $externalLabels.region }}. TEMPORARY threshold until the LBT-188/LBT-190 worker baseline is measured; sustained load can also trigger it.'
               runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationstuck'
               grafana_url: '{{ if eq $externalLabels.region "seoul" }}https://grafana.jinnythecloud.cloud/d/labbit-application{{ end }}'
+          - alert: WorkerOperationFailed
+            # result values (labbit-app metrics.go): succeeded, failed, unknown, deferred, cancel, error.
+            # deferred (a non-owner pod handing the item back, normal with 2 replicas) and cancel are excluded.
+            # increase() cannot see the first increment of a series that did not exist before (a pod's first
+            # failure after a restart creates the series at 1), so the second branch counts series born in the window.
+            # `increase(...) > 0` comes first so that a 0 from an existing series does not hide the second branch.
+            expr: |
+              sum by (namespace, operation_type, result) (
+                (increase(labbit_worker_operations_processed_total{namespace="labbit", result=~"failed|error|unknown"}[15m]) > 0)
+                or
+                (
+                  labbit_worker_operations_processed_total{namespace="labbit", result=~"failed|error|unknown"}
+                  unless
+                  labbit_worker_operations_processed_total{namespace="labbit", result=~"failed|error|unknown"} offset 15m
+                )
+              ) > 0
+            for: 0m
+            labels:
+              severity: warning
+            annotations:
+              summary: 'Worker {{ $labels.operation_type }} finished as {{ $labels.result }} ({{ $externalLabels.region }})'
+              description: 'About {{ printf "%.0f" $value }} worker {{ $labels.operation_type }} item(s) ended with result {{ $labels.result }} in the last 15 minutes in region {{ $externalLabels.region }}. The metric has no failure reason; check the operation in the app, Tempo and the Connector log.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationfailed'
+              grafana_url: '{{ if eq $externalLabels.region "seoul" }}https://grafana.jinnythecloud.cloud/d/labbit-logs-traces{{ end }}'
