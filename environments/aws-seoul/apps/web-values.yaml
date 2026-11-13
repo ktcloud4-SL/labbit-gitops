@@ -12,7 +12,7 @@ affinity:
               app.kubernetes.io/instance: web
           topologyKey: "kubernetes.io/hostname"
 image:
-  repository: ghcr.io/ktcloud4-sl/web
+  repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/web
   pullPolicy: IfNotPresent
   tag: "sha-f31adc6"
 serviceAccount:
