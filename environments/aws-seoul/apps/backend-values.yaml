@@ -14,7 +14,7 @@ affinity:
 image:
   repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend
   pullPolicy: IfNotPresent
-  tag: "sha-8778584"
+  tag: "sha-da75ef5"
 serviceAccount:
   create: false
   name: "backend"
