@@ -14,7 +14,7 @@ affinity:
 image:
   repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend
   pullPolicy: IfNotPresent
-  tag: "sha-8ad3702"
+  tag: "sha-c6dce84"
 serviceAccount:
   create: false
   name: "backend"
@@ -107,7 +107,6 @@ secretFileMounts:
         secretProviderClass: labbit-db-secret-provider
 imagePullSecrets:
   - name: ghcr-secret
-
 # DB 마이그레이션 ArgoCD PreSync Job 자동화
 extraObjects:
   - apiVersion: batch/v1
