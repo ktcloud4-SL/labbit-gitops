@@ -14,7 +14,7 @@ affinity:
 image:
   repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/web
   pullPolicy: IfNotPresent
-  tag: "sha-f31adc6"
+  tag: "sha-8ad3702"
 serviceAccount:
   create: true
   name: "web"
