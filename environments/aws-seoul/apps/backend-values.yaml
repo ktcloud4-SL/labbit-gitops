@@ -1,27 +1,44 @@
-# Backend (Go API Server) AWS Seoul Values
-replicaCount: 1
+# Backend (Go API Server) AWS Seoul Unified Values (Multi-AZ N=2 + Valkey + RDS)
+replicaCount: 2
+
+# RollingUpdate 데드락 방지 (2개 AZ 엄격 분산 환경에서 1개 먼저 종료 후 새 파드 스케줄링)
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 1
+
 nodeSelector:
   labbit.io/node-role: service
+
+# Multi-AZ (2a vs 2c) 및 Multi-Node 강제 분산 배치 (이중화 보장)
 affinity:
   podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 100
-        podAffinityTerm:
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/instance: backend
-          topologyKey: "kubernetes.io/hostname"
+    preferredDuringSchedulingIgnoredDuringExecution: []
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: backend
+        topologyKey: "topology.kubernetes.io/zone"
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: backend
+        topologyKey: "kubernetes.io/hostname"
+
 image:
   repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend
   pullPolicy: IfNotPresent
   tag: "sha-c6dce84"
+
 serviceAccount:
   create: false
   name: "backend"
+
 podSecurityContext:
   runAsNonRoot: true
   seccompProfile:
     type: RuntimeDefault
+
 securityContext:
   runAsUser: 100
   runAsGroup: 101
@@ -29,10 +46,19 @@ securityContext:
   capabilities:
     drop:
       - ALL
+
 service:
   type: ClusterIP
   port: 8080
   targetPort: 8080
+  portName: http
+
+# 백엔드 파드 간 직접 피어 통신(WSS/터미널 릴레이)용 TCP 8081 포트
+extraPorts:
+  - name: tcp-peer
+    containerPort: 8081
+    protocol: TCP
+
 metrics:
   enabled: true
   port: 9090
@@ -42,12 +68,14 @@ metrics:
     enabled: true
     additionalLabels:
       monitoring.labbit.io/enabled: "true"
+
 resources:
   requests:
     cpu: 100m
     memory: 128Mi
   limits:
     memory: 256Mi
+
 probes:
   liveness:
     enabled: true
@@ -61,7 +89,8 @@ probes:
     port: 9090
     initialDelaySeconds: 5
     periodSeconds: 5
-# 백엔드 필수 환경변수 (runtime/contract.yaml 규격)
+
+# 1. 백엔드 기본 환경변수 (runtime/contract.yaml 규격)
 env:
   - name: LABBIT_ENVIRONMENT
     value: "production"
@@ -91,10 +120,35 @@ env:
     value: "http/protobuf"
   - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
     value: "http://alloy.observability.svc.cluster.local:4318/v1/traces"
+
+# 2. 다중 파드(N=2) Valkey Owner Registry 및 피어 식별 환경변수
+extraEnv:
+  - name: LABBIT_VALKEY_ADDR
+    value: "labbit-seoul-valkey-lmjkha.serverless.apn2.cache.amazonaws.com:6379"
+  - name: LABBIT_VALKEY_TLS
+    value: "true"
+  - name: LABBIT_VALKEY_USERNAME
+    value: "labbit-valkey-user"
+  - name: LABBIT_VALKEY_PASSWORD_FILE
+    value: /var/secrets/labbit-valkey/valkey-password
+  - name: LABBIT_PEER_SECRET_FILE
+    value: /var/secrets/labbit-valkey/peer-secret
+  - name: LABBIT_POD_ID
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: POD_IP
+    valueFrom:
+      fieldRef:
+        fieldPath: status.podIP
+  - name: LABBIT_POD_ADDR
+    value: "$(POD_IP):8081"
+
 config:
   enabled: false
   mountPath: /etc/config
   data: {}
+
 # DB Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
 secretFileMounts:
   - name: db-dsn-volume
@@ -105,10 +159,45 @@ secretFileMounts:
       readOnly: true
       volumeAttributes:
         secretProviderClass: labbit-db-secret-provider
+
+# Valkey Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
+extraVolumes:
+  - name: valkey-secret-volume
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: labbit-valkey-secret-provider
+
+extraVolumeMounts:
+  - name: valkey-secret-volume
+    mountPath: /var/secrets/labbit-valkey
+    readOnly: true
+
 imagePullSecrets:
   - name: ghcr-secret
-# DB 마이그레이션 ArgoCD PreSync Job 자동화
+
+# 추가 쿠버네티스 리소스 통합 (DB SPC + Migration Job + Valkey SPC + Peer Service/mTLS/NetworkPolicy)
 extraObjects:
+  # 1. DB 접속용 SecretProviderClass (PreSync Wave -1로 마이그레이션 및 Pod 기동 전에 자동 생성)
+  - apiVersion: secrets-store.csi.x-k8s.io/v1
+    kind: SecretProviderClass
+    metadata:
+      name: labbit-db-secret-provider
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/hook: PreSync
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      provider: aws
+      parameters:
+        usePodIdentity: "true"
+        objects: |
+          - objectName: "labbit/seoul/rds-dsn"
+            objectType: "secretsmanager"
+            objectAlias: "db-dsn"
+
+  # 2. DB 마이그레이션 Job (서울 ECR 이미지를 사용해 PreSync 단계에서 자동 실행)
   - apiVersion: batch/v1
     kind: Job
     metadata:
@@ -116,6 +205,7 @@ extraObjects:
       namespace: labbit
       annotations:
         argocd.argoproj.io/hook: PreSync
+        argocd.argoproj.io/sync-wave: "0"
         argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     spec:
       backoffLimit: 2
@@ -137,7 +227,7 @@ extraObjects:
               type: RuntimeDefault
           containers:
             - name: migrate
-              image: ghcr.io/ktcloud4-sl/backend:sha-8778584
+              image: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend:sha-c6dce84
               imagePullPolicy: IfNotPresent
               command: ["/app/labbit-migrate", "up"]
               securityContext:
@@ -163,5 +253,112 @@ extraObjects:
                 readOnly: true
                 volumeAttributes:
                   secretProviderClass: labbit-db-secret-provider
-          imagePullSecrets:
-            - name: ghcr-secret
+
+  # 3. Valkey 접속용 SecretProviderClass
+  - apiVersion: secrets-store.csi.x-k8s.io/v1
+    kind: SecretProviderClass
+    metadata:
+      name: labbit-valkey-secret-provider
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      provider: aws
+      parameters:
+        usePodIdentity: "true"
+        objects: |
+          - objectName: "labbit/seoul/valkey-password"
+            objectType: "secretsmanager"
+            objectAlias: "valkey-password"
+          - objectName: "labbit/seoul/valkey-peer-secret"
+            objectType: "secretsmanager"
+            objectAlias: "peer-secret"
+
+  # 4. 백엔드 피어 간 직접 통신용 Headless Service (TCP 8081)
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: backend-peer
+      namespace: labbit
+      labels:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      clusterIP: None
+      selector:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+      ports:
+        - name: tcp-peer
+          protocol: TCP
+          port: 8081
+          targetPort: 8081
+
+  # 5. Istio STRICT mTLS 인증 (메트릭 수집용 9090 포트만 PERMISSIVE)
+  - apiVersion: security.istio.io/v1beta1
+    kind: PeerAuthentication
+    metadata:
+      name: backend-peer-mtls
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: common-app
+          app.kubernetes.io/instance: backend
+      mtls:
+        mode: STRICT
+      portLevelMtls:
+        "9090":
+          mode: PERMISSIVE
+
+  # 6. 백엔드 인바운드 트래픽 제한 NetworkPolicy
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: backend-peer-ingress
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: common-app
+          app.kubernetes.io/instance: backend
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: istio-system
+              podSelector:
+                matchLabels:
+                  istio: ingressgateway
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: common-app
+                  app.kubernetes.io/instance: backend
+          ports:
+            - protocol: TCP
+              port: 8080
+        - from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: common-app
+                  app.kubernetes.io/instance: backend
+          ports:
+            - protocol: TCP
+              port: 8081
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observability
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: prometheus
+          ports:
+            - protocol: TCP
+              port: 9090
