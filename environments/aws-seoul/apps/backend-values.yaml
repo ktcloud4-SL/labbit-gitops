@@ -16,7 +16,7 @@ image:
   pullPolicy: IfNotPresent
   tag: "sha-8778584"
 serviceAccount:
-  create: true
+  create: false
   name: "backend"
 podSecurityContext:
   runAsNonRoot: true
