@@ -90,7 +90,80 @@ extraVolumeMounts:
     readOnly: true
 
 extraObjects:
-  # SecretProviderClass for production Valkey password and peer shared secret
+  # 1. DB 접속용 SecretProviderClass (PreSync Wave -1로 마이그레이션 및 Pod 기동 전에 자동 생성)
+  - apiVersion: secrets-store.csi.x-k8s.io/v1
+    kind: SecretProviderClass
+    metadata:
+      name: labbit-db-secret-provider
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/hook: PreSync
+        argocd.argoproj.io/sync-wave: "-1"
+    spec:
+      provider: aws
+      parameters:
+        usePodIdentity: "true"
+        objects: |
+          - objectName: "labbit/seoul/rds-dsn"
+            objectType: "secretsmanager"
+            objectAlias: "db-dsn"
+  # 2. DB 마이그레이션 Job (서울 ECR 이미지를 사용해 PreSync 단계에서 자동 실행)
+  - apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: labbit-db-migration
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/hook: PreSync
+        argocd.argoproj.io/sync-wave: "0"
+        argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          name: labbit-db-migration
+          labels:
+            app.kubernetes.io/name: db-migration
+          annotations:
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: backend
+          restartPolicy: OnFailure
+          nodeSelector:
+            labbit.io/node-role: "service"
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: migrate
+              image: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend:sha-c6dce84
+              imagePullPolicy: IfNotPresent
+              command: ["/app/labbit-migrate", "up"]
+              securityContext:
+                runAsUser: 100
+                runAsGroup: 101
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              env:
+                - name: LABBIT_ENVIRONMENT
+                  value: "production"
+                - name: LABBIT_DATABASE_DSN_FILE
+                  value: "/var/secrets/labbit/db-dsn"
+              volumeMounts:
+                - name: db-dsn-volume
+                  mountPath: /var/secrets/labbit
+                  readOnly: true
+          volumes:
+            - name: db-dsn-volume
+              csi:
+                driver: secrets-store.csi.k8s.io
+                readOnly: true
+                volumeAttributes:
+                  secretProviderClass: labbit-db-secret-provider
+  # 3. 기존 Valkey SecretProviderClass
   - apiVersion: secrets-store.csi.x-k8s.io/v1
     kind: SecretProviderClass
     metadata:
