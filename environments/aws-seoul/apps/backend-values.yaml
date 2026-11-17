@@ -107,3 +107,62 @@ secretFileMounts:
         secretProviderClass: labbit-db-secret-provider
 imagePullSecrets:
   - name: ghcr-secret
+
+# DB 마이그레이션 ArgoCD PreSync Job 자동화
+extraObjects:
+  - apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: labbit-db-migration
+      namespace: labbit
+      annotations:
+        argocd.argoproj.io/hook: PreSync
+        argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          name: labbit-db-migration
+          labels:
+            app.kubernetes.io/name: db-migration
+          annotations:
+            sidecar.istio.io/inject: "false"
+        spec:
+          serviceAccountName: backend
+          restartPolicy: OnFailure
+          nodeSelector:
+            labbit.io/node-role: "service"
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: migrate
+              image: ghcr.io/ktcloud4-sl/backend:sha-8778584
+              imagePullPolicy: IfNotPresent
+              command: ["/app/labbit-migrate", "up"]
+              securityContext:
+                runAsUser: 100
+                runAsGroup: 101
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              env:
+                - name: LABBIT_ENVIRONMENT
+                  value: "production"
+                - name: LABBIT_DATABASE_DSN_FILE
+                  value: "/var/secrets/labbit/db-dsn"
+              volumeMounts:
+                - name: db-dsn-volume
+                  mountPath: /var/secrets/labbit
+                  readOnly: true
+          volumes:
+            - name: db-dsn-volume
+              csi:
+                driver: secrets-store.csi.k8s.io
+                readOnly: true
+                volumeAttributes:
+                  secretProviderClass: labbit-db-secret-provider
+          imagePullSecrets:
+            - name: ghcr-secret
