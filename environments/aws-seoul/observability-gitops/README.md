@@ -1,6 +1,8 @@
 # Seoul 관측 스택 자동 등록·복구
 
-LBT-51. 서울 Root의 두 번째 source에서 이 Kustomization을 읽는다.
+LBT-51. `apps/aws-seoul/observability.yaml`(Application `platform-observability`)이 이 Kustomization을 읽는다.
+서울 Root는 `apps/aws-seoul`만 감시하고, 그 안의 이 Application이 관측 스택을 등록한다.
+2026-11-18 이전에는 Root의 두 번째 source였다. Root 파일은 사람이 직접 적용하기 때문에, 11/17 클러스터 재생성 때 옛 Root 파일이 올라가면서 관측 스택이 통째로 빠졌다. 그래서 Root 파일 버전과 무관하게 등록되도록 옮겼다.
 기존 `observability-bootstrap`/`observability-grafana`/`observability-restore`는 당시 수동 복구 이력으로 보존하며 자동 경로에서 사용하지 않는다.
 
 ## 자동 적용 범위
@@ -19,7 +21,7 @@ LBT-51. 서울 Root의 두 번째 source에서 이 Kustomization을 읽는다.
 2. Infra `03-data`의 Grafana 전용 secret-read IAM attachment를 적용한다. 기존 SA `observability/kube-prometheus-stack-grafana`·Pod Identity association을 사용한다.
 3. EBS CSI/Pod Identity agent/Secrets Store CSI/ASCP가 설치됐는지 확인한다. 기존 gp3가 있으면 관리 주체를 확인한 뒤 단일 Owner로 인수하고 덮어쓰지 않는다.
 4. 신규 배치의 노드 슬롯·CPU/메모리를 확인한다. 11/09 점검 당시 관측노드9/17·Platform10/11 및9/11로, 관측 9개를 그대로 추가하면 한 슬롯 부족. node-exporter DaemonSet이 각 노드에 1개씩 추가되는 것도 반영한다. Operator 1개는 Platform, ksm 1개와 admission hook은 Service에 배치한다. Operator/ksm은 node-exporter와 같은 노드의 필수 Pod affinity로 DaemonSet 슬롯을 선점하지 않으며, Operator는 Recreate로 업데이트한다. 예상 상시 관측노드16/17, Platform 합계22/22, Service 합계20/22이며 초기 hook 1개는 Service에 추가 가능하다. 실제 스케줄링·surge 여유는 배포 때 재검증한다.
-5. 두 PR을 병합한 후 **기존 live Root도 한 번 갱신**한다: 승인된 Seoul kubeconfig로 `kubectl apply -f bootstrap/root-app-aws-seoul.yaml`. Root YAML은 자기 자신을 감시하지 않으므로 bootstrap 파일 merge만으로 기존 Root spec이 바뀌지는 않는다. 새 클러스터도 같은 bootstrap 파일을 등록해야 한다.
+5. Root는 따로 갱신하지 않아도 된다. Root가 `apps/aws-seoul`을 자동 Sync하므로 `observability.yaml`이 main에 있으면 `platform-observability`가 등록된다. 새 클러스터도 Root 파일만 적용하면 된다. 두 번째 source가 남아 있는 옛 Root 파일을 적용하면 같은 리소스를 두 Application이 관리하게 되므로 쓰지 않는다.
 6. Root가 child 등록 → child 자동 Sync → Ready/PVC Bound/Target UP/실제 로그·Trace·S3 쓰기/Grafana 로그인까지 확인한다. 본 PR의 오프라인 PASS를 실배포 PASS로 표시하지 않는다.
 
 Root sync-wave는 Namespace/SC/SPC의 제출 순서다. Application health 전파 사용자 정의가 없으므로 child 전체 Ready를 보장하는 cross-Application health gate로 설명하지 않는다. CRD 준비나 AWS IAM 전파가 재시도 한도를 넘으면 원인 해소 후 해당 Application을 재동기화한다.

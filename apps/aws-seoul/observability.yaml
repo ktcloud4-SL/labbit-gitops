@@ -1,0 +1,31 @@
+# Registers the Seoul observability stack (namespace, gp3 StorageClass, SecretProviderClasses and the four
+# platform-seoul-* Applications) through the root's own directory, like networking.yaml and ops-access.yaml.
+# The root file is applied by hand from whichever checkout the operator has, so anything that only lives in
+# the root spec is lost when that copy is stale (2026-11-17 cluster rebuild came up without observability).
+# No cascade finalizer: removing this file must not delete PVCs or the child Applications' workloads.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-observability
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:ktcloud4-SL/labbit-gitops.git
+    targetRevision: main
+    path: environments/aws-seoul/observability-gitops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

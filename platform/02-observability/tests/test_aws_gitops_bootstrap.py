@@ -31,11 +31,28 @@ class GitOpsBootstrap(unittest.TestCase):
         cls.apps = [x for x in cls.resources if x["kind"] == "Application"]
         cls.kps = next(x for x in cls.apps if x["metadata"]["name"].endswith("kube-prometheus-stack"))
 
-    def test_seoul_root_registers_the_new_overlay_without_changing_product_source(self):
+    def test_overlay_is_registered_by_a_child_app_inside_the_root_directory(self):
+        # The root file is applied by hand, possibly from a stale checkout; it must only name apps/aws-seoul.
         root = yaml.safe_load((ROOT / "bootstrap/root-app-aws-seoul.yaml").read_text())
-        self.assertEqual([s["path"] for s in root["spec"]["sources"]],
-                         ["apps/aws-seoul", "environments/aws-seoul/observability-gitops"])
+        self.assertEqual([s["path"] for s in root["spec"]["sources"]], ["apps/aws-seoul"])
+        self.assertTrue(root["spec"]["sources"][0]["directory"]["recurse"])
         self.assertTrue(root["spec"]["syncPolicy"]["automated"]["selfHeal"])
+        child = yaml.safe_load((ROOT / "apps/aws-seoul/observability.yaml").read_text())
+        self.assertEqual((child["kind"], child["metadata"]["name"], child["metadata"]["namespace"]),
+                         ("Application", "platform-observability", "argocd"))
+        self.assertEqual(child["spec"]["source"], {
+            "repoURL": REPOSITORY, "targetRevision": "main", "path": "environments/aws-seoul/observability-gitops"})
+        self.assertEqual(child["spec"]["destination"],
+                         {"server": "https://kubernetes.default.svc", "namespace": "argocd"})
+        self.assertEqual(child["spec"]["syncPolicy"]["automated"], {"prune": True, "selfHeal": True})
+        # Deleting the registration must never cascade into PVCs or the child Applications.
+        self.assertNotIn("finalizers", child["metadata"])
+        # It must not collide with the children it registers or with the other root children.
+        names = {a["metadata"]["name"] for a in self.apps}
+        self.assertNotIn(child["metadata"]["name"], names)
+        others = [yaml.safe_load(f.read_text()) for f in sorted((ROOT / "apps/aws-seoul").glob("*.yaml"))
+                  if f.name != "observability.yaml"]
+        self.assertNotIn(child["metadata"]["name"], {o["metadata"]["name"] for o in others})
 
     def test_all_four_children_reconcile_main_using_registered_ssh_credentials(self):
         self.assertEqual(len(self.apps), 4)
