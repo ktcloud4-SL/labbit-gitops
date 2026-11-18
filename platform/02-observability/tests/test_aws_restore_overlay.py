@@ -50,10 +50,9 @@ class RestoreOverlay(unittest.TestCase):
         self.assertIs(ini["auth.anonymous"]["enabled"], False)
         self.assertIs(ini["users"]["allow_sign_up"], False)
         root = yaml.safe_load((ROOT / "bootstrap/root-app-aws-seoul.yaml").read_text())
-        self.assertEqual(
-            [s["path"] for s in root["spec"]["sources"]],
-            ["apps/aws-seoul", "environments/aws-seoul/observability-gitops"],
-        )
+        self.assertEqual([s["path"] for s in root["spec"]["sources"]], ["apps/aws-seoul"])
+        child = yaml.safe_load((ROOT / "apps/aws-seoul/observability.yaml").read_text())
+        self.assertEqual(child["spec"]["source"]["path"], "environments/aws-seoul/observability-gitops")
 
 
 if __name__ == "__main__":

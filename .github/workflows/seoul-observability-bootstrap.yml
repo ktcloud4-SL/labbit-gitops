@@ -4,6 +4,7 @@ on:
     paths:
       - bootstrap/root-app-aws-seoul.yaml
       - apps/aws-seoul/backend.yaml
+      - apps/aws-seoul/observability.yaml
       - environments/aws-seoul/observability-*/**
       - environments/aws-seoul/platform/**
       - platform/02-observability/tests/test_aws_gitops_bootstrap.py
