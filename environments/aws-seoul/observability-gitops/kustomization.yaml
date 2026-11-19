@@ -111,7 +111,7 @@ patches:
                 enabled: false
           kube-state-metrics:
             nodeSelector:
-              labbit.io/node-role: service
+              labbit.io/node-role: platform
             affinity:
               podAffinity:
                 requiredDuringSchedulingIgnoredDuringExecution:
@@ -134,4 +134,4 @@ patches:
             admissionWebhooks:
               patch:
                 nodeSelector:
-                  labbit.io/node-role: service
+                  labbit.io/node-role: platform
