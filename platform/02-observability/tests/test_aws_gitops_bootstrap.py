@@ -95,10 +95,10 @@ class GitOpsBootstrap(unittest.TestCase):
 
     def test_control_pods_free_observability_slots_and_do_not_disable_collectors(self):
         values = self.kps["spec"]["sources"][0]["helm"]["valuesObject"]
-        self.assertEqual(values["kube-state-metrics"]["nodeSelector"], {"labbit.io/node-role": "service"})
+        self.assertEqual(values["kube-state-metrics"]["nodeSelector"], {"labbit.io/node-role": "platform"})
         self.assertEqual(values["prometheusOperator"]["nodeSelector"], {"labbit.io/node-role": "platform"})
         self.assertEqual(values["prometheusOperator"]["strategy"], {"type": "Recreate"})
-        self.assertEqual(values["prometheusOperator"]["admissionWebhooks"]["patch"]["nodeSelector"], {"labbit.io/node-role": "service"})
+        self.assertEqual(values["prometheusOperator"]["admissionWebhooks"]["patch"]["nodeSelector"], {"labbit.io/node-role": "platform"})
         self.assertNotIn("prometheus-node-exporter", values)
         self.assertNotIn("prometheus", values)
 
@@ -161,7 +161,7 @@ class GitOpsBootstrap(unittest.TestCase):
         self.assertGreater(len([x for x in docs if x and x.get("kind") == "CustomResourceDefinition"]), 0)
         for suffix in ["operator", "kube-state-metrics"]:
             workload = next(x for x in docs if x and x.get("kind") == "Deployment" and x["metadata"]["name"].endswith(suffix))
-            role = "platform" if suffix == "operator" else "service"
+            role = "platform"
             pod_spec = workload["spec"]["template"]["spec"]
             self.assertEqual(pod_spec["nodeSelector"], {"labbit.io/node-role": role})
             affinity = pod_spec["affinity"]["podAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"][0]
