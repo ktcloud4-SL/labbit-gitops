@@ -58,8 +58,6 @@ probes:
 env:
   - name: LABBIT_ENVIRONMENT
     value: "production"
-  - name: LABBIT_MAINTENANCE_FILE
-    value: "/etc/config/mode"
   - name: LABBIT_RUNTIME_ROLES
     value: "api,realtime"
   - name: LABBIT_HTTP_ADDR
@@ -81,10 +79,9 @@ env:
   - name: LABBIT_PUBLIC_ORIGIN
     value: "https://labbit.jinnythecloud.cloud"
 config:
-  enabled: true
+  enabled: false
   mountPath: /etc/config
-  data:
-    mode: "closed"
+  data: {}
 # DB Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
 secretFileMounts:
   - name: db-dsn-volume
