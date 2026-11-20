@@ -81,6 +81,8 @@ probes:
 env:
   - name: LABBIT_ENVIRONMENT
     value: "production"
+  - name: LABBIT_MAINTENANCE_FILE
+    value: "/etc/config/mode"
   - name: LABBIT_RUNTIME_ROLES
     value: "api,realtime,worker,preview"
   - name: LABBIT_HTTP_ADDR
@@ -130,9 +132,10 @@ extraEnv:
   - name: LABBIT_POD_ADDR
     value: "$(POD_IP):8081"
 config:
-  enabled: false
+  enabled: true
   mountPath: /etc/config
-  data: {}
+  data:
+    mode: "open"
 # DB Secret 파일 마운트 (AWS Secrets Store CSI 드라이버 연동)
 secretFileMounts:
   - name: db-dsn-volume
