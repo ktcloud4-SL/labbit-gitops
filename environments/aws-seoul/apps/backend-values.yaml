@@ -24,7 +24,7 @@ affinity:
 image:
   repository: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend
   pullPolicy: IfNotPresent
-  tag: "sha-2bccdbb"
+  tag: "sha-753eecb"
 serviceAccount:
   create: false
   name: "backend"
@@ -206,7 +206,7 @@ extraObjects:
               type: RuntimeDefault
           containers:
             - name: migrate
-              image: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend:sha-2bccdbb
+              image: 299311846289.dkr.ecr.ap-northeast-2.amazonaws.com/backend:sha-753eecb
               imagePullPolicy: IfNotPresent
               command: ["/app/labbit-migrate", "up"]
               securityContext:
