@@ -1,49 +1,52 @@
-# Web (Frontend Next.js) AWS Osaka DR Values
-# DR 안전 원칙: 평시 대기(replica 0)
-replicaCount: 0
-nodeSelector:
-  labbit.io/node-role: service
 affinity: {}
 image:
-  repository: 299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/web
   pullPolicy: IfNotPresent
-  tag: "sha-c6dce84"
-serviceAccount:
-  create: true
-  name: "web"
+  repository: 299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/web
+  tag: sha-c6dce84@sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53
+imagePullSecrets:
+- name: ghcr-secret
+nodeSelector:
+  labbit.io/node-role: service
+podAnnotations:
+  labbit.io/dr-candidate: not-approved-for-deployment
+  labbit.io/dr-profile: standby
+  labbit.io/dr-run: osaka-standby-20261124-1430kst
+  labbit.io/dr-trial: osaka-standby-live-20261124
 podSecurityContext:
   runAsNonRoot: true
   seccompProfile:
     type: RuntimeDefault
-securityContext:
-  runAsUser: 101
-  runAsGroup: 101
-  allowPrivilegeEscalation: false
-  capabilities:
-    drop:
-      - ALL
-service:
-  type: ClusterIP
-  port: 8080
-  targetPort: 8080
-resources:
-  requests:
-    cpu: 50m
-    memory: 64Mi
-  limits:
-    memory: 128Mi
 probes:
   liveness:
     enabled: true
-    path: /healthz
-    port: 8080
     initialDelaySeconds: 5
+    path: /healthz
     periodSeconds: 10
+    port: 8080
   readiness:
     enabled: true
-    path: /healthz
-    port: 8080
     initialDelaySeconds: 3
+    path: /healthz
     periodSeconds: 5
-imagePullSecrets:
-  - name: ghcr-secret
+    port: 8080
+replicaCount: 1
+resources:
+  limits:
+    memory: 128Mi
+  requests:
+    cpu: 50m
+    memory: 64Mi
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+    - ALL
+  runAsGroup: 101
+  runAsUser: 101
+service:
+  port: 8080
+  targetPort: 8080
+  type: ClusterIP
+serviceAccount:
+  create: true
+  name: web
