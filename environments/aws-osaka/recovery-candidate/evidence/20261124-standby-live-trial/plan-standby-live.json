@@ -1,0 +1,27 @@
+{
+  "app_commit": "3d00482d5538b248dbd8a70ceb6e1991c3d403a1",
+  "backend_image_digest": "sha256:0aa3cc286542d19457c076216a38f7d9a155f6786971467b3d269dcb306b99f1",
+  "backend_image_repository": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend-dr196-trial",
+  "backend_image_tag": "sha-3d00482d5538b248dbd8a70ceb6e1991c3d403a1",
+  "base_sha256": {
+    "backend": "45e6284e31b1efcbdfa8b159c27198df68ea9eda1239c515fc204fa2f21c809a",
+    "web": "6e8801d0eec1dba417f725a7551254b3118ce1282c26188eba4e1d0a8fd2f823"
+  },
+  "epoch": 1,
+  "gitops_commit": "ab830d7c9e046b0621477192aca39c6b269cbf30",
+  "mode": "OFFLINE_CANDIDATE",
+  "profile": "standby",
+  "revision": 1,
+  "run_id": "osaka-standby-20261124-1430kst",
+  "runtime_sha256": "24c7867e78a5f0e5dabd39ab328add51d260f813b83d3499591dcde355d962ab",
+  "schema": "labbit.dr.gitops-candidate.v3",
+  "scope": {
+    "Cluster": "labbit-osaka-cluster",
+    "ID": "image-pin-check",
+    "Region": "ap-northeast-3"
+  },
+  "trial_id": "osaka-standby-live-20261124",
+  "web_commit": "c6dce84050349f1711a5333843346af81a1931ae",
+  "web_image_digest": "sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53",
+  "web_image_tag": "sha-c6dce84"
+}

@@ -1,0 +1,71 @@
+{
+  "backend_config_mode": "closed",
+  "web_ecr_index_digest": "sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53",
+  "web_ecr_amd64_child_digest": "sha256:6b2c03ee1fb60f291ff7ca247f1be2e95e3f01a3b6bca28d181e7bba527da95d",
+  "pods": {
+    "backend": {
+      "pod_name": "backend-5dd779fbc8-zmzcn",
+      "node": "ip-10-20-28-146.ap-northeast-3.compute.internal",
+      "node_platform": "linux/amd64",
+      "phase": "Running",
+      "ready_condition": "True",
+      "all_containers_ready": true,
+      "container_statuses": [
+        {
+          "name": "common-app",
+          "ready": true,
+          "restartCount": 0,
+          "image": "sha256:1d129a3a13a80a511a49a5b931e55625fc86319ac39315258840456eeb0f30dd",
+          "imageID": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend-dr196-trial@sha256:0aa3cc286542d19457c076216a38f7d9a155f6786971467b3d269dcb306b99f1"
+        }
+      ],
+      "dr_annotations": {
+        "labbit.io/dr-candidate": "not-approved-for-deployment",
+        "labbit.io/dr-profile": "standby",
+        "labbit.io/dr-run": "osaka-standby-20261124-1430kst",
+        "labbit.io/dr-trial": "osaka-standby-live-20261124"
+      },
+      "spec_image": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend-dr196-trial:sha-3d00482d5538b248dbd8a70ceb6e1991c3d403a1@sha256:0aa3cc286542d19457c076216a38f7d9a155f6786971467b3d269dcb306b99f1",
+      "common_app_imageID": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend-dr196-trial@sha256:0aa3cc286542d19457c076216a38f7d9a155f6786971467b3d269dcb306b99f1",
+      "logs_tail": "{\"timestamp\":\"2026-11-24T05:33:18.01953624Z\",\"level\":\"INFO\",\"message\":\"Trace 외부 export 비활성화\",\"service\":\"labbit-server\",\"component\":\"bootstrap\",\"version\":\"dev\",\"environment\":\"production\",\"exporter\":\"none\"}\n{\"timestamp\":\"2026-11-24T05:33:18.021500374Z\",\"level\":\"INFO\",\"message\":\"Labbit 서버 스켈레톤 시작\",\"service\":\"labbit-server\",\"component\":\"bootstrap\",\"version\":\"dev\",\"environment\":\"production\",\"roles\":\"api,worker,realtime\",\"http_addr\":\":8080\",\"admin_addr\":\":9090\",\"peer_addr\":\":8081\"}\n{\"timestamp\":\"2026-11-24T05:33:18.022074001Z\",\"level\":\"INFO\",\"message\":\"HTTP listener 시작\",\"service\":\"labbit-server\",\"component\":\"bootstrap\",\"version\":\"dev\",\"environment\":\"production\",\"listener\":\"application\",\"addr\":\":8080\"}\n{\"timestamp\":\"2026-11-24T05:33:18.022382418Z\",\"level\":\"INFO\",\"message\":\"HTTP listener 시작\",\"service\":\"labbit-server\",\"component\":\"bootstrap\",\"version\":\"dev\",\"environment\":\"production\",\"listener\":\"admin\",\"addr\":\":9090\"}\n",
+      "dr_env": {
+        "LABBIT_RUNTIME_ROLES": "api,worker,realtime",
+        "LABBIT_MAINTENANCE_FILE": "/etc/config/mode",
+        "LABBIT_WORKER_CONTROL_MODE": "PAUSE_NEW",
+        "LABBIT_WORKER_CONTROL_BACKEND": "local",
+        "LABBIT_WORKER_ADMISSION_POLICY": "MAINTENANCE",
+        "LABBIT_ENVIRONMENT": "production",
+        "LABBIT_PUBLIC_ORIGIN": "https://labbit.jinnythecloud.cloud"
+      }
+    },
+    "web": {
+      "pod_name": "web-6ff5d97cc8-vktxw",
+      "node": "ip-10-20-28-146.ap-northeast-3.compute.internal",
+      "node_platform": "linux/amd64",
+      "phase": "Running",
+      "ready_condition": "True",
+      "all_containers_ready": true,
+      "container_statuses": [
+        {
+          "name": "common-app",
+          "ready": true,
+          "restartCount": 0,
+          "image": "sha256:5ac765d5a1b1ca073c0637f13dd8f7a7eeda79348c662f760b122a8a719c2726",
+          "imageID": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/web@sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53"
+        }
+      ],
+      "dr_annotations": {
+        "labbit.io/dr-candidate": "not-approved-for-deployment",
+        "labbit.io/dr-profile": "standby",
+        "labbit.io/dr-run": "osaka-standby-20261124-1430kst",
+        "labbit.io/dr-trial": "osaka-standby-live-20261124"
+      },
+      "spec_image": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/web:sha-c6dce84@sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53",
+      "common_app_imageID": "299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/web@sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53",
+      "logs_tail": "/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration\n/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/\n/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh\n10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf\n10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf differs from the packaged version\n/docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh\n/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh\n/docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh\n/docker-entrypoint.sh: Configuration complete; ready for start up\n2026/11/24 05:33:19 [notice] 1#1: using the \"epoll\" event method\n2026/11/24 05:33:19 [notice] 1#1: nginx/1.30.6\n2026/11/24 05:33:19 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) \n2026/11/24 05:33:19 [notice] 1#1: OS: Linux 6.18.62-127.179.amzn2023.x86_64\n2026/11/24 05:33:19 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 65536:1048576\n2026/11/24 05:33:19 [notice] 1#1: start worker processes\n2026/11/24 05:33:19 [notice] 1#1: start worker process 29\n2026/11/24 05:33:19 [notice] 1#1: start worker process 30\n",
+      "web_imageID_digest": "sha256:7d211566697cc02bb86d99d116714ce2553d35dd370f60f0d2f7ae1e23458d53",
+      "matches_ecr_index_digest": true,
+      "matches_ecr_amd64_child_digest": false
+    }
+  }
+}
