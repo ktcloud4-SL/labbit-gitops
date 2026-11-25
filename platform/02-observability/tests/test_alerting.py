@@ -55,17 +55,26 @@ class AlertingValues(unittest.TestCase):
         self.assertNotIn("secrets", self.am["alertmanagerSpec"])
 
     def test_rules_have_no_id_labels_and_document_the_temporary_threshold(self):
-        rules = {r["alert"]: r for g in self.rules["groups"] for r in g["rules"]}
-        self.assertEqual(set(rules), {"BackendNotReady", "BackendMetricsTargetDown", "WorkerOperationStuck"})
-        self.assertEqual({a: r["labels"]["severity"] for a, r in rules.items()},
+        groups = {g["name"]: {r["alert"]: r for r in g["rules"]} for g in self.rules["groups"]}
+        self.assertEqual(set(groups), {"labbit-backend", "labbit-worker", "labbit-observability"})
+        app = {**groups["labbit-backend"], **groups["labbit-worker"]}
+        self.assertEqual(set(app), {"BackendNotReady", "BackendMetricsTargetDown", "WorkerOperationStuck"})
+        self.assertEqual({a: r["labels"]["severity"] for a, r in app.items()},
                          {"BackendNotReady": "critical", "BackendMetricsTargetDown": "warning", "WorkerOperationStuck": "warning"})
-        self.assertEqual({a: r["for"] for a, r in rules.items()},
+        self.assertEqual({a: r["for"] for a, r in app.items()},
                          {"BackendNotReady": "5m", "BackendMetricsTargetDown": "5m", "WorkerOperationStuck": "20m"})
+        rules = {**app, **groups["labbit-observability"]}
         for rule in rules.values():
             self.assertEqual(set(rule["labels"]), {"severity"})
             self.assertNotIn("operation_id", rule["expr"])
             self.assertTrue({"summary", "description", "runbook_url"} <= set(rule["annotations"]))
         self.assertIn("kube_deployment_spec_replicas", rules["BackendNotReady"]["expr"])
+        stack = groups["labbit-observability"]
+        self.assertEqual(set(stack), {"LokiChunkFlushFailing", "AlloyLogDeliveryFailing", "AlloyLogEntriesDropped",
+                                      "AlloyTraceExportFailing", "AlloyComponentUnhealthy", "TempoRefusingSpans"})
+        for rule in stack.values():
+            self.assertEqual(rule["labels"]["severity"], "warning")
+            self.assertIn('namespace="observability"', rule["expr"])
         self.assertIn("TEMPORARY", rules["WorkerOperationStuck"]["annotations"]["description"])
         self.assertNotIn("WorkerOperationFailed", yaml.safe_dump(self.rules))
 

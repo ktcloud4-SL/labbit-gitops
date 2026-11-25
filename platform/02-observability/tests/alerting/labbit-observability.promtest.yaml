@@ -1,0 +1,143 @@
+# promtool unit tests for the LBT-202 `labbit-observability` group (rendered labbit-alerts rules).
+# Series shapes follow labels observed from the pinned images plus ServiceMonitor target labels.
+rule_files:
+  - labbit-alerts.rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: LokiChunkFlushFailing fires after sustained flush failures, not on a healthy Loki
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'loki_ingester_chunks_flush_failures_total{job="observability/loki",namespace="observability",pod="loki-0"}'
+        values: '0+1x40'
+      - series: 'loki_ingester_chunks_flush_failures_total{job="observability/loki",namespace="observability",pod="loki-1"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: LokiChunkFlushFailing
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: LokiChunkFlushFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: observability/loki, namespace: observability, pod: loki-0}
+            exp_annotations:
+              summary: 'Loki cannot flush chunks to object storage (seoul)'
+              description: 'loki-0 failed 10 chunk flush(es) in the last 10m. Logs stay in memory/WAL until S3 writes recover and can be lost on restart.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#lokichunkflushfailing'
+  # Prometheus drops labels whose value is empty (tenant="", controller_id=""), so they are not expected below.
+  - name: AlloyLogDeliveryFailing needs retries AND zero sent entries (probe shape)
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      # failing: retries grow, nothing sent (as observed in the offline probe)
+      - series: 'loki_write_batch_retries_total{namespace="observability",pod="alloy-a",component_id="loki.write.seoul",host="loki.observability.svc.cluster.local:3100",tenant=""}'
+        values: '0+3x40'
+      - series: 'loki_write_sent_entries_total{namespace="observability",pod="alloy-a",component_id="loki.write.seoul",host="loki.observability.svc.cluster.local:3100",tenant=""}'
+        values: '0x40'
+      # transient retries while still delivering: must stay silent
+      - series: 'loki_write_batch_retries_total{namespace="observability",pod="alloy-b",component_id="loki.write.seoul",host="loki.observability.svc.cluster.local:3100",tenant=""}'
+        values: '0+1x40'
+      - series: 'loki_write_sent_entries_total{namespace="observability",pod="alloy-b",component_id="loki.write.seoul",host="loki.observability.svc.cluster.local:3100",tenant=""}'
+        values: '0+50x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AlloyLogDeliveryFailing
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: AlloyLogDeliveryFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: observability, pod: alloy-a, component_id: loki.write.seoul, host: 'loki.observability.svc.cluster.local:3100'}
+            exp_annotations:
+              summary: 'Alloy cannot deliver logs to Loki (seoul)'
+              description: 'alloy-a (loki.write.seoul) keeps retrying log batches to loki.observability.svc.cluster.local:3100 and sent no entries for 10m.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloylogdeliveryfailing'
+  - name: AlloyLogEntriesDropped fires on the first dropped entries, per reason
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'loki_write_dropped_entries_total{namespace="observability",pod="alloy-a",component_id="loki.write.seoul",host="h",reason="ingester_error",tenant=""}'
+        values: '0x5 7x10'
+      - series: 'loki_write_dropped_entries_total{namespace="observability",pod="alloy-a",component_id="loki.write.seoul",host="h",reason="rate_limited",tenant=""}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AlloyLogEntriesDropped
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: AlloyLogEntriesDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: observability, pod: alloy-a, component_id: loki.write.seoul, reason: ingester_error}
+            exp_annotations:
+              summary: 'Alloy dropped log entries (seoul)'
+              description: 'alloy-a dropped 7 log entries in 10m (reason=ingester_error). These logs are lost.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloylogentriesdropped'
+  - name: AlloyTraceExportFailing uses the HTTP client error_type of otelcol exporters only
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'http_client_request_duration_seconds_count{namespace="observability",pod="alloy-a",component_id="otelcol.exporter.otlphttp.tempo",component_path="/",error_type="net.OpError",http_request_method="POST"}'
+        values: '0+2x30'
+      # successful exports carry no error_type label
+      - series: 'http_client_request_duration_seconds_count{namespace="observability",pod="alloy-b",component_id="otelcol.exporter.otlphttp.tempo",component_path="/",http_request_method="POST"}'
+        values: '0+20x30'
+      # an error on a non-exporter component must not count
+      - series: 'http_client_request_duration_seconds_count{namespace="observability",pod="alloy-c",component_id="loki.write.seoul",component_path="/",error_type="net.OpError",http_request_method="POST"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AlloyTraceExportFailing
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: AlloyTraceExportFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: observability, pod: alloy-a, component_id: otelcol.exporter.otlphttp.tempo}
+            exp_annotations:
+              summary: 'Alloy cannot export traces (seoul)'
+              description: 'alloy-a (otelcol.exporter.otlphttp.tempo) has failing trace export requests for 10m. Traces are queued and then dropped.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloytraceexportfailing'
+  - name: AlloyComponentUnhealthy ignores the healthy series
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'alloy_component_controller_running_components{namespace="observability",pod="alloy-a",controller_id="",controller_path="/",health_type="healthy"}'
+        values: '6x20'
+      - series: 'alloy_component_controller_running_components{namespace="observability",pod="alloy-a",controller_id="",controller_path="/",health_type="unhealthy"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AlloyComponentUnhealthy
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AlloyComponentUnhealthy
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: observability, pod: alloy-a, controller_path: /, health_type: unhealthy}
+            exp_annotations:
+              summary: 'Alloy has unhealthy components (seoul)'
+              description: 'alloy-a reports 1 component(s) with health unhealthy for 10m.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#alloycomponentunhealthy'
+  - name: TempoRefusingSpans
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'tempo_receiver_refused_spans{namespace="observability",pod="tempo-0",receiver="otlp/otlp_receiver",transport="http"}'
+        values: '0x2 0+4x15'
+      - series: 'tempo_receiver_refused_spans{namespace="observability",pod="tempo-0",receiver="otlp/otlp_receiver",transport="grpc"}'
+        values: '0x18'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: TempoRefusingSpans
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: TempoRefusingSpans
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: observability, pod: tempo-0}
+            exp_annotations:
+              summary: 'Tempo is refusing spans (seoul)'
+              description: 'tempo-0 refused 28 span(s) in 10m (limits or backpressure).'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#temporefusingspans'
