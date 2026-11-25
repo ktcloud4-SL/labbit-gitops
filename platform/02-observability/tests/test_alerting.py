@@ -56,18 +56,33 @@ class AlertingValues(unittest.TestCase):
 
     def test_rules_have_no_id_labels_and_document_the_temporary_threshold(self):
         rules = {r["alert"]: r for g in self.rules["groups"] for r in g["rules"]}
-        self.assertEqual(set(rules), {"BackendNotReady", "BackendMetricsTargetDown", "WorkerOperationStuck"})
+        self.assertEqual(set(rules), {"BackendNotReady", "BackendMetricsTargetDown", "WorkerOperationStuck",
+                                      "WorkerOperationFailed"})
         self.assertEqual({a: r["labels"]["severity"] for a, r in rules.items()},
-                         {"BackendNotReady": "critical", "BackendMetricsTargetDown": "warning", "WorkerOperationStuck": "warning"})
+                         {"BackendNotReady": "critical", "BackendMetricsTargetDown": "warning", "WorkerOperationStuck": "warning",
+                          "WorkerOperationFailed": "warning"})
         self.assertEqual({a: r["for"] for a, r in rules.items()},
-                         {"BackendNotReady": "5m", "BackendMetricsTargetDown": "5m", "WorkerOperationStuck": "20m"})
+                         {"BackendNotReady": "5m", "BackendMetricsTargetDown": "5m", "WorkerOperationStuck": "20m",
+                          "WorkerOperationFailed": "0m"})
         for rule in rules.values():
             self.assertEqual(set(rule["labels"]), {"severity"})
             self.assertNotIn("operation_id", rule["expr"])
             self.assertTrue({"summary", "description", "runbook_url"} <= set(rule["annotations"]))
         self.assertIn("kube_deployment_spec_replicas", rules["BackendNotReady"]["expr"])
         self.assertIn("TEMPORARY", rules["WorkerOperationStuck"]["annotations"]["description"])
-        self.assertNotIn("WorkerOperationFailed", yaml.safe_dump(self.rules))
+
+    def test_worker_failed_alert_counts_only_real_failures(self):
+        rules = {r["alert"]: r for g in self.rules["groups"] for r in g["rules"]}
+        expr = rules["WorkerOperationFailed"]["expr"]
+        # deferred is the normal hand-back by a non-owner pod (2 replicas) and cancel is user-driven.
+        self.assertEqual(expr.count('result=~"failed|error|unknown"'), 3)
+        self.assertNotIn("deferred", expr)
+        self.assertNotIn("cancel", expr)
+        self.assertNotIn('result!=', expr)
+        # increase() misses the first increment of a newly created series; the unless/offset branch covers it.
+        self.assertIn("unless", expr)
+        self.assertIn("offset 15m", expr)
+        self.assertIn("sum by (namespace, operation_type, result)", expr)
 
     def test_region_external_label_per_environment(self):
         for region, env in ENVS.items():

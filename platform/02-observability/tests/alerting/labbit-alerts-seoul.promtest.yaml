@@ -104,3 +104,75 @@ tests:
       - eval_time: 29m
         alertname: WorkerOperationStuck
         exp_alerts: []
+  - name: WorkerOperationFailed fires when an existing failed counter increases, then resolves after 15m
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'labbit_worker_operations_processed_total{job="backend-metrics",namespace="labbit",pod="backend-abc",operation_type="PROVISION",result="failed"}'
+        values: '3x20 4x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: WorkerOperationFailed
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: WorkerOperationFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: labbit
+              operation_type: PROVISION
+              result: failed
+            exp_annotations:
+              summary: 'Worker PROVISION finished as failed (seoul)'
+              description: 'About 1 worker PROVISION item(s) ended with result failed in the last 15 minutes in region seoul. The metric has no failure reason; check the operation in the app, Tempo and the Connector log.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationfailed'
+              grafana_url: 'https://grafana.jinnythecloud.cloud/d/labbit-logs-traces'
+      - eval_time: 45m
+        alertname: WorkerOperationFailed
+        exp_alerts: []
+  - name: WorkerOperationFailed fires on a pod's first failure after restart (series created at 1)
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'labbit_worker_operations_processed_total{job="backend-metrics",namespace="labbit",pod="backend-abc",operation_type="PROVISION",result="failed"}'
+        values: '_x10 1x40'   # no series for the first 10 samples, then born at 1 (t=10m)
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: WorkerOperationFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: WorkerOperationFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: labbit
+              operation_type: PROVISION
+              result: failed
+            exp_annotations:
+              summary: 'Worker PROVISION finished as failed (seoul)'
+              description: 'About 1 worker PROVISION item(s) ended with result failed in the last 15 minutes in region seoul. The metric has no failure reason; check the operation in the app, Tempo and the Connector log.'
+              runbook_url: 'https://github.com/ktcloud4-SL/labbit-gitops/blob/main/platform/02-observability/alerting/RUNBOOK.md#workeroperationfailed'
+              grafana_url: 'https://grafana.jinnythecloud.cloud/d/labbit-logs-traces'
+      - eval_time: 40m
+        alertname: WorkerOperationFailed
+        exp_alerts: []
+  - name: WorkerOperationFailed stays silent for deferred, cancel and succeeded results (2-replica hand-back)
+    interval: 1m
+    external_labels:
+      region: seoul
+    input_series:
+      - series: 'labbit_worker_operations_processed_total{job="backend-metrics",namespace="labbit",pod="backend-def",operation_type="PROVISION",result="deferred"}'
+        values: '0+1x30'
+      - series: 'labbit_worker_operations_processed_total{job="backend-metrics",namespace="labbit",pod="backend-abc",operation_type="PROVISION",result="cancel"}'
+        values: '_x5 1x25'
+      - series: 'labbit_worker_operations_processed_total{job="backend-metrics",namespace="labbit",pod="backend-abc",operation_type="CLEANUP",result="succeeded"}'
+        values: '0x10 1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: WorkerOperationFailed
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WorkerOperationFailed
+        exp_alerts: []
