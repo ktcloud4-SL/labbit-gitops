@@ -100,9 +100,8 @@ class Scheduling(unittest.TestCase):
 
     def test_seoul_valkey_production_overlay(self):
         backend_values = ROOT / "environments/aws-seoul/apps/backend-values.yaml"
-        valkey_values = ROOT / "environments/aws-seoul/apps/backend-valkey-values.yaml"
         command = ["helm", "template", "backend", str(CHART),
-                   "-f", str(backend_values), "-f", str(valkey_values),
+                   "-f", str(backend_values),
                    "--kube-version", "1.36.0"]
         result = subprocess.run(command, text=True, capture_output=True, check=True, timeout=30)
         docs = [d for d in yaml.safe_load_all(result.stdout) if d]
@@ -125,14 +124,14 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(port_names.get("tcp-peer"), 8081)
         self.assertEqual(port_names.get("metrics"), 9090)
         
-        extra_kinds = {d["kind"]: d["metadata"]["name"] for d in docs}
-        self.assertEqual(extra_kinds.get("SecretProviderClass"), "labbit-valkey-secret-provider")
-        self.assertEqual(extra_kinds.get("PeerAuthentication"), "backend-peer-mtls")
-        self.assertEqual(extra_kinds.get("NetworkPolicy"), "backend-peer-ingress")
+        resources = {(d["kind"], d["metadata"]["name"]) for d in docs}
+        self.assertIn(("SecretProviderClass", "labbit-db-secret-provider"), resources)
+        self.assertIn(("SecretProviderClass", "labbit-valkey-secret-provider"), resources)
+        self.assertIn(("PeerAuthentication", "backend-peer-mtls"), resources)
+        self.assertIn(("NetworkPolicy", "backend-peer-ingress"), resources)
         
-        # Strict lint test with both base and valkey overlay
         lint_cmd = ["helm", "lint", str(CHART), "--strict", "--kube-version", "1.36.0",
-                    "-f", str(backend_values), "-f", str(valkey_values)]
+                    "-f", str(backend_values)]
         subprocess.run(lint_cmd, text=True, capture_output=True, check=True, timeout=30)
 
 if __name__ == "__main__":
