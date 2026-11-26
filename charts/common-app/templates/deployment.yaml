@@ -17,6 +17,12 @@ spec:
     metadata:
       labels:
         {{- include "common-app.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- if or (hasKey . "app.kubernetes.io/name") (hasKey . "app.kubernetes.io/instance") }}
+        {{- fail "podLabels cannot override the workload selector" }}
+        {{- end }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -46,7 +52,11 @@ spec:
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
+          {{- if .Values.image.digest }}
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          {{- else }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- with .Values.securityContext }}
           securityContext:
@@ -100,8 +110,10 @@ spec:
 
           # 4. 볼륨 마운트 (Config 및 Secret 파일 꽂아주기)
           volumeMounts:
+            {{- if not .Values.appendExtraVolumes }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
             {{- end }}
             {{- if .Values.config.enabled }}
             - name: config-volume
@@ -115,11 +127,18 @@ spec:
               readOnly: {{ default true .readOnly }}
             {{- end }}
             {{- end }}
+            {{- if .Values.appendExtraVolumes }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- end }}
 
       # 5. 실제 볼륨 연결 (Local K8s Secret 또는 AWS CSI 겸용)
       volumes:
+        {{- if not .Values.appendExtraVolumes }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
         {{- end }}
         {{- if .Values.config.enabled }}
         - name: config-volume
@@ -136,6 +155,11 @@ spec:
           csi:
             {{- toYaml .csi | nindent 12 }}
           {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- if .Values.appendExtraVolumes }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- end }}
       {{- with .Values.extraInitContainers }}

@@ -35,10 +35,19 @@ env:
   value: local
 - name: LABBIT_WORKER_ADMISSION_POLICY
   value: MAINTENANCE
+- name: POD_IP
+  valueFrom:
+    fieldRef:
+      apiVersion: v1
+      fieldPath: status.podIP
+- name: LABBIT_DR_RECONCILIATION_MODE
+  value: standby-probe
+- name: LABBIT_DR_RECONCILIATION_TLS_DIR
+  value: /var/secrets/labbit-dr-reconciliation
 image:
   pullPolicy: IfNotPresent
   repository: 299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend-dr196-trial
-  tag: sha-3d00482d5538b248dbd8a70ceb6e1991c3d403a1@sha256:0aa3cc286542d19457c076216a38f7d9a155f6786971467b3d269dcb306b99f1
+  digest: sha256:1ec5a6ade89770ee72d436881526ebf47983a73d9b2abcce039bccb587650618
 imagePullSecrets:
 - name: ghcr-secret
 metrics:
@@ -55,9 +64,14 @@ nodeSelector:
 podAnnotations:
   labbit.io/dr-candidate: not-approved-for-deployment
   labbit.io/dr-profile: standby
+  labbit.io/dr-reconciliation-secret-version: fbf0d33b-946b-414f-b26a-b835dd0e278a
   labbit.io/dr-run: osaka-standby-20261124-1430kst
   labbit.io/dr-trial: osaka-standby-live-20261124
+  traffic.sidecar.istio.io/excludeInboundPorts: '9443'
+podLabels:
+  labbit.io/dr-reconciliation-secret-version: fbf0d33b-946b-414f-b26a-b835dd0e278a
 podSecurityContext:
+  fsGroup: 101
   runAsNonRoot: true
   seccompProfile:
     type: RuntimeDefault
@@ -79,7 +93,7 @@ resources:
   limits:
     memory: 512Mi
   requests:
-    cpu: 1000m
+    cpu: '1'
     memory: 384Mi
 secretFileMounts:
 - csi:
@@ -90,6 +104,27 @@ secretFileMounts:
   mountPath: /var/secrets/labbit
   name: db-dsn-volume
   readOnly: true
+appendExtraVolumes: true
+extraVolumes:
+- name: dr-reconciliation-probe
+  csi:
+    driver: secrets-store.csi.k8s.io
+    readOnly: true
+    volumeAttributes:
+      secretProviderClass: labbit-osaka-dr-reconciliation
+extraVolumeMounts:
+- name: dr-reconciliation-probe
+  mountPath: /var/secrets/labbit-dr-reconciliation/tls.crt
+  readOnly: true
+  subPath: tls.crt
+- name: dr-reconciliation-probe
+  mountPath: /var/secrets/labbit-dr-reconciliation/tls.key
+  readOnly: true
+  subPath: tls.key
+- name: dr-reconciliation-probe
+  mountPath: /var/secrets/labbit-dr-reconciliation/runner-ca.crt
+  readOnly: true
+  subPath: runner-ca.crt
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
@@ -101,6 +136,10 @@ service:
   port: 8080
   targetPort: 8080
   type: ClusterIP
+extraPorts:
+- name: dr-reconcile
+  protocol: TCP
+  containerPort: 9443
 serviceAccount:
   create: true
   name: backend
