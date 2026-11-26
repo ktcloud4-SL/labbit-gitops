@@ -30,7 +30,7 @@ env:
 - name: LABBIT_PUBLIC_ORIGIN
   value: https://labbit.jinnythecloud.cloud
 - name: LABBIT_WORKER_CONTROL_MODE
-  value: PAUSE_NEW
+  value: RECONCILE_ONLY
 - name: LABBIT_WORKER_CONTROL_BACKEND
   value: postgres
 - name: LABBIT_WORKER_ADMISSION_POLICY
@@ -42,9 +42,9 @@ env:
 - name: LABBIT_WORKER_CONTROL_CLUSTER
   value: labbit-osaka-cluster
 - name: LABBIT_WORKER_CONTROL_REVISION
-  value: '1'
+  value: '2'
 - name: LABBIT_WORKER_CONTROL_EPOCH
-  value: '1'
+  value: '2'
 - name: LABBIT_POD_ID
   valueFrom:
     fieldRef:
@@ -88,7 +88,7 @@ nodeSelector:
   labbit.io/node-role: service
 podAnnotations:
   labbit.io/dr-candidate: not-approved-for-deployment
-  labbit.io/dr-profile: active-paused
+  labbit.io/dr-profile: reconcile
   labbit.io/dr-run: lbt60-db-only-20261127-05212d05
   labbit.io/dr-trial: lbt60-osaka-db-worker-20261127
   traffic.sidecar.istio.io/excludeInboundPorts: '9443'

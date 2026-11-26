@@ -9,7 +9,7 @@ nodeSelector:
   labbit.io/node-role: service
 podAnnotations:
   labbit.io/dr-candidate: not-approved-for-deployment
-  labbit.io/dr-profile: active-paused
+  labbit.io/dr-profile: reconcile
   labbit.io/dr-run: lbt60-db-only-20261127-05212d05
   labbit.io/dr-trial: lbt60-osaka-db-worker-20261127
 podSecurityContext:
