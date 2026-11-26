@@ -47,7 +47,7 @@ env:
 image:
   pullPolicy: IfNotPresent
   repository: 299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend
-  tag: lbt60-paused-owner-94f14170c2dbe468@sha256:eb424aad4236812a300b91e739ec3c6b5b6c4e04f6d1c684fb83cb882960a182
+  tag: sha-33ddea3@sha256:2be26df68862cc991a4e69cdf3334362dc8561261f4e4c47b642564ce3198af4
 imagePullSecrets:
 - name: ghcr-secret
 metrics:
@@ -64,12 +64,12 @@ nodeSelector:
 podAnnotations:
   labbit.io/dr-candidate: not-approved-for-deployment
   labbit.io/dr-profile: standby
-  labbit.io/dr-reconciliation-secret-version: fbf0d33b-946b-414f-b26a-b835dd0e278a
+  labbit.io/dr-reconciliation-secret-version: aa46815c-d1a7-4331-a9fd-f7c59cf25a76
   labbit.io/dr-run: osaka-standby-20261124-1430kst
   labbit.io/dr-trial: osaka-standby-live-20261124
   traffic.sidecar.istio.io/excludeInboundPorts: '9443'
 podLabels:
-  labbit.io/dr-reconciliation-secret-version: fbf0d33b-946b-414f-b26a-b835dd0e278a
+  labbit.io/dr-reconciliation-secret-version: aa46815c-d1a7-4331-a9fd-f7c59cf25a76
 podSecurityContext:
   fsGroup: 101
   runAsNonRoot: true
