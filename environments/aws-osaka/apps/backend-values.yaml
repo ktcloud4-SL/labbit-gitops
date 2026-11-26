@@ -32,16 +32,41 @@ env:
 - name: LABBIT_WORKER_CONTROL_MODE
   value: PAUSE_NEW
 - name: LABBIT_WORKER_CONTROL_BACKEND
-  value: local
+  value: postgres
 - name: LABBIT_WORKER_ADMISSION_POLICY
-  value: MAINTENANCE
+  value: APPROVED_CONTROL
+- name: LABBIT_WORKER_CONTROL_ID
+  value: lbt60-db-only-20261127-05212d05
+- name: LABBIT_WORKER_CONTROL_REGION
+  value: ap-northeast-3
+- name: LABBIT_WORKER_CONTROL_CLUSTER
+  value: labbit-osaka-cluster
+- name: LABBIT_WORKER_CONTROL_REVISION
+  value: '1'
+- name: LABBIT_WORKER_CONTROL_EPOCH
+  value: '1'
+- name: LABBIT_POD_ID
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+      apiVersion: v1
 - name: POD_IP
   valueFrom:
     fieldRef:
-      apiVersion: v1
       fieldPath: status.podIP
-- name: LABBIT_DR_RECONCILIATION_MODE
-  value: standby-probe
+      apiVersion: v1
+- name: LABBIT_VALKEY_ADDR
+  value: labbit-osaka-dr-owner-4cv3kd.serverless.apn3.cache.amazonaws.com:6379
+- name: LABBIT_VALKEY_TLS
+  value: 'true'
+- name: LABBIT_VALKEY_USERNAME
+  value: labbit-valkey-user
+- name: LABBIT_VALKEY_PASSWORD_FILE
+  value: /var/secrets/labbit-owner-valkey/password
+- name: LABBIT_PEER_SECRET_FILE
+  value: /var/secrets/labbit-owner-valkey/peer
+- name: LABBIT_POD_ADDR
+  value: $(POD_IP):8081
 - name: LABBIT_DR_RECONCILIATION_TLS_DIR
   value: /var/secrets/labbit-dr-reconciliation
 image:
@@ -63,13 +88,11 @@ nodeSelector:
   labbit.io/node-role: service
 podAnnotations:
   labbit.io/dr-candidate: not-approved-for-deployment
-  labbit.io/dr-profile: standby
-  labbit.io/dr-reconciliation-secret-version: aa46815c-d1a7-4331-a9fd-f7c59cf25a76
-  labbit.io/dr-run: osaka-standby-20261124-1430kst
-  labbit.io/dr-trial: osaka-standby-live-20261124
+  labbit.io/dr-profile: active-paused
+  labbit.io/dr-run: lbt60-db-only-20261127-05212d05
+  labbit.io/dr-trial: lbt60-osaka-db-worker-20261127
   traffic.sidecar.istio.io/excludeInboundPorts: '9443'
-podLabels:
-  labbit.io/dr-reconciliation-secret-version: aa46815c-d1a7-4331-a9fd-f7c59cf25a76
+  labbit.io/dr-reconciliation-secret-version: 717781d8-af3a-4cce-b687-cf4e8d8a6551
 podSecurityContext:
   fsGroup: 101
   runAsNonRoot: true
@@ -104,27 +127,15 @@ secretFileMounts:
   mountPath: /var/secrets/labbit
   name: db-dsn-volume
   readOnly: true
-appendExtraVolumes: true
-extraVolumes:
-- name: dr-reconciliation-probe
+- name: dr-owner-valkey
+  mountPath: /var/secrets/labbit-owner-valkey
+  readOnly: true
   csi:
     driver: secrets-store.csi.k8s.io
     readOnly: true
     volumeAttributes:
-      secretProviderClass: labbit-osaka-dr-reconciliation
-extraVolumeMounts:
-- name: dr-reconciliation-probe
-  mountPath: /var/secrets/labbit-dr-reconciliation/tls.crt
-  readOnly: true
-  subPath: tls.crt
-- name: dr-reconciliation-probe
-  mountPath: /var/secrets/labbit-dr-reconciliation/tls.key
-  readOnly: true
-  subPath: tls.key
-- name: dr-reconciliation-probe
-  mountPath: /var/secrets/labbit-dr-reconciliation/runner-ca.crt
-  readOnly: true
-  subPath: runner-ca.crt
+      secretProviderClass: labbit-osaka-dr-owner-valkey
+appendExtraVolumes: true
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
@@ -136,12 +147,125 @@ service:
   port: 8080
   targetPort: 8080
   type: ClusterIP
-extraPorts:
-- name: dr-reconcile
-  protocol: TCP
-  containerPort: 9443
 serviceAccount:
   create: true
   name: backend
 strategy:
   type: Recreate
+extraObjects:
+- apiVersion: secrets-store.csi.x-k8s.io/v1
+  kind: SecretProviderClass
+  metadata:
+    name: labbit-osaka-dr-owner-valkey
+    namespace: labbit
+  spec:
+    provider: aws
+    parameters:
+      region: ap-northeast-3
+      usePodIdentity: 'true'
+      objects: "- objectName: arn:aws:secretsmanager:ap-northeast-3:299311846289:secret:labbit/osaka/dr-owner-valkey-Y5VFEf\n\
+        \  objectType: secretsmanager\n  jmesPath:\n  - path: password\n    objectAlias:\
+        \ password\n  - path: peer\n    objectAlias: peer\n"
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    name: osaka-backend-owner-valkey
+    namespace: labbit
+  spec:
+    podSelector: &id001
+      matchLabels:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+    policyTypes:
+    - Ingress
+    - Egress
+    ingress:
+    - from:
+      - &id002
+        podSelector: *id001
+      ports: &id003
+      - protocol: TCP
+        port: 8081
+    egress:
+    - to:
+      - *id002
+      ports: *id003
+    - to:
+      - ipBlock:
+          cidr: 10.20.16.0/20
+      - ipBlock:
+          cidr: 10.20.32.0/20
+      ports:
+      - protocol: TCP
+        port: 6379
+      - protocol: TCP
+        port: 6380
+- apiVersion: secrets-store.csi.x-k8s.io/v1
+  kind: SecretProviderClass
+  metadata:
+    name: labbit-osaka-dr-reconciliation
+    namespace: labbit
+    annotations:
+      argocd.argoproj.io/sync-wave: '-1'
+  spec:
+    provider: aws
+    parameters:
+      region: ap-northeast-3
+      usePodIdentity: 'true'
+      objects: "- objectName: arn:aws:secretsmanager:ap-northeast-3:299311846289:secret:labbit/osaka/dr-reconciliation-pc62cI\n\
+        \  objectType: secretsmanager\n  objectVersion: 717781d8-af3a-4cce-b687-cf4e8d8a6551\n\
+        \  objectAlias: reconciliation-secret.json\n  filePermission: '0400'\n  jmesPath:\n\
+        \  - path: tls_cert\n    objectAlias: tls.crt\n    filePermission: '0444'\n\
+        \  - path: tls_key\n    objectAlias: tls.key\n    filePermission: '0444'\n\
+        \  - path: runner_ca\n    objectAlias: runner-ca.crt\n    filePermission:\
+        \ '0444'\n  - path: scope\n    objectAlias: scope.json\n    filePermission:\
+        \ '0444'\n"
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    name: osaka-backend-dr-reconciliation
+    namespace: labbit
+  spec:
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: common-app
+        app.kubernetes.io/instance: backend
+    policyTypes:
+    - Ingress
+    ingress:
+    - from:
+      - ipBlock:
+          cidr: 10.20.29.27/32
+      ports:
+      - protocol: TCP
+        port: 9443
+extraPorts:
+- name: dr-reconcile
+  containerPort: 9443
+  protocol: TCP
+extraVolumes:
+- name: dr-reconcile
+  csi:
+    driver: secrets-store.csi.k8s.io
+    readOnly: true
+    volumeAttributes:
+      secretProviderClass: labbit-osaka-dr-reconciliation
+extraVolumeMounts:
+- name: dr-reconcile
+  mountPath: /var/secrets/labbit-dr-reconciliation/tls.crt
+  subPath: tls.crt
+  readOnly: true
+- name: dr-reconcile
+  mountPath: /var/secrets/labbit-dr-reconciliation/tls.key
+  subPath: tls.key
+  readOnly: true
+- name: dr-reconcile
+  mountPath: /var/secrets/labbit-dr-reconciliation/runner-ca.crt
+  subPath: runner-ca.crt
+  readOnly: true
+- name: dr-reconcile
+  mountPath: /var/secrets/labbit-dr-reconciliation/scope.json
+  subPath: scope.json
+  readOnly: true
+podLabels:
+  labbit.io/dr-reconciliation-secret-version: 717781d8-af3a-4cce-b687-cf4e8d8a6551
