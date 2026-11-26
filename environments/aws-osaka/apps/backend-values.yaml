@@ -47,7 +47,7 @@ env:
 image:
   pullPolicy: IfNotPresent
   repository: 299311846289.dkr.ecr.ap-northeast-3.amazonaws.com/backend
-  tag: sha-e7c1ade@sha256:faf9d3767ba7f5a41001cf0b87bf7ee8c277f43c3d8f39d5d6c5d10eedd5dacc
+  tag: lbt60-paused-owner-1f79693e1ee26a83@sha256:555e5ae263a20626eb3a72ce896df6fe9832f41e802c526ae7b094694ee38bfb
 imagePullSecrets:
 - name: ghcr-secret
 metrics:
