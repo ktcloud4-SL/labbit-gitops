@@ -1,0 +1,42 @@
+# LBT-154 on-demand negative test. Not referenced by an Argo CD Application.
+# Apply only after the AWS backend/SecretProviderClass positive path is ready.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lbt154-secret-deny-web
+  namespace: labbit
+  labels:
+    app.kubernetes.io/name: lbt154-secret-deny
+spec:
+  serviceAccountName: web
+  # Deliberately allow the ordinary SA token: denial must come from the absent
+  # web Pod Identity association, not from suppressing the token for this probe.
+  automountServiceAccountToken: true
+  restartPolicy: Never
+  activeDeadlineSeconds: 300
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: hold
+      image: public.ecr.aws/docker/library/busybox:1.36.1
+      imagePullPolicy: IfNotPresent
+      command: ["sh", "-c", "sleep 300"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: db-dsn-volume
+          mountPath: /var/secrets/labbit
+          readOnly: true
+  volumes:
+    - name: db-dsn-volume
+      csi:
+        driver: secrets-store.csi.k8s.io
+        readOnly: true
+        volumeAttributes:
+          secretProviderClass: labbit-db-secret-provider
